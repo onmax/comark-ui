@@ -495,7 +495,7 @@ The server's HTML has what a host needs to check a posted answer: `data-quiz-id`
 
 An answer's `choice` holds option keys. A question sends one on every Check, and `choice: []` with `correct: false` on Show answer. A poll sends its choice on every vote, with `correct: null`. A recall card sends `["revealed"]`, then `["knew"]` or `["missed"]`. `first` is true for the first answer to a block on a page view.
 
-A poll with the `note` prop adds `note: string` to every answer it sends: the reader's note with its surrounding whitespace trimmed, up to 500 characters, with its line breaks kept, or `""` for none. The poll sends it with each vote, and again with the same `choice` when the reader sends or edits a note after voting. Each answer's `note` replaces the one before it, so a host stores the latest and treats `""` as no note. A poll without the prop sends no `note`.
+A poll with the `note` prop adds `note: string` to an answer when the reader wrote the note: the note with its surrounding whitespace trimmed, up to 500 characters, with its line breaks kept, or `""` for none. It comes with the vote when the field was open and its text changed, and with the same `choice` when the reader sends or edits a note after voting. Each answer's `note` replaces the one before it, so a host stores the latest and treats `""` as no note. An answer without `note`, such as a changed vote, leaves the stored note alone, so a vote in one tab can't put back a note the reader changed in another. A poll without the prop sends no `note`.
 
 The state the host sends looks like this:
 
