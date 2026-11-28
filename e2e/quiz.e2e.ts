@@ -324,7 +324,7 @@ test("a note goes with the vote, shows under the reader's pick, and an edit repl
   expect(await answers(page)).toHaveLength(2);
   await expect(mine(page)).toHaveText("Your note: Only uploads");
 
-  // An empty note takes it back, and a changed vote keeps the note.
+  // An empty note takes it back, and a changed vote keeps the note without sending it again.
   await page.getByRole("button", { name: "Edit note" }).click();
   await expect(field).toHaveValue("Only uploads");
   await field.fill("Faster builds");
@@ -333,7 +333,13 @@ test("a note goes with the vote, shows under the reader's pick, and an edit repl
   await expect(mine(page)).toBeHidden();
   await option(page, "Caching").click();
   const caching = await keyOf(page, "Caching");
-  expect((await answers(page)).at(-1)).toMatchObject({ choice: [caching], note: "Faster builds" });
+  expect((await answers(page)).at(-1)).toEqual({
+    id: "next-topic",
+    kind: "poll",
+    choice: [caching],
+    correct: null,
+    first: false,
+  });
   await expect(option(page, "Caching").locator(".cqz-mine")).toHaveText("Your note: Faster builds");
   await page.getByRole("button", { name: "Edit note" }).click();
   await field.fill("  ");
@@ -358,11 +364,12 @@ test("a note sent before a vote asks for one, and goes with the vote that follow
   expect(await answers(page)).toMatchObject([{ note: "Workers, for the image resizing" }]);
   await expect(page.getByText("Pick an option to send your note")).toBeHidden();
 
-  // A vote with no note sends an empty one.
+  // A vote with no note sends none.
   await open(page, notePoll);
   await send(page, { answers: {}, voting: { open: true } });
   await option(page, "Streams").click();
-  expect(await answers(page)).toMatchObject([{ note: "" }]);
+  expect(await answers(page)).toHaveLength(1);
+  expect((await answers(page))[0]).not.toHaveProperty("note");
   await expect(mine(page)).toBeHidden();
 });
 
@@ -419,7 +426,8 @@ test("a choice-only host echo preserves a note across poll remounts", async ({ p
   await page.getByRole("button", { name: "Change vote" }).click();
   await option(page, "Caching").click();
   const updated = (await answers(page)).at(-1)!;
-  expect(updated).toMatchObject({ note: "For uploads" });
+  expect(updated).not.toHaveProperty("note");
+  await expect(mine(page)).toHaveText("Your note: For uploads");
 
   await send(page, { answers: { "next-topic": { choice: updated.choice, note: "" } } });
   await send(page, { answers: { "next-topic": { choice: updated.choice } } });
@@ -480,7 +488,8 @@ test("dismissing a draft clears the pick-first prompt", async ({ page }) => {
     await expect(prompt).toBeHidden();
   }
   await option(page, "Streams").click();
-  expect(await answers(page)).toMatchObject([{ note: "" }]);
+  expect(await answers(page)).toHaveLength(1);
+  expect((await answers(page))[0]).not.toHaveProperty("note");
 });
 
 test("without the script, or without a host, a poll shows no note field", async ({ page }) => {

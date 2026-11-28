@@ -25,7 +25,10 @@ export type QuizAnswerDetail = {
   correct: boolean | null;
   /** Whether it's the first answer to this block on this page view. */
   first: boolean;
-  /** On a poll with a note field, the reader's note, trimmed, or `""` for none; it replaces the note sent before. */
+  /**
+   * On a poll with a note field, present only when the reader wrote the note: the note, trimmed, or `""` for none. It
+   * replaces the note sent before; an answer without it leaves that note alone.
+   */
   note?: string;
 };
 
@@ -486,7 +489,8 @@ export function script(config: ScriptConfig): void {
         : "incorrect";
   }
 
-  function announce(model: Model, choice: string[], correct: boolean | null) {
+  // A vote alone leaves `note` out, so it can't put back a note the reader changed in another tab.
+  function announce(model: Model, choice: string[], correct: boolean | null, wrote = false) {
     model.live = true;
     model.local = false;
     const answer: Answer = { choice, correct };
@@ -498,7 +502,9 @@ export function script(config: ScriptConfig): void {
     const detail: QuizAnswerDetail = {
       id: model.id,
       kind: model.kind,
-      ...answer,
+      choice,
+      correct,
+      ...(model.noted && wrote ? { note: model.note } : {}),
       first: !fired.has(model.id),
     };
     fired.add(model.id);
@@ -800,22 +806,25 @@ export function script(config: ScriptConfig): void {
     dismissNote(model);
     model.changing = false;
     paint(model, false);
-    announce(model, model.vote, null);
+    announce(model, model.vote, null, true);
     focus(part(model, "[data-action='note']"));
   }
 
   function vote(model: Model) {
     const choice = model.keys.filter((_, at) => model.inputs[at]?.checked);
     // A note being written goes with the vote.
+    let wrote = false;
     if (model.noting) {
-      model.note = normalizeNote(field(model)?.value ?? "");
+      const note = normalizeNote(field(model)?.value ?? "");
+      wrote = note !== model.note;
+      model.note = note;
       dismissNote(model);
     }
     model.vote = choice.length ? choice : null;
     model.changing = false;
     model.prompted = false;
     paint(model, false);
-    announce(model, choice, null);
+    announce(model, choice, null, wrote);
   }
 
   document.addEventListener("click", (event) => {
