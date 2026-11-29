@@ -329,9 +329,9 @@ export const initialOf = (name: string) =>
     .value?.segment.toUpperCase() ?? "?";
 const initial = (post: Post) => initialOf(post.author ?? post.handle ?? "?");
 
-const AS_WRITTEN = new Set<Platform>(["linkedin", "discord", "generic"]);
+const AS_WRITTEN = new Set<Platform>(["linkedin", "discord", "slack", "teams", "generic"]);
 
-/** The handle as the platform shows it: with its `@`, except on LinkedIn, Discord, and other sites, where it's shown as written. */
+/** The handle as the platform shows it: with its `@`, except on LinkedIn, Discord, Slack, Teams, and other sites, where it's shown as written. */
 const handleOf = (post: Post) =>
   !post.handle
     ? undefined

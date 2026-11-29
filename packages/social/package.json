@@ -1,7 +1,7 @@
 {
   "name": "comark-social",
   "version": "0.14.4",
-  "description": "Static cards for posts from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, or any site, with the platform's logo and counts, and an optional fetch while parsing. A Comark plugin.",
+  "description": "Static cards for posts from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, Slack, Teams, or any site, with the platform's logo and counts, and an optional fetch while parsing. A Comark plugin.",
   "keywords": [
     "bluesky",
     "comark",
@@ -10,7 +10,9 @@
     "markdown",
     "mastodon",
     "mdc",
+    "microsoft-teams",
     "plugin",
+    "slack",
     "social",
     "threads",
     "tweet",

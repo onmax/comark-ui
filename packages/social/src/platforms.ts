@@ -6,6 +6,8 @@ export const PLATFORMS = [
   "threads",
   "linkedin",
   "discord",
+  "slack",
+  "teams",
   "generic",
 ] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -60,9 +62,19 @@ export const PLATFORM: Record<Platform, Info> = {
     words: { likes: ["reaction", "reactions"], replies: ["comment", "comments"] },
     tag: (tag) => `https://www.linkedin.com/feed/hashtag/${encodeURIComponent(tag)}`,
   },
-  // Discord has no public profile or tag pages, so `@handles` and `#channels` stay text.
+  // Discord, Slack, and Teams have no public profile or tag pages, so `@handles` and `#channels` stay text.
   discord: {
     name: "Discord",
+    order: ["replies", "likes"],
+    words: { likes: ["reaction", "reactions"] },
+  },
+  slack: {
+    name: "Slack",
+    order: ["replies", "likes"],
+    words: { likes: ["reaction", "reactions"] },
+  },
+  teams: {
+    name: "Microsoft Teams",
     order: ["replies", "likes"],
     words: { likes: ["reaction", "reactions"] },
   },
@@ -91,6 +103,8 @@ const HOSTS: [RegExp, Platform][] = [
   [/(^|\.)threads\.(net|com)$/, "threads"],
   [/(^|\.)linkedin\.com$/, "linkedin"],
   [/(^|\.)discord(app)?\.com$/, "discord"],
+  [/(^|\.)slack\.com$/, "slack"],
+  [/^teams\.(microsoft\.com|live\.com|cloud\.microsoft)$/, "teams"],
 ];
 
 /** The platform of a post's address: by its host, or by Mastodon's `/@user/<id>` path on any other host. */
