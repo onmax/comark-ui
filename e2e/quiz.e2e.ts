@@ -349,20 +349,56 @@ test("a note goes with the vote, shows under the reader's pick, and an edit repl
   await expect(page.getByRole("button", { name: "Add a note" })).toBeVisible();
 });
 
-test("a note sent before a vote asks for one, and goes with the vote that follows", async ({
-  page,
-}) => {
+test("a note sends without a vote, and stays when the reader votes after", async ({ page }) => {
   await open(page, notePoll);
   await send(page, { answers: {}, voting: { open: true } });
   await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByRole("textbox").fill("Workers, for the image resizing");
+  await page.getByRole("textbox").fill("None of these, I want auth");
+  await page.getByRole("button", { name: "Send note" }).click();
+  expect(await answers(page)).toEqual([
+    {
+      id: "next-topic",
+      kind: "poll",
+      choice: [],
+      correct: null,
+      first: true,
+      note: "None of these, I want auth",
+    },
+  ]);
+  await expect(page.locator(".cqz")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator(".cqz-note .cqz-mine")).toHaveText(
+    "Your note: None of these, I want auth",
+  );
+  await expect(page.getByRole("button", { name: "Edit note" })).toBeFocused();
+
+  // A vote after it keeps the note without sending it again, and the note moves under the pick.
+  await option(page, "Workers").click();
+  expect((await answers(page)).at(-1)).toEqual({
+    id: "next-topic",
+    kind: "poll",
+    choice: [await keyOf(page, "Workers")],
+    correct: null,
+    first: false,
+  });
+  await expect(option(page, "Workers").locator(".cqz-mine")).toHaveText(
+    "Your note: None of these, I want auth",
+  );
+
+  // A note restored without a vote stays in view once voting closes.
+  await send(page, {
+    answers: { "next-topic": { choice: [], note: "Still mine" } },
+    voting: { open: false },
+  });
+  await expect(page.locator(".cqz-note .cqz-mine")).toHaveText("Your note: Still mine");
+  await expect(page.getByRole("button", { name: "Edit note" })).toBeHidden();
+
+  // An empty note with no vote has nothing to send.
+  await open(page, notePoll);
+  await send(page, { answers: {}, voting: { open: true } });
+  await page.getByRole("button", { name: "Add a note" }).click();
   await page.getByRole("button", { name: "Send note" }).click();
   expect(await answers(page)).toEqual([]);
-  await expect(page.getByText("Pick an option to send your note")).toBeVisible();
-  await expect(page.getByRole("radio").first()).toBeFocused();
-  await option(page, "Workers").click();
-  expect(await answers(page)).toMatchObject([{ note: "Workers, for the image resizing" }]);
-  await expect(page.getByText("Pick an option to send your note")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add a note" })).toBeFocused();
 
   // A vote with no note sends none.
   await open(page, notePoll);
@@ -472,21 +508,18 @@ test("sending a restored note enforces the length cap", async ({ page }) => {
   expect(await answers(page)).toMatchObject([{ note }]);
 });
 
-test("dismissing a draft clears the pick-first prompt", async ({ page }) => {
+test("dismissing a draft sends nothing", async ({ page }) => {
   await open(page, notePoll);
   await send(page, { answers: {} });
   const toggle = page.getByRole("button", { name: "Add a note" });
   const field = page.getByRole("textbox");
-  const prompt = page.getByText("Pick an option to send your note");
   for (const dismiss of [() => field.press("Escape"), () => toggle.click()]) {
     await toggle.click();
     await field.fill("Discard me");
-    await page.getByRole("button", { name: "Send note" }).click();
-    await expect(prompt).toBeVisible();
     await dismiss();
     await expect(field).toBeHidden();
-    await expect(prompt).toBeHidden();
   }
+  expect(await answers(page)).toEqual([]);
   await option(page, "Streams").click();
   expect(await answers(page)).toHaveLength(1);
   expect((await answers(page))[0]).not.toHaveProperty("note");

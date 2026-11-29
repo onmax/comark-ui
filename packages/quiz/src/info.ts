@@ -44,7 +44,7 @@ export const componentInfo = {
       note: {
         type: "string",
         description:
-          "Adds a note field sent with the vote. A value replaces the field's placeholder.",
+          "Adds a note field, sent with the vote or on its own. A value replaces the field's placeholder.",
       },
     },
   },

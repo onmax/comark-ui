@@ -309,7 +309,6 @@ export function script(config: ScriptConfig): void {
 
   function dismissNote(model: Model) {
     model.noting = false;
-    model.prompted = false;
   }
 
   function paintPoll(model: Model) {
@@ -349,9 +348,7 @@ export function script(config: ScriptConfig): void {
         ? labels.noHost
         : closed
           ? voting.notice || labels.closed
-          : model.prompted
-            ? labels.pickFirst
-            : voting.notice;
+          : voting.notice;
     paintNote(model, closed);
     paintResults(model, voted || closed, labels.vote, labels.votes);
   }
@@ -361,28 +358,36 @@ export function script(config: ScriptConfig): void {
     return el instanceof HTMLTextAreaElement ? el : undefined;
   };
 
-  // The note field opens beside the vote while voting is open; the reader's own note shows under their first pick.
+  // The note field opens while voting is open, with or without a vote. The reader's own note shows under their first
+  // pick, or in the note's own row when they sent it without one, which stays once voting closes.
   function paintNote(model: Model, closed: boolean) {
-    setBool(part(model, ".cqz-note"), "hidden", !hosted || closed);
+    const home = part(model, ".cqz-note");
+    const mine = part(model, ".cqz-mine");
+    const at = model.keys.findIndex((key) => model.vote?.includes(key));
+    const option = model.options[at];
+    const shown = !!model.note && !model.changing;
+    setBool(home, "hidden", !hosted || (closed && (!shown || !!option)));
     const toggle = part(model, "[data-action='note']");
     if (toggle) {
+      toggle.hidden = closed;
       toggle.textContent = model.note ? model.labels.editNote : model.labels.addNote;
       toggle.setAttribute("aria-expanded", String(model.noting));
     }
     setBool(part(model, ".cqz-note-field"), "hidden", !model.noting);
-    const mine = part(model, ".cqz-mine");
     if (!mine) return;
     for (const input of model.inputs)
       if (input.getAttribute("aria-describedby") === mine.id)
         input.removeAttribute("aria-describedby");
-    const at = model.keys.findIndex((key) => model.vote?.includes(key));
-    const option = model.options[at];
-    mine.hidden = !option || !model.note || model.changing;
-    if (mine.hidden || !option) return;
+    mine.hidden = !shown;
+    if (!shown) return;
     const said = document.createElement("span");
     said.className = "cqz-sr";
     said.textContent = `${model.labels.yourNote}: `;
     mine.replaceChildren(said, model.note);
+    if (!option) {
+      home?.append(mine);
+      return;
+    }
     option.append(mine);
     model.inputs[at]?.setAttribute("aria-describedby", mine.id);
   }
@@ -788,7 +793,7 @@ export function script(config: ScriptConfig): void {
     } else if (action === "send") sendNote(model);
   }
 
-  // Sending again replaces the note, with the vote it goes with.
+  // A note is an answer of its own: it goes with the reader's vote, or with no vote at all. Sending again replaces it.
   function sendNote(model: Model) {
     if (!hosted) return;
     if (pollClosed(model)) {
@@ -796,17 +801,14 @@ export function script(config: ScriptConfig): void {
       return;
     }
     if (!model.noting) return;
-    if (!model.vote) {
-      model.prompted = true;
-      paint(model, false);
-      focus(model.inputs[0]);
-      return;
-    }
-    model.note = normalizeNote(field(model)?.value ?? "");
+    const note = normalizeNote(field(model)?.value ?? "");
+    // With no vote and nothing changed, there is no answer to send.
+    const unchanged = !model.vote && note === model.note;
+    model.note = note;
     dismissNote(model);
     model.changing = false;
     paint(model, false);
-    announce(model, model.vote, null, true);
+    if (!unchanged) announce(model, model.vote ?? [], null, true);
     focus(part(model, "[data-action='note']"));
   }
 
@@ -822,7 +824,6 @@ export function script(config: ScriptConfig): void {
     }
     model.vote = choice.length ? choice : null;
     model.changing = false;
-    model.prompted = false;
     paint(model, false);
     announce(model, choice, null, wrote);
   }

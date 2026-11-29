@@ -141,6 +141,7 @@ export const css = `@layer comark{${[
     "}",
   ".cqz-note-actions{display:flex;justify-content:flex-end}",
   ".cqz-mine{margin:-.25rem 0 0;padding:0 .75rem .75rem;padding-inline-start:2.5rem;color:var(--_comark-muted);line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}",
+  ".cqz-note>.cqz-mine{margin:.5rem 0 0;padding:0}",
   ".cqz-footer{display:flex;flex-wrap:wrap;align-items:center;column-gap:.75rem;row-gap:.25rem;margin-top:.75rem;color:var(--_comark-muted);font-variant-numeric:tabular-nums}",
   ".cqz-footer:not(:has(>:not(:empty,[hidden]))){display:none}",
   ".cqz-total{color:var(--_comark-foreground);font-weight:500}",

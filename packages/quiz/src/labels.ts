@@ -33,8 +33,6 @@ export type QuizLabels = {
   sendNote: string;
   /** Read before the reader's note under their vote. */
   yourNote: string;
-  /** Under a poll when its note is sent before a vote. */
-  pickFirst: string;
 };
 
 export const DEFAULT_LABELS: QuizLabels = {
@@ -62,5 +60,4 @@ export const DEFAULT_LABELS: QuizLabels = {
   notePlaceholder: "Add a note to your vote",
   sendNote: "Send note",
   yourNote: "Your note",
-  pickFirst: "Pick an option to send your note",
 };
