@@ -73,7 +73,7 @@ export type ThreadAttributes = { platform?: string; label?: string };
 export type ConversationAttributes = { platform?: string; label?: string; request?: string };
 
 /**
- * Turns each `::post` into a static card for X, Bluesky, Mastodon, Threads, LinkedIn, or any other site, with the
+ * Turns each `::post` into a static card for X, Bluesky, Mastodon, Threads, LinkedIn, Discord, or any other site, with the
  * platform's logo and counts. A `:::post` inside is the quoted post. A `::thread` joins its `:::post` blocks by a rail;
  * a `::conversation` draws its `:::message` blocks as chat bubbles. With `fetch`, a post with a `url` is filled from
  * the platform's public API, and a `::thread{url}` with no posts walks up from that post. Problems go in `meta.issues`.

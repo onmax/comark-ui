@@ -119,7 +119,7 @@ export type PresetOptions = {
   fields?: boolean;
   properties?: PropertiesOptions | boolean;
   /**
-   * `::post` as a static card for X, Bluesky, Mastodon, Threads, LinkedIn, or any site. `{ fetch: true }` fills posts
+   * `::post` as a static card for X, Bluesky, Mastodon, Threads, LinkedIn, Discord, or any site. `{ fetch: true }` fills posts
    * with a `url` from the platform while parsing; off by default, so parsing makes no request.
    */
   social?: SocialOptions | boolean;

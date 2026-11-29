@@ -1,6 +1,6 @@
 # Social posts
 
-comark-social draws a post, or a thread of them, from X, Bluesky, Mastodon, Threads, LinkedIn, or any site as a static card: the author, the text, the pictures, a quoted post, and the counts in the platform's order, with its logo. Use it to quote what someone posted, such as a bug report, a launch, or feedback, instead of a screenshot of the post or an embedded player. The card has no iframe and no script.
+comark-social draws a post, or a thread of them, from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, or any site as a static card: the author, the text, the pictures, a quoted post, and the counts in the platform's order, with its logo. Use it to quote what someone posted, such as a bug report, a launch, or feedback, instead of a screenshot of the post or an embedded player. The card has no iframe and no script.
 
 ## Syntax
 
@@ -19,9 +19,9 @@ Has anyone measured the old parser?
 | Prop | What it does |
 | --- | --- |
 | `url` | The post's address. The logo links to it, and it picks the platform. |
-| `platform` | `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, or `generic`, when `url` doesn't say or there is none. |
+| `platform` | `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, or `generic`, when `url` doesn't say or there is none. |
 | `author` | The name the platform shows. |
-| `handle` | The account, with or without its `@`. On LinkedIn and other sites, a headline such as a job title. |
+| `handle` | The account, with or without its `@`. On LinkedIn, Discord, and other sites, shown as written, such as a headline or a Discord username such as a job title. |
 | `avatar` | The author's picture: an https address, a path, or a `data:image/` URI. Without one the card shows the initial. |
 | `time` | When it was posted, as an ISO date or instant. It shows as a short date with the full date on hover. |
 | `replies`, `reposts`, `quotes`, `likes`, `views`, `bookmarks` | Counts as `1234`, `1,234`, or `1.2K`. Each platform shows them in its order and words: Mastodon's `reposts` are boosts and its `likes` favourites, and LinkedIn's `likes` are reactions. |

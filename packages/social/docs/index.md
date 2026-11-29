@@ -1,8 +1,8 @@
 ---
 title: Social
-description: Posts and threads from X, Bluesky, Mastodon, Threads, and LinkedIn as static cards, and direct messages as a chat, written in Markdown.
-keywords: social, post, thread, tweet, direct message, DM, chat, conversation, X, Twitter, Bluesky, Mastodon, Threads, LinkedIn, quote post, static embed, social card, feedback
-tagline: A post from X, Bluesky, Mastodon, Threads, LinkedIn, or any site, as a static card with its counts.
+description: Posts and threads from X, Bluesky, Mastodon, Threads, LinkedIn, and Discord as static cards, and direct messages as a chat, written in Markdown.
+keywords: social, post, thread, tweet, direct message, DM, chat, conversation, X, Twitter, Bluesky, Mastodon, Threads, LinkedIn, Discord, quote post, static embed, social card, feedback
+tagline: A post from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, or any site, as a static card with its counts.
 group: Review blocks
 icon: message-circle
 blurb: Posts as cards, with no iframe
@@ -79,7 +79,7 @@ Sure, I'll open a PR tonight.
 ## Features
 
 - One card for every platform, in the shadcn/ui style of the other blocks, with the platform's logo in the corner linking to the post.
-- The counts in the platform's order and words: Mastodon's boosts and favourites, LinkedIn's reactions and comments.
+- The counts in the platform's order and words: Mastodon's boosts and favourites, LinkedIn's reactions and comments, Discord's replies and reactions.
 - No iframe, no script, and no request when the page opens, so a quoted post stays as it was even after it's deleted.
 - `@handles` and `#tags` link to the platform, a nested `:::post` is the quoted post, and images in a paragraph of their own are a grid.
 - A `::thread` joins posts that reply to each other with a rail, in one card, with the last post larger.
@@ -101,7 +101,7 @@ Shipped it.
 
 ### Platform
 
-Use the `url` prop to link the card to the post. The platform comes from the address: x.com and twitter.com, bsky.app, threads.com, linkedin.com, and any server with a Mastodon address such as `/@user/1234`. Use the `platform` prop when there's no address, or to override it: `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, or `generic`.
+Use the `url` prop to link the card to the post. The platform comes from the address: x.com and twitter.com, bsky.app, threads.com, linkedin.com, discord.com, and any server with a Mastodon address such as `/@user/1234`. Use the `platform` prop when there's no address, or to override it: `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, or `generic`.
 
 ::example
 ```md
@@ -115,7 +115,7 @@ We're hiring two frontend engineers. #hiring
 ```
 ::
 
-A `generic` post shows a globe for its logo and leaves `@handles` and `#tags` as text. On LinkedIn and generic posts, `handle` is shown as written, so it can be a headline.
+A `generic` post shows a globe for its logo and leaves `@handles` and `#tags` as text, and so does a Discord post, which has no public profile or tag pages. On LinkedIn, Discord, and generic posts, `handle` is shown as written, so it can be a headline or a Discord username.
 
 ### Author
 
@@ -214,7 +214,7 @@ Write direct messages as `:::message` blocks inside `::conversation`, each with 
 
 ::example
 ```md
-::conversation{me="Ada" platform="bluesky"}
+::conversation{me="Ada" platform="discord"}
 :::message{from="Grace" avatar="/pond.svg" time="2026-11-28T09:30:00Z"}
 Did the release go out?
 :::
@@ -269,7 +269,7 @@ const plugins = [social({ fetch: true })];
 ::
 ```
 
-What you write wins over what's fetched, so you can correct a count or shorten the text. Threads and LinkedIn have no public API, so their posts are written by hand.
+What you write wins over what's fetched, so you can correct a count or shorten the text. Threads, LinkedIn, and Discord have no public API, so their posts are written by hand.
 
 By default, server-side fetching is limited to the HTTPS origins `api.fxtwitter.com` and `public.api.bsky.app` for posts, and `pbs.twimg.com` and `cdn.bsky.app` for images. The same restrictions apply on redirects. Disallowed requests report an issue; a picture that cannot be inlined may still load in the reader's browser. Leave `fetch` off if parsing must make no requests.
 
@@ -337,15 +337,15 @@ const markdown = await threadMarkdown(posts);
 | Prop | Default | Description |
 | --- | --- | --- |
 | `url` | — | The post's address. The logo links to it, and it picks the platform. |
-| `platform` | from `url`, else `generic` | `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, or `generic`. |
+| `platform` | from `url`, else `generic` | `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, or `generic`. |
 | `author` | — | The name the platform shows. |
-| `handle` | — | The account, with or without its `@`. On LinkedIn and generic posts, any text, such as a headline. |
+| `handle` | — | The account, with or without its `@`. On LinkedIn, Discord, and generic posts, any text, such as a headline. |
 | `avatar` | — | The author's picture: an https address, a path, or a `data:image/` URI. |
 | `time` | — | When it was posted, as an ISO date or instant. |
-| `replies` | — | Replies, or comments on LinkedIn. |
+| `replies` | — | Replies, or comments on LinkedIn. On Discord, a thread's replies. |
 | `reposts` | — | Reposts, or boosts on Mastodon. |
 | `quotes` | — | Quote posts. |
-| `likes` | — | Likes, favourites on Mastodon, or reactions on LinkedIn. |
+| `likes` | — | Likes, favourites on Mastodon, or reactions on LinkedIn and Discord. |
 | `views` | — | Views. |
 | `bookmarks` | — | Bookmarks. |
 
@@ -361,7 +361,7 @@ const markdown = await threadMarkdown(posts);
 | Prop | Default | Description |
 | --- | --- | --- |
 | `me` | — | The `from` of your own messages, which sit on the right. |
-| `platform` | `generic` | The logo in the header: `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, or `generic`. |
+| `platform` | `generic` | The logo in the header: `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, or `generic`. |
 | `title` | the others' names | The header's title. |
 | `request` | `false` | Shows a "Message request" pill in the header. |
 

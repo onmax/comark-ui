@@ -1,5 +1,13 @@
 /** The networks a post can come from. `generic` is any other site, drawn with a globe. */
-export const PLATFORMS = ["x", "bluesky", "mastodon", "threads", "linkedin", "generic"] as const;
+export const PLATFORMS = [
+  "x",
+  "bluesky",
+  "mastodon",
+  "threads",
+  "linkedin",
+  "discord",
+  "generic",
+] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 /** The counts a post can show, each a prop of `::post`. */
@@ -52,6 +60,12 @@ export const PLATFORM: Record<Platform, Info> = {
     words: { likes: ["reaction", "reactions"], replies: ["comment", "comments"] },
     tag: (tag) => `https://www.linkedin.com/feed/hashtag/${encodeURIComponent(tag)}`,
   },
+  // Discord has no public profile or tag pages, so `@handles` and `#channels` stay text.
+  discord: {
+    name: "Discord",
+    order: ["replies", "likes"],
+    words: { likes: ["reaction", "reactions"] },
+  },
   generic: { name: "the web", order: [...COUNTS] },
 };
 
@@ -76,6 +90,7 @@ const HOSTS: [RegExp, Platform][] = [
   [/(^|\.)bsky\.app$/, "bluesky"],
   [/(^|\.)threads\.(net|com)$/, "threads"],
   [/(^|\.)linkedin\.com$/, "linkedin"],
+  [/(^|\.)discord(app)?\.com$/, "discord"],
 ];
 
 /** The platform of a post's address: by its host, or by Mastodon's `/@user/<id>` path on any other host. */
