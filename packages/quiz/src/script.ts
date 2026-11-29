@@ -589,7 +589,7 @@ export function script(config: ScriptConfig): void {
     } catch {}
     const labels = { ...config.labels };
     for (const [key, value] of entries(written))
-      if (key in labels) Object.assign(labels, { [key]: str(value) });
+      if (Object.hasOwn(labels, key)) Object.assign(labels, { [key]: str(value) });
     const model: Model = {
       kind,
       id,
@@ -802,13 +802,12 @@ export function script(config: ScriptConfig): void {
     }
     if (!model.noting) return;
     const note = normalizeNote(field(model)?.value ?? "");
-    // With no vote and nothing changed, there is no answer to send.
-    const unchanged = !model.vote && note === model.note;
+    const empty = !model.vote && !note && !model.note;
     model.note = note;
     dismissNote(model);
     model.changing = false;
     paint(model, false);
-    if (!unchanged) announce(model, model.vote ?? [], null, true);
+    if (!empty) announce(model, model.vote ?? [], null, true);
     focus(part(model, "[data-action='note']"));
   }
 

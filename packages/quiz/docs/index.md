@@ -504,7 +504,7 @@ document.dispatchEvent(
     detail: {
       answers: {
         "event-loop-order": { choice: ["1x9k2ab"], correct: true },
-        "next-lesson": { choice: ["7ym8b3"], note: "Workers would help my image resizer" },
+        "next-lesson": { choice: [], note: "Please cover auth" },
       },
       results: { "next-lesson": { counts: { "7ym8b3": 12, "1hxx01f": 30 }, total: 42 } },
       voting: { open: true, notice: "Votes close on Friday" },
@@ -513,8 +513,8 @@ document.dispatchEvent(
 );
 ```
 
-- **Answers** restore with no motion. An empty `choice` takes an answer back, except a question's `choice: []` with `correct: false`, which is a shown answer. Once the first state arrives, the script stops using `localStorage`.
-- **Notes** come back in a poll's answer as `note`, a string, which shows under the reader's pick and fills the field when they edit it. `note: ""` clears it. An answer with no `note` key leaves the note the page shows alone, so a host that doesn't store notes doesn't wipe one the reader just sent. Send a reader only their own note.
+- **Answers** restore with no motion. For a poll, `choice: []` means no vote, not that the reader has no note. For a question, an empty `choice` takes the answer back unless `correct: false`, which restores Show answer. Once the first state arrives, the script stops using `localStorage`.
+- **Notes** come back in a poll's answer as `note`, even if `choice` is empty. The note shows under the reader's pick or in the note row if they haven't voted, and fills the field when they edit it. `note: ""` clears it. Omitting `note` leaves the displayed note alone, so a host that doesn't store notes doesn't wipe one the reader just sent. Send a reader only their own note.
 - **Results** show after a question's right answer or Show answer, and after a poll's vote. A poll with `multiple` counts percentages over voters, so send the number of voters as `total`.
 - **Voting** opens polls. With `open: false`, polls show their results and `notice`, and send no votes. Questions and recall cards still work.
 

@@ -31,8 +31,10 @@ export type QuizLabels = {
   /** The note field's placeholder and name, unless the poll's `note` prop gives its own. */
   notePlaceholder: string;
   sendNote: string;
-  /** Read before the reader's note under their vote. */
+  /** Read before the reader's note. */
   yourNote: string;
+  /** @deprecated Unused. Poll notes can be sent without a vote. */
+  pickFirst: string;
 };
 
 export const DEFAULT_LABELS: QuizLabels = {
@@ -60,4 +62,5 @@ export const DEFAULT_LABELS: QuizLabels = {
   notePlaceholder: "Add a note to your vote",
   sendNote: "Send note",
   yourNote: "Your note",
+  pickFirst: "Pick an option to send your note",
 };

@@ -1,7 +1,7 @@
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
-import quiz, { components, type QuizOptions } from "../src/html.ts";
+import quiz, { components, DEFAULT_LABELS, type QuizOptions } from "../src/html.ts";
 
 async function run(markdown: string, options?: QuizOptions) {
   const document = await parseMarkdown(markdown, { plugins: [quiz(options)] });
@@ -326,6 +326,14 @@ describe("::poll", () => {
     expect(html).toContain(">Añadir nota</button>");
     expect(html).toContain('placeholder="¿Por qué?"');
     expect(html).toContain(">Enviar nota</button>");
+  });
+
+  it("still accepts the obsolete pickFirst label for compatibility", async () => {
+    const { html } = await run(poll("{#next-topic note}"), {
+      labels: { pickFirst: "Wähle eine Option" },
+    });
+    expect(DEFAULT_LABELS.pickFirst).toBe("Pick an option to send your note");
+    expect(html).not.toContain(">Wähle eine Option<");
   });
 
   it("preserves line breaks and vote keys on a recommended option", async () => {

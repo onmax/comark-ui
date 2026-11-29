@@ -409,6 +409,31 @@ test("a note sends without a vote, and stays when the reader votes after", async
   await expect(mine(page)).toBeHidden();
 });
 
+test("a note without a vote can be retried unchanged and cleared", async ({ page }) => {
+  await open(page, notePoll);
+  await send(page, { answers: {}, voting: { open: true } });
+  const field = page.getByRole("textbox");
+  const sendNote = page.getByRole("button", { name: "Send note" });
+  const editNote = page.getByRole("button", { name: "Edit note" });
+  await page.getByRole("button", { name: "Add a note" }).click();
+  await field.fill("Please cover auth");
+  await sendNote.click();
+  await editNote.click();
+  await expect(field).toHaveValue("Please cover auth");
+  await sendNote.click();
+  expect(await answers(page)).toMatchObject([
+    { choice: [], note: "Please cover auth", first: true },
+    { choice: [], note: "Please cover auth", first: false },
+  ]);
+
+  await editNote.click();
+  await field.fill("");
+  await sendNote.click();
+  expect((await answers(page)).at(-1)).toMatchObject({ choice: [], note: "", first: false });
+  await expect(page.getByRole("button", { name: "Add a note" })).toBeFocused();
+  await expect(page.locator(".cqz-note .cqz-mine")).toBeHidden();
+});
+
 test("a host's state restores the reader's note, and one that leaves note out keeps it", async ({
   page,
 }) => {
