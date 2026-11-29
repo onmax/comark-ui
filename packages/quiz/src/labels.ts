@@ -31,9 +31,9 @@ export type QuizLabels = {
   /** The note field's placeholder and name, unless the poll's `note` prop gives its own. */
   notePlaceholder: string;
   sendNote: string;
-  /** Read before the reader's note under their vote. */
+  /** Read before the reader's note. */
   yourNote: string;
-  /** Under a poll when its note is sent before a vote. */
+  /** @deprecated Unused. Poll notes can be sent without a vote. */
   pickFirst: string;
 };
 

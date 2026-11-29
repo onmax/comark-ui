@@ -269,7 +269,7 @@ Use the `multiple` prop to show checkboxes, so a reader can vote for several opt
 
 #### Note
 
-Use the `note` prop to let a reader add a note to their vote, such as why they picked it. An Add a note button opens a field beside the options. The note goes with the vote, or on its own once they've voted, and it shows under their pick. Write `note="Why this one?"` to put your own words in the field.
+Use the `note` prop to let a reader add a note, such as why they picked an option or what none of them covers. An Add a note button opens a field beside the options. The note is an answer of its own: it goes with the vote, or without one, and it shows under their pick, or under the button when they haven't voted. Write `note="Why this one?"` to put your own words in the field.
 
 ```md
 ::poll{#next-lesson note}
@@ -425,7 +425,7 @@ In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 | `#id` | Derived from the prompt and options | The block's id, as for a question. |
 | `multiple` | `false` | Shows checkboxes, with percentages over voters. |
 | `closes` | — | An ISO date. After it, the poll shows as closed. |
-| `note` | — | Adds a note field sent with the vote. A value, as in `note="Why?"`, is the field's placeholder and name. |
+| `note` | — | Adds a note field, sent with the vote or on its own. A value, as in `note="Why?"`, is the field's placeholder and name. |
 
 #### `::recall`
 
@@ -473,7 +473,6 @@ quiz({ labels: { check: "Comprobar", tryAgain: "Otra vez", showAnswer: "Ver resp
 | `notePlaceholder` | `"Add a note to your vote"`, the field's placeholder and name when `note` has no value |
 | `sendNote` | `"Send note"` |
 | `yourNote` | `"Your note"`, read before the note under the reader's pick |
-| `pickFirst` | `"Pick an option to send your note"`, shown when a note is sent before a vote |
 
 Each label you leave out keeps its English default.
 
@@ -495,7 +494,7 @@ The server's HTML has what a host needs to check a posted answer: `data-quiz-id`
 
 An answer's `choice` holds option keys. A question sends one on every Check, and `choice: []` with `correct: false` on Show answer. A poll sends its choice on every vote, with `correct: null`. A recall card sends `["revealed"]`, then `["knew"]` or `["missed"]`. `first` is true for the first answer to a block on a page view.
 
-A poll with the `note` prop adds `note: string` to an answer when the reader wrote the note: the note with its surrounding whitespace trimmed, up to 500 characters, with its line breaks kept, or `""` for none. It comes with the vote when the field was open and its text changed, and with the same `choice` when the reader sends or edits a note after voting. Each answer's `note` replaces the one before it, so a host stores the latest and treats `""` as no note. An answer without `note`, such as a changed vote, leaves the stored note alone, so a vote in one tab can't put back a note the reader changed in another. A poll without the prop sends no `note`.
+A poll with the `note` prop adds `note: string` to an answer when the reader wrote the note: the note with its surrounding whitespace trimmed, up to 500 characters, with its line breaks kept, or `""` for none. It comes with the vote when the field was open and its text changed, and with the reader's current `choice` when they send or edit a note, which is `[]` when they haven't voted. A host counts no vote for `choice: []` and keeps its note. Each answer's `note` replaces the one before it, so a host stores the latest and treats `""` as no note. An answer without `note`, such as a changed vote, leaves the stored note alone, so a vote in one tab can't put back a note the reader changed in another. A poll without the prop sends no `note`.
 
 The state the host sends looks like this:
 
@@ -505,7 +504,7 @@ document.dispatchEvent(
     detail: {
       answers: {
         "event-loop-order": { choice: ["1x9k2ab"], correct: true },
-        "next-lesson": { choice: ["7ym8b3"], note: "Workers would help my image resizer" },
+        "next-lesson": { choice: [], note: "Please cover auth" },
       },
       results: { "next-lesson": { counts: { "7ym8b3": 12, "1hxx01f": 30 }, total: 42 } },
       voting: { open: true, notice: "Votes close on Friday" },
@@ -514,8 +513,8 @@ document.dispatchEvent(
 );
 ```
 
-- **Answers** restore with no motion. An empty `choice` takes an answer back, except a question's `choice: []` with `correct: false`, which is a shown answer. Once the first state arrives, the script stops using `localStorage`.
-- **Notes** come back in a poll's answer as `note`, a string, which shows under the reader's pick and fills the field when they edit it. `note: ""` clears it. An answer with no `note` key leaves the note the page shows alone, so a host that doesn't store notes doesn't wipe one the reader just sent. Send a reader only their own note.
+- **Answers** restore with no motion. For a poll, `choice: []` means no vote, not that the reader has no note. For a question, an empty `choice` takes the answer back unless `correct: false`, which restores Show answer. Once the first state arrives, the script stops using `localStorage`.
+- **Notes** come back in a poll's answer as `note`, even if `choice` is empty. The note shows under the reader's pick or in the note row if they haven't voted, and fills the field when they edit it. `note: ""` clears it. Omitting `note` leaves the displayed note alone, so a host that doesn't store notes doesn't wipe one the reader just sent. Send a reader only their own note.
 - **Results** show after a question's right answer or Show answer, and after a poll's vote. A poll with `multiple` counts percentages over voters, so send the number of voters as `total`.
 - **Voting** opens polls. With `open: false`, polls show their results and `notice`, and send no votes. Questions and recall cards still work.
 
@@ -641,7 +640,7 @@ Every part has a `data-slot`, and the block and each option a `data-state`:
 | `[data-slot="actions"]`, `[data-slot="status"]` | The buttons, and the status line with the verdict and count of answers, read out after each check |
 | `[data-slot="hint"]`, `[data-slot="explain"]`, `[data-slot="answer"]` | The slots |
 | `[data-slot="note"]`, `[data-slot="note-field"]` | A poll's note area, with its Add a note button, and the `textarea` |
-| `[data-slot="mine"]` | The reader's own note, under their pick |
+| `[data-slot="mine"]` | The reader's own note, under their pick, or in the note area when they haven't voted |
 | `[data-slot="footer"]`, `[data-slot="total"]`, `[data-slot="notice"]` | A poll's footer, with the vote count and the host's notice |
 | `[data-slot="reveal"]` | A recall card's answer, blurred until it's shown |
 
