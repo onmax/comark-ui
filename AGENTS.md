@@ -170,7 +170,7 @@ How most packages work, so the bullets below don't repeat it:
 - `packages/social` is `comark-social`.
   - Its parse plugin reads each `::post` (`src/post.ts`) and its one `:::post`, the quoted post, into the card's parts, and draws them as plain elements inside a `post` node with `platform`, `label`, and `quote`: the header, the text, the media grid, the quote, and the counts. Renderers only write the `<article>` around them.
   - `src/platforms.ts` holds one entry per platform: its name, the order and words of its counts, and where its `@handles` and `#tags` link. `src/text.ts` links them in the written text and in fetched text.
-  - With `fetch`, `src/complete.ts` fills a post on X (through api.fxtwitter.com), Bluesky, or Mastodon from `fetchPost()` in `src/fetch.ts`, where written props win, and inlines its avatar and pictures as data URIs through `src/images.ts`, cached per process. Threads and LinkedIn have no public API, so they're never fetched.
+  - With `fetch`, `src/complete.ts` fills a post on X (through api.fxtwitter.com), Bluesky, or Mastodon from `fetchPost()` in `src/fetch.ts`, where written props win, and inlines its avatar and pictures as data URIs through `src/images.ts`, cached per process. Threads, LinkedIn, Discord, Slack, and Teams have no public API, so they're never fetched.
   - The date is comark-time's `describeTime()` with the full date in `title`. Logos and icons are CSS masks keyed on data attributes, so there is no script.
   - Every link it draws gets `chip="false"` when comark-chips is registered, and comark-ui registers social before chips.
 - `packages/sources` is `comark-sources`.

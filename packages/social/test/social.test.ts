@@ -90,6 +90,9 @@ describe("::post", () => {
         "linkedin",
         ["likes", "replies", "reposts"],
       ],
+      ["https://discord.com/channels/1/2/3", "discord", ["replies", "likes", "reposts"]],
+      ["https://acme.slack.com/archives/C1/p1", "slack", ["replies", "likes", "reposts"]],
+      ["https://teams.microsoft.com/l/message/1/2", "teams", ["replies", "likes", "reposts"]],
       ["https://blog.example/notes/1", "generic", ["replies", "reposts", "likes"]],
     ];
     for (const [url, platform, order] of cases) {
@@ -104,6 +107,18 @@ describe("::post", () => {
     );
     expect(html).toContain("1 boost");
     expect(html).toContain("2 favourites");
+  });
+
+  it("keeps a chat app post's username, mentions, and channels as written", async () => {
+    for (const platform of ["discord", "slack", "teams"]) {
+      const { html } = await render(
+        `::post{platform="${platform}" author="Sandro" handle="sandros94" likes="3"}\nHi @grace, see #general\n::`,
+      );
+      expect(html).toContain("sandros94");
+      expect(html).not.toContain("@sandros94");
+      expect(html).toContain("Hi @grace, see #general");
+      expect(html).toContain("3 reactions");
+    }
   });
 
   it("links mentions and tags to the platform, keeps written links, and moves pictures into the grid", async () => {
@@ -262,6 +277,22 @@ describe("::conversation", () => {
     expect(html).toContain('<span class="csl-chat-title">Crew</span>');
   });
 
+  it("draws a Discord, Slack, or Teams DM with the app's name and logo", async () => {
+    for (const [platform, name] of [
+      ["discord", "Discord"],
+      ["slack", "Slack"],
+      ["teams", "Microsoft Teams"],
+    ]) {
+      const { html, meta } = await render(
+        chat.replace('platform="x" request', `platform="${platform}"`),
+      );
+      expect(meta.issues ?? []).toEqual([]);
+      expect(html).toContain(`data-platform="${platform}"`);
+      expect(html).toContain(`aria-label="Conversation with Grace on ${name}"`);
+      expect(html).toContain(`<span class="csl-logo" role="img" aria-label="${name}"></span>`);
+    }
+  });
+
   it("puts everyone on the left without me", async () => {
     const { html } = await render('::conversation\n:::message{from="Ada"}\nHi\n:::\n::');
     expect(html).not.toContain("data-me");
@@ -291,7 +322,7 @@ describe("::conversation", () => {
     );
     expect(meta.issues).toEqual([
       "`::conversation` 1: `color` isn't a prop of `::conversation`, so it's ignored. Use `me`, `platform`, `title`, or `request`.",
-      '`::conversation` 1: `platform` is "myspace", which comark-social doesn\'t know, so the conversation shows a globe for its logo. Write `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, or `generic`, or leave it out.',
+      '`::conversation` 1: `platform` is "myspace", which comark-social doesn\'t know, so the conversation shows a globe for its logo. Write `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, `slack`, `teams`, or `generic`, or leave it out.',
       "`::conversation` 1, message 1: `avatar` is \"javascript:alert(1)\", which isn't a picture's address, so the message shows the sender's initial. Write an https address, a path, or a `data:image/` URI.",
       '`::conversation` 1, message 1: `time` is "soon", which isn\'t a date, so it shows as written. Write an ISO date such as 2026-11-28 or 2026-11-28T09:30:00Z.',
       '`::conversation` 1, message 2 has no `from`, so it shows on the left with no name. Write who sent it, such as `from="Ada"`.',
@@ -571,7 +602,7 @@ describe("fetch", () => {
     expect(meta.issueRules?.[meta.issues![0]!]).toBe("comark/social/fetch-failed");
   });
 
-  it("doesn't fetch Threads, LinkedIn, or other sites", async () => {
+  it("doesn't fetch Threads, LinkedIn, Discord, Slack, Teams, or other sites", async () => {
     const { meta } = await render(
       '::post{url="https://www.threads.com/@ada/post/C1" author="Ada"}\nHi\n::',
       { fetch: true },
@@ -580,6 +611,15 @@ describe("fetch", () => {
     expect(meta.issues ?? []).toEqual([]);
     await expect(fetchPost("https://www.linkedin.com/posts/1")).rejects.toThrow(
       "LinkedIn has no public API",
+    );
+    await expect(fetchPost("https://discord.com/channels/1/2/3")).rejects.toThrow(
+      "Discord has no public API",
+    );
+    await expect(fetchPost("https://acme.slack.com/archives/C1/p1")).rejects.toThrow(
+      "Slack has no public API",
+    );
+    await expect(fetchPost("https://teams.microsoft.com/l/message/1/2")).rejects.toThrow(
+      "Microsoft Teams has no public API",
     );
   });
 });

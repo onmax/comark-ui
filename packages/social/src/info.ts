@@ -12,7 +12,7 @@ export const componentInfo = {
     kind: "block",
     label: "Social post",
     description:
-      "A post from X, Bluesky, Mastodon, Threads, LinkedIn, or any site as a static card, with its author, text, pictures, quoted post, and counts.",
+      "A post from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, Slack, Teams, or any site as a static card, with its author, text, pictures, quoted post, and counts.",
     props: {
       url: {
         type: "string",
@@ -22,7 +22,17 @@ export const componentInfo = {
       platform: {
         type: "string",
         description: "The logo and the counts' order and icons. Read from url when left out.",
-        options: ["x", "bluesky", "mastodon", "threads", "linkedin", "generic"],
+        options: [
+          "x",
+          "bluesky",
+          "mastodon",
+          "threads",
+          "linkedin",
+          "discord",
+          "slack",
+          "teams",
+          "generic",
+        ],
       },
       author: { type: "string", description: "The name the author shows." },
       handle: { type: "string", description: "The account, such as @jack." },
@@ -70,7 +80,17 @@ export const componentInfo = {
       platform: {
         type: "string",
         description: "The logo in the header.",
-        options: ["x", "bluesky", "mastodon", "threads", "linkedin", "generic"],
+        options: [
+          "x",
+          "bluesky",
+          "mastodon",
+          "threads",
+          "linkedin",
+          "discord",
+          "slack",
+          "teams",
+          "generic",
+        ],
       },
       title: {
         type: "string",

@@ -5,7 +5,7 @@
 [![license](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](https://npmx.dev/package/comark-social)
 [![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=comark-ui.onmax.me)](https://comark-ui.onmax.me/social)
 
-Posts from X, Bluesky, Mastodon, Threads, LinkedIn, or any site as static cards: the author, the text, the pictures, a quoted post, and the counts in the platform's order, with its logo. Direct messages as a chat. A [Comark](https://comark.dev) plugin for HTML, Vue, React, and Svelte.
+Posts from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, Slack, Teams, or any site as static cards: the author, the text, the pictures, a quoted post, and the counts in the platform's order, with its logo. Direct messages as a chat. A [Comark](https://comark.dev) plugin for HTML, Vue, React, and Svelte.
 
 ```sh
 pnpm add comark comark-social
@@ -40,7 +40,7 @@ it's getting faster
 ::
 ```
 
-The platform comes from `url`, or from `platform` (`x`, `bluesky`, `mastodon`, `threads`, `linkedin`, or `generic`). The card has no iframe and no script, and the page asks no one for anything but the pictures.
+The platform comes from `url`, or from `platform` (`x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, `slack`, `teams`, or `generic`). The card has no iframe and no script, and the page asks no one for anything but the pictures.
 
 Direct messages go in `::conversation`, with your own messages on the right:
 
