@@ -70,7 +70,7 @@ describe("comark-annotate", () => {
       '<span class="ca-label">After</span> <a href="https://pr2.example.com/plan" title="https://pr2.example.com/plan">pr2.example.com</a>',
     );
     expect(html).toMatch(
-      /<figure class="ca-screenshot"><div class="ca-heading"><span class="ca-label">Before<\/span><\/div><div class="ca-stage" data-zoom tabindex="0" data-zoom-context=".ca,.ca-screenshot" data-zoom-aside="figcaption" data-zoom-title="Before">/,
+      /<figure class="ca-screenshot" style="--ca-width:900px"><div class="ca-heading"><span class="ca-label">Before<\/span><\/div><div class="ca-stage" data-zoom tabindex="0" data-zoom-context=".ca,.ca-screenshot" data-zoom-aside="figcaption" data-zoom-title="Before">/,
     );
     expect(html).not.toMatch(/<figcaption><div class="ca-heading">/);
     // Side by side on a wide page, one at a time on a narrow one, and both zoom as one gallery.
@@ -144,7 +144,7 @@ describe("comark-annotate", () => {
     expect(html).toContain(
       '<div id="fig-toolbar" class="ca ca-compare" data-comark-frame data-wide>',
     );
-    expect(html).toContain('<figure id="fig-new" class="ca-screenshot">');
+    expect(html).toContain('<figure id="fig-new" class="ca-screenshot" style="--ca-width:900px">');
     expect(html).toMatch(/<li id="ca-[a-z\d]+-1"/);
     const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
     expect(new Set(ids).size).toBe(ids.length);

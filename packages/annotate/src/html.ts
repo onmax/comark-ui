@@ -314,6 +314,7 @@ async function parts(
         : undefined));
   const sized = size ? ` width="${size.width}" height="${size.height}"` : "";
   return {
+    width: size?.width,
     ratio: size ? size.width / size.height : shot.aspect ? 1 / shot.aspect : undefined,
     sides: sided.map((annotation) => ` ca-${annotation.side}`),
     offsetNotes: sided.some(
@@ -342,7 +343,7 @@ async function figure(
   thumbnail = false,
 ) {
   // Copying draws the image and its marks to a canvas, which only works for an image.
-  const { ratio, sides, offsetNotes, heading, frame, callouts, notes } = await parts(
+  const { width, ratio, sides, offsetNotes, heading, frame, callouts, notes } = await parts(
     shot,
     state,
     id,
@@ -355,8 +356,10 @@ async function figure(
   const small = thumbnail
     ? ` data-zoom-width="${THUMBNAIL_OPENS}"${shot.href ? ` data-zoom-href="${attr(shot.href)}"` : ""}`
     : "";
+  // A screenshot narrower than the column keeps its capture width, so a 265px tooltip reads as one, not blown up.
+  const capped = width && !thumbnail ? ` style="--ca-width:${width}px"` : "";
   const html =
-    `<figure${anchor(shot.id)} class="ca-screenshot${classes}">${heading}<div class="ca-stage" data-zoom${small} tabindex="0" data-zoom-context=".ca,.ca-screenshot${zoomContext ? `,${zoomContext}` : ""}" data-zoom-aside="figcaption" data-zoom-title="${attr(shot.title || shot.alt)}">${frame}${callouts}</div>` +
+    `<figure${anchor(shot.id)} class="ca-screenshot${classes}"${capped}>${heading}<div class="ca-stage" data-zoom${small} tabindex="0" data-zoom-context=".ca,.ca-screenshot${zoomContext ? `,${zoomContext}` : ""}" data-zoom-aside="figcaption" data-zoom-title="${attr(shot.title || shot.alt)}">${frame}${callouts}</div>` +
     (notes ? `<figcaption>${notes}</figcaption>` : "") +
     "</figure>";
   return { html, ratio, offsetNotes };

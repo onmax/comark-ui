@@ -1002,3 +1002,32 @@ test("an unsized thumbnail reserves its row height while the image downloads", a
     .toBeGreaterThan(0);
   await expect(thumbnail).toHaveCSS("height", "64px");
 });
+
+test("a screenshot narrower than the column keeps its capture width, with its mark on its point, and zooms to fill the view", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/tooltip.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="530" height="506"><rect width="530" height="506" fill="white"/></svg>',
+    }),
+  );
+  await open(
+    page,
+    `::screenshot{src="/tooltip.svg" alt="Tooltip" viewport="265x253"}
+:::annotation{x=50 y=40 w=20 h=10 side="bottom"}
+The row that changed.
+:::
+::`,
+  );
+  const image = (await page.locator("main .ca-frame img").boundingBox())!;
+  expect(image.width).toBe(265);
+  expect(Math.round(image.height)).toBe(253);
+  const mark = (await page.locator("main .ca-mark").first().boundingBox())!;
+  expect(mark.x + mark.width / 2).toBeCloseTo(image.x + 265 * 0.6, -1);
+
+  await page.locator("main .ca-stage").click();
+  const zoomed = (await page.locator(".cz-item .ca-frame img").boundingBox())!;
+  expect(zoomed.width).toBeGreaterThan(265 * 1.5);
+});

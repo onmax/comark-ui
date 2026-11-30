@@ -70,6 +70,8 @@ export const css = `@layer comark{${[
   ".ca-swipe-notes .ca-notes{margin-top:0}",
   ".ca-screenshot{margin:0;container-type:inline-size}",
   ".ca-stage{position:relative}",
+  // Content-box, so the cap is the image's width and the gutters for side notes come on top of it.
+  ".ca-screenshot:not(.cz-dialog *)>.ca-stage{box-sizing:content-box;max-width:var(--ca-width,none)}",
   ".ca-right .ca-stage{--ca-pr:var(--ca-gutter);padding-right:var(--ca-gutter)}",
   ".ca-left .ca-stage{--ca-pl:var(--ca-gutter);padding-left:var(--ca-gutter)}",
   ".ca-top .ca-stage{--ca-pt:var(--ca-top-gutter);padding-top:var(--ca-top-gutter)}",
