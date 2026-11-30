@@ -67,7 +67,7 @@ Extra filters collapse into **+2 filters**.
 
 ### Viewport
 
-Use the `viewport` prop to record the capture size in pixels, like `1440x900`. The plugin then places each number against the image's real shape, and a `compare` checks that both its screenshots match.
+Use the `viewport` prop to record the capture size in CSS pixels, like `1440x900`, whatever the device scale factor. The plugin then places each number against the image's real shape, a `compare` checks that both its screenshots match, and a screenshot narrower than the column shows at that width instead of stretching to fill it.
 
 ```md
 ::screenshot{src="/before.png" alt="Filter toolbar wrapping onto a second row" viewport="640x250"}
@@ -182,7 +182,7 @@ The image is one tab stop that opens the [zoomed view](/zoom). The Copy button i
 | `alt` | — | What the screenshot shows. Required. |
 | `title` | — | Heading above the image, and the title of its zoomed view. |
 | `href` | — | The page you captured, linked by its host next to the title. An http:// or https:// URL with a host. |
-| `viewport` | — | Capture size in pixels, like `1440x900`. A `compare` checks that both sides match. |
+| `viewport` | — | Capture size in CSS pixels, like `1440x900`. A narrower screenshot shows at that width. A `compare` checks that both sides match. |
 | `ink` | — | The color of every mark and note that doesn't set its own `color`. Takes the same values as `color`: `red`, `amber`, `green`, `blue`, `violet`, `gray`, or a 3- or 6-digit hex color. Without it, marks take the compare's `ink`, or else violet. |
 | `id` | — | An id for the screenshot, such as `#fig-login`, that links and [comark-xref](/xref) references point at. |
 | `of` | — | On an inline `:screenshot` in a table cell, the id of the standalone `::screenshot` block to draw there as a thumbnail. |

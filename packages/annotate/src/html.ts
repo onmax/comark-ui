@@ -314,6 +314,7 @@ async function parts(
         : undefined));
   const sized = size ? ` width="${size.width}" height="${size.height}"` : "";
   return {
+    width: size?.width,
     ratio: size ? size.width / size.height : shot.aspect ? 1 / shot.aspect : undefined,
     sides: sided.map((annotation) => ` ca-${annotation.side}`),
     offsetNotes: sided.some(
@@ -342,7 +343,7 @@ async function figure(
   thumbnail = false,
 ) {
   // Copying draws the image and its marks to a canvas, which only works for an image.
-  const { ratio, sides, offsetNotes, heading, frame, callouts, notes } = await parts(
+  const { width, ratio, sides, offsetNotes, heading, frame, callouts, notes } = await parts(
     shot,
     state,
     id,
@@ -355,11 +356,15 @@ async function figure(
   const small = thumbnail
     ? ` data-zoom-width="${THUMBNAIL_OPENS}"${shot.href ? ` data-zoom-href="${attr(shot.href)}"` : ""}`
     : "";
+  // A screenshot narrower than the column keeps its capture width, so a 265px tooltip reads as one, not blown up.
+  const capped = width && !thumbnail ? ` style="--ca-width:${width}px"` : "";
   const html =
-    `<figure${anchor(shot.id)} class="ca-screenshot${classes}">${heading}<div class="ca-stage" data-zoom${small} tabindex="0" data-zoom-context=".ca,.ca-screenshot${zoomContext ? `,${zoomContext}` : ""}" data-zoom-aside="figcaption" data-zoom-title="${attr(shot.title || shot.alt)}">${frame}${callouts}</div>` +
+    `<figure${anchor(shot.id)} class="ca-screenshot${classes}"${capped}>${heading}<div class="ca-stage" data-zoom${small} tabindex="0" data-zoom-context=".ca,.ca-screenshot${zoomContext ? `,${zoomContext}` : ""}" data-zoom-aside="figcaption" data-zoom-title="${attr(shot.title || shot.alt)}">${frame}${callouts}</div>` +
     (notes ? `<figcaption>${notes}</figcaption>` : "") +
     "</figure>";
-  return { html, ratio, offsetNotes };
+  const fitNotes =
+    offsetNotes || (!!capped && sides.some((side) => side === " ca-top" || side === " ca-bottom"));
+  return { html, ratio, fitNotes };
 }
 
 const GRIP = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${[5, 12, 19].map((y) => `<circle cx="9" cy="${y}" r="1.5"/><circle cx="15" cy="${y}" r="1.5"/>`).join("")}</svg>`;
@@ -427,9 +432,8 @@ const screenshot: NodeHandler = async (node, state) => {
       : " data-ca-unsized";
     return `${styles(state)}<div class="ca ca-thumb"${style}>${html}</div>${zoomRuntime(state)}${runtime(state)}`;
   }
-  // Notes off to one side of their points start stacked, like a compare's, until the runtime sees they fit.
-  const { html, offsetNotes } = await figure(shot, state, id);
-  return `${styles(state)}<div class="ca"${offsetNotes ? " data-ca-fit-notes" : ""} data-comark-frame>${html}</div>${zoomRuntime(state)}${runtime(state)}`;
+  const { html, fitNotes } = await figure(shot, state, id);
+  return `${styles(state)}<div class="ca"${fitNotes ? " data-ca-fit-notes" : ""} data-comark-frame>${html}</div>${zoomRuntime(state)}${runtime(state)}`;
 };
 
 const compare: NodeHandler = async (node, state) => {
@@ -443,9 +447,9 @@ const compare: NodeHandler = async (node, state) => {
   const figures: string[] = [];
   let fit = false;
   for (const shot of shots) {
-    const { html, offsetNotes } = await figure(shot, state, id, margins);
+    const { html, fitNotes } = await figure(shot, state, id, margins);
     figures.push(html);
-    fit ||= offsetNotes;
+    fit ||= fitNotes;
   }
   // Side by side on a wide page, one at a time on a narrow one; both screenshots zoom as one gallery.
   return `${styles(state)}<div${anchor(read.id)} class="ca ca-compare"${fit ? " data-ca-fit-notes" : ""} data-comark-frame data-wide>${carouselHtml(figures, { columns: 2, title: title ?? "Comparison" }, state)}</div>${runtime(state)}`;

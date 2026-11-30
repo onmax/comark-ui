@@ -354,12 +354,21 @@ export function start(): () => void {
     figure.setAttribute("data-ca-capture", "still");
     const box = figure.getBoundingClientRect();
     const [left, top] = [box.left - PAD, box.top - PAD];
-    const place = (rect: DOMRect): Box => [
-      rect.left - left,
-      rect.top - top,
-      rect.width,
-      rect.height,
-    ];
+    const crop =
+      figure.style.getPropertyValue("--ca-width") &&
+      !figure.closest(".cz-dialog") &&
+      shown.closest(".ca-stage")!.getBoundingClientRect().width < box.width - 1;
+    let inkLeft = Infinity;
+    let inkRight = -Infinity;
+    const include = (start: number, width: number) => {
+      inkLeft = Math.min(inkLeft, start);
+      inkRight = Math.max(inkRight, start + width);
+    };
+    const place = (rect: DOMRect, spread = 0): Box => {
+      const x = rect.left - left;
+      include(x - spread, rect.width + 2 * spread);
+      return [x, rect.top - top, rect.width, rect.height];
+    };
     const fade = (element: Element) => {
       let alpha = 1;
       for (let at: Element | null = element; at && figure.contains(at); at = at.parentElement)
@@ -417,10 +426,13 @@ export function start(): () => void {
           }
         } else if (node === shown) {
           const style = getComputedStyle(shown);
-          const rect = place(shown.getBoundingClientRect());
           const radius = parseFloat(style.borderTopLeftRadius) || 0;
           const outline = style.outlineStyle === "none" ? 0 : parseFloat(style.outlineWidth) || 0;
           const inset = -(parseFloat(style.outlineOffset) || 0) - outline / 2;
+          const rect = place(
+            shown.getBoundingClientRect(),
+            outline ? Math.max(0, outline / 2 - inset) : 0,
+          );
           const { outlineColor } = style;
           paint.push((context, source) => {
             context.save();
@@ -479,6 +491,7 @@ export function start(): () => void {
             }
           }
           const [scaleX, scaleY] = [width / view.width, height / view.height];
+          include(x + (x1 - view.x) * scaleX, (x2 - x1) * scaleX);
           const source = new Image();
           source.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
             `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x1} ${y1} ${x2 - x1} ${y2 - y1}" preserveAspectRatio="${aspect}">${paths.join("")}</svg>`,
@@ -507,12 +520,12 @@ export function start(): () => void {
           const radius = parseFloat(style.borderTopLeftRadius) || 0;
           const { borderTopColor } = style;
           const alpha = fade(node);
+          const spread = ring ? Number(ring[2]) : 0;
           for (const rect of node.getClientRects()) {
-            const [x, y, width, height] = place(rect);
+            const [x, y, width, height] = place(rect, spread);
             paint.push((context) => {
               context.globalAlpha = alpha;
               if (ring) {
-                const spread = Number(ring[2]);
                 context.fillStyle = ring[1]!;
                 round(
                   context,
@@ -545,7 +558,7 @@ export function start(): () => void {
       figure.removeAttribute("data-ca-capture");
     }
 
-    const width = box.width + 2 * PAD;
+    const width = (crop ? inkRight - inkLeft : box.width) + 2 * PAD;
     const height = box.height + 2 * PAD;
     const shot = shown.getBoundingClientRect();
     // As sharp as the screen, or as the image file when it has more pixels than it's shown at. An SVG has no pixels of
@@ -568,6 +581,7 @@ export function start(): () => void {
         context.scale(scale, scale);
         context.fillStyle = background;
         context.fillRect(0, 0, width, height);
+        if (crop) context.translate(PAD - inkLeft, 0);
         for (const step of paint) {
           context.save();
           step(context, source);
