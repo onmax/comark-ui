@@ -362,7 +362,9 @@ async function figure(
     `<figure${anchor(shot.id)} class="ca-screenshot${classes}"${capped}>${heading}<div class="ca-stage" data-zoom${small} tabindex="0" data-zoom-context=".ca,.ca-screenshot${zoomContext ? `,${zoomContext}` : ""}" data-zoom-aside="figcaption" data-zoom-title="${attr(shot.title || shot.alt)}">${frame}${callouts}</div>` +
     (notes ? `<figcaption>${notes}</figcaption>` : "") +
     "</figure>";
-  return { html, ratio, offsetNotes };
+  const fitNotes =
+    offsetNotes || (!!capped && sides.some((side) => side === " ca-top" || side === " ca-bottom"));
+  return { html, ratio, fitNotes };
 }
 
 const GRIP = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${[5, 12, 19].map((y) => `<circle cx="9" cy="${y}" r="1.5"/><circle cx="15" cy="${y}" r="1.5"/>`).join("")}</svg>`;
@@ -430,9 +432,8 @@ const screenshot: NodeHandler = async (node, state) => {
       : " data-ca-unsized";
     return `${styles(state)}<div class="ca ca-thumb"${style}>${html}</div>${zoomRuntime(state)}${runtime(state)}`;
   }
-  // Notes off to one side of their points start stacked, like a compare's, until the runtime sees they fit.
-  const { html, offsetNotes } = await figure(shot, state, id);
-  return `${styles(state)}<div class="ca"${offsetNotes ? " data-ca-fit-notes" : ""} data-comark-frame>${html}</div>${zoomRuntime(state)}${runtime(state)}`;
+  const { html, fitNotes } = await figure(shot, state, id);
+  return `${styles(state)}<div class="ca"${fitNotes ? " data-ca-fit-notes" : ""} data-comark-frame>${html}</div>${zoomRuntime(state)}${runtime(state)}`;
 };
 
 const compare: NodeHandler = async (node, state) => {
@@ -446,9 +447,9 @@ const compare: NodeHandler = async (node, state) => {
   const figures: string[] = [];
   let fit = false;
   for (const shot of shots) {
-    const { html, offsetNotes } = await figure(shot, state, id, margins);
+    const { html, fitNotes } = await figure(shot, state, id, margins);
     figures.push(html);
-    fit ||= offsetNotes;
+    fit ||= fitNotes;
   }
   // Side by side on a wide page, one at a time on a narrow one; both screenshots zoom as one gallery.
   return `${styles(state)}<div${anchor(read.id)} class="ca ca-compare"${fit ? " data-ca-fit-notes" : ""} data-comark-frame data-wide>${carouselHtml(figures, { columns: 2, title: title ?? "Comparison" }, state)}</div>${runtime(state)}`;

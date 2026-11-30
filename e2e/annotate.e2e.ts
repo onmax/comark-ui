@@ -1031,3 +1031,71 @@ The row that changed.
   const zoomed = (await page.locator(".cz-item .ca-frame img").boundingBox())!;
   expect(zoomed.width).toBeGreaterThan(265 * 1.5);
 });
+
+for (const comparison of [false, true]) {
+  test(`a centered callout fits a narrow ${comparison ? "comparison slide" : "screenshot"}`, async ({
+    page,
+  }) => {
+    const note = 'annotation{x=20 y=35 w=20 h=10 mark="none"';
+    const text = "The filter menu keeps the most recent values at the top.";
+    const markdown = comparison
+      ? `::compare
+:::screenshot{src="/before.png" alt="Before" viewport="180x170"}
+::::${note} side="top"}
+${text}
+::::
+:::
+:::screenshot{src="/after.png" alt="After" viewport="180x170"}
+:::
+::`
+      : `::screenshot{src="/before.png" alt="Before" viewport="180x170"}
+:::${note} side="bottom"}
+${text}
+:::
+::`;
+    await fixture(page, await render(markdown), compareStyle);
+    const callout = page.locator("main .ca-callout");
+    await expect(callout).toBeVisible();
+    await expect
+      .poll(() =>
+        callout.evaluate((element) => {
+          const image = element.closest(".ca-stage")!.querySelector("img")!.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(element.querySelector(":scope > div")!);
+          const words = range.getBoundingClientRect();
+          return image.width === 180 && words.left >= image.left && words.right <= image.right;
+        }),
+      )
+      .toBe(true);
+    if (comparison)
+      expect(await noteBounds(callout)).toMatchObject({ inside: true, aligned: true });
+  });
+}
+
+test("copying a narrow screenshot exports its image and padding, not the column", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/small.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="340"><rect width="360" height="340" fill="white"/></svg>',
+    }),
+  );
+  await fixture(
+    page,
+    await render('::screenshot{src="/small.svg" alt="Small capture" viewport="180x170"}\n::'),
+    compareStyle,
+  );
+  const copy = page.locator("main .ca-copy");
+  await page.locator("main .ca-frame").hover();
+  await copy.click();
+  await expect(copy).toHaveAttribute("data-state", "done");
+  const size = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const { width, height } = await createImageBitmap(await item!.getType("image/png"));
+    return { width, height };
+  });
+  expect(size).toEqual({ width: 424, height: 404 });
+});

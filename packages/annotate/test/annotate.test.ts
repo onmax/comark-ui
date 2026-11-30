@@ -367,11 +367,18 @@ describe("comark-annotate", () => {
     expect(styles(html)).toContain(".ca-bottom .ca-stage{--ca-pb:var(--ca-bottom-gutter)");
   });
 
-  it("leaves a screenshot whose notes sit over their points out of the fit check", async () => {
+  it("leaves an unsized screenshot whose notes sit over their points out of the fit check", async () => {
     const { html } = await run(
       `::screenshot{src="a.png" alt="A"}\n:::annotation{x=10 y=20 w=10 h=5 side="top"}\nCentered over its point.\n:::\n::`,
     );
     expect(html).toContain('<div class="ca" data-comark-frame>');
+  });
+
+  it("fits centered callouts when the screenshot stage can be capped", async () => {
+    const { html } = await run(
+      `::screenshot{src="a.png" alt="A" viewport="180x170"}\n:::annotation{x=20 y=35 w=20 h=10 side="bottom"}\nBelow its point.\n:::\n::`,
+    );
+    expect(html).toContain('<div class="ca" data-ca-fit-notes data-comark-frame>');
   });
 
   it("sets a note off to one side with `at` and sweeps its arrow into the `to` point", async () => {
