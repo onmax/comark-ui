@@ -36,7 +36,7 @@ Marks take `x`, `y`, `w`, and `h` as percentages of the image. Measure them. An 
 - **A page you captured:** read the element's box in the same browser, viewport, and state, minus the clip's offset. [references/measuring.md](references/measuring.md) has the snippet.
 - **A still you didn't capture**, such as a frame from a screen recording, a design export, or an image attached to a bug report: there is no DOM to ask. Measure in image pixels and divide by the image's natural width and height. Confirm each box by cropping the image to it and looking at the crop, as the same reference shows.
 
-Mark the change at its own size: the field, the label, the button. Use `red` on the before side for the problem and `green` on the after side for the fix, and leave what stayed the same unmarked. Two or three marks a side usually tell the whole story.
+Mark only what the eye could miss, at its own size: the field, the label, the button. That is usually one mark, in `green` on the after side. Mark the before, in `red`, only when its problem is an absence the eye can't find, such as a missing message. A change that fills the clip, or that the document's first sentence names, needs no mark.
 
 Done when every mark has numbers you measured, and you can name the element or the pixel rectangle each came from.
 
@@ -46,10 +46,10 @@ Start from [references/example.md](references/example.md) and keep its shape:
 
 1. One sentence: what changed, and for whom.
 2. One line of steps to reach the screen, so a reviewer can reproduce it.
-3. The `::compare`, each note a few words in the screen's own words. A value the screenshot doesn't show stays out of its note.
+3. The `::compare`, with no caption under the images. A note says what the image can't say by itself, such as why the change matters, in under ten words. Delete a note that quotes the screen's text, restates a number the screenshot shows, or repeats the first sentence. In a compare, write numbered notes: side notes need room beside each half-width image, and where they don't fit they stack under it with a letter on the screenshot.
 4. A `::diff` of the line that caused it, only when the reader would otherwise ask.
 
-The images carry the evidence, so the text only points into them. Put how the work went (checks, retries, CI) in your report to the user, not in the document. [references/blocks.md](references/blocks.md) has the syntax of each block.
+The reader looks at the images and skips the words around them, so every sentence you add has to earn its place. Put how the work went (checks, retries, CI) in your report to the user, not in the document. [references/blocks.md](references/blocks.md) has the syntax of each block.
 
 Image `src` must be a URL the renderer can reach: a path next to the document, or an https URL your host gives you for the upload.
 
