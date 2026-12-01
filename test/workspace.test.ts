@@ -126,6 +126,18 @@ describe.each(inPreset)("packages/%s", (folder) => {
   });
 });
 
+// comark-ui installs all of these, so a third-party dependency installs whole for every user, often tens of megabytes
+// for one function. A devDependency gets bundled instead, and the build writes its licence to THIRD-PARTY-LICENSES.md.
+const installed: Record<string, string[]> = { icon: ["@iconify/types"], ui: ["comark-pele"] };
+describe.each([...inPreset, "ui"])("packages/%s", (folder) => {
+  it("installs only workspace packages", () => {
+    const external = Object.entries(manifest(folder).dependencies ?? {})
+      .filter(([, range]) => !range.startsWith("workspace:"))
+      .map(([name]) => name);
+    expect(external).toEqual(installed[folder] ?? []);
+  });
+});
+
 describe.each(folders.filter((folder) => folder !== "ui" && folder !== "chat"))(
   "packages/%s",
   (folder) => {
