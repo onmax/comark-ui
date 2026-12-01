@@ -490,19 +490,26 @@ function inlineTagLocations(token: Token, source: Source, from: number): Map<Tok
   const lines = text.split("\n");
   let lineIndex = lines.length - 1;
   let lineStart = text.length - lines[lineIndex]!.length;
+  let sourceColumn: number | undefined;
   for (let index = tags.length - 1; index >= 0; index--) {
     const tag = tags[index]!;
     let at = text.lastIndexOf(tag.content, end - tag.content.length);
     while (at > 0 && escaped(at)) at = text.lastIndexOf(tag.content, at - 1);
     end = at;
     const start = starts[index]!;
-    while (start < lineStart) lineStart -= lines[--lineIndex]!.length + 1;
+    while (start < lineStart) {
+      lineStart -= lines[--lineIndex]!.length + 1;
+      sourceColumn = undefined;
+    }
     const inlineLine = lines[lineIndex]!;
-    const sourceLine = source.lines[from + lineIndex] ?? "";
     const line = from + lineIndex + 1;
-    const column = sourceLine.indexOf(inlineLine);
-    if (at === start && column !== -1 && column === sourceLine.lastIndexOf(inlineLine)) {
-      positions.set(tag, { line, column: column + start - lineStart + 1 });
+    if (sourceColumn === undefined) {
+      const sourceLine = source.lines[line - 1] ?? "";
+      const column = sourceLine.indexOf(inlineLine);
+      sourceColumn = column === sourceLine.lastIndexOf(inlineLine) ? column : -1;
+    }
+    if (at === start && sourceColumn !== -1) {
+      positions.set(tag, { line, column: sourceColumn + start - lineStart + 1 });
     } else if (at >= lineStart && at < lineStart + inlineLine.length) {
       positions.set(tag, { line });
     }

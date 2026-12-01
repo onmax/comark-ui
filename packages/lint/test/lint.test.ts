@@ -152,6 +152,18 @@ describe("comark/unclosed-tag", () => {
     expect(found.map((tag) => [tag.line, tag.column])).toEqual([[line, column]]);
   });
 
+  it("keeps each tag's column across inline lines with different prefixes", async () => {
+    const found = (await lint("> First <a> and <b>\n>then <i> and <em>")).filter(
+      ({ rule }) => rule === "comark/unclosed-tag",
+    );
+    expect(found.map(({ line, column }) => [line, column])).toEqual([
+      [1, 9],
+      [1, 17],
+      [2, 7],
+      [2, 15],
+    ]);
+  });
+
   it("suggests escaping the actual opening character even when the label is shortened", async () => {
     const [found] = await lint('<div title="a very long title with more than 40 characters">');
     expect(found?.message).toContain("`<div …>`");
