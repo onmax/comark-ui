@@ -74,6 +74,8 @@ const stylesheet = [
 ].join("\n");
 
 export default definePackage({
+  // comark-pele and Pele are bundled rather than installed; minifying keeps Pele near its published size.
+  minify: true,
   entry: [
     "src/index.ts",
     "src/client.ts",
@@ -84,6 +86,7 @@ export default definePackage({
     "src/html-vue.ts",
     "src/info.ts",
     "src/nuxt-ui.ts",
+    "src/pele.ts",
     "src/skills.ts",
     "src/vue.ts",
     "src/vue-lazy.ts",

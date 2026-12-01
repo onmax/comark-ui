@@ -7,9 +7,16 @@ import type { Field } from "vega-lite/types_unstable/channeldef.js";
 import type { LayerSpec, UnitSpec } from "vega-lite/types_unstable/spec/index.js";
 import { compile } from "vega-lite";
 import { INK, SERIES } from "./colors.ts";
+import type { VegaConfiguration } from "./index.ts";
 import type { Chart, FlowChart, SpecChart, XKind } from "./read.ts";
 
 const { logger, None, parse, View } = vega;
+
+export function configure({ schemes, formatLocale, timeFormatLocale }: VegaConfiguration): void {
+  for (const [name, colors] of Object.entries(schemes ?? {})) vega.scheme(name, colors);
+  if (formatLocale) vega.formatLocale(formatLocale);
+  if (timeFormatLocale) vega.timeFormatLocale(timeFormatLocale);
+}
 
 // Shares of an em in a sans-serif, a little wide so that text guessed to fit does.
 const EM = [

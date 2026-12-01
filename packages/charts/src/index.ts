@@ -22,6 +22,18 @@ export interface ChartsOptions {
   draw?: boolean;
 }
 
+export interface VegaConfiguration {
+  schemes?: Record<string, string[] | ((fraction: number) => string)>;
+  formatLocale?: object;
+  timeFormatLocale?: object;
+}
+
+/** Sets shared defaults on the bundled Vega runtime. Await this before parsing charts. */
+export async function configureVega(config: VegaConfiguration): Promise<void> {
+  const { configure } = await import("./draw.ts");
+  configure(config);
+}
+
 /** What the plugin writes on a `::chart` it drew; the renderers read these and nothing else. */
 export interface DrawnChart {
   type: string;

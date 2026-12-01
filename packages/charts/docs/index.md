@@ -560,6 +560,21 @@ Leave `data` out of the spec, and name the columns in its `encoding`. The spec c
 
 The chart gets the other types' frame, colors, and typeface wherever the spec sets none, and the spec's own `config` wins over them. A spec chart takes only `title` and `description` from the props, and no notes. Draw notes with a `text` or `rule` layer in the spec.
 
+### Custom Vega schemes and locales
+
+If your app previously configured charts through its own `vega` import, use `configureVega()` from `comark-charts` or `comark-ui` instead. It sets shared defaults on the bundled Vega runtime. Await it at app startup before parsing any documents:
+
+```ts
+import { configureVega } from "comark-charts";
+
+await configureVega({
+  schemes: { brand: ["#ff0000", "#00ff00"] },
+  formatLocale: { decimal: ",", thousands: ".", grouping: [3], currency: ["€", ""] },
+});
+```
+
+Use the scheme name in a spec, for example `color.scale.scheme: "brand"`. The optional `formatLocale` and `timeFormatLocale` take the same definitions as Vega's locale functions and affect all charts rendered by this copy of `comark-charts`.
+
 ### Copy
 
 Hover or tab to a chart for the Copy button in its top corner. It copies a PNG at twice the chart's size, in the page's colors. Its arrow opens a menu that copies the **Data** table, as a table that Google Sheets, Excel, Notion, and Docs paste as cells, or as Markdown that renders on GitHub. A chart with [notes](/charts/notes) copies its data, since the PNG would leave the notes out. The button needs the script.

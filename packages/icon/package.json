@@ -53,13 +53,13 @@
     "prepack": "pnpm --filter comark-icon... build"
   },
   "dependencies": {
-    "@iconify/types": "catalog:",
-    "@iconify/utils": "catalog:"
+    "@iconify/types": "catalog:"
   },
   "devDependencies": {
     "@comark/html": "catalog:",
     "@comark/react": "catalog:",
     "@comark/vue": "catalog:",
+    "@iconify/utils": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "comark": "catalog:",

@@ -41,12 +41,10 @@
     "doctor": "vite-doctor . --no-cache --max-warnings 0 --format text",
     "prepack": "pnpm --filter comark-cjk build"
   },
-  "dependencies": {
-    "markdown-it-cjk-friendly": "catalog:"
-  },
   "devDependencies": {
     "@comark/html": "catalog:",
-    "comark": "catalog:"
+    "comark": "catalog:",
+    "markdown-it-cjk-friendly": "catalog:"
   },
   "peerDependencies": {
     "comark": "^0.9.0"

@@ -2,6 +2,7 @@ import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import charts, { components } from "../src/html.ts";
+import { configureVega } from "../src/index.ts";
 
 const render = createHtmlRenderer({ plugins: [charts()], components });
 const issues = async (markdown: string) =>
@@ -27,6 +28,38 @@ const boxplot = {
 };
 
 describe("comark-charts with a Vega-Lite spec", () => {
+  it("uses the host's configured scheme and number locale", async () => {
+    const markdown = chart(
+      {
+        mark: "text",
+        encoding: {
+          text: { field: "ms", type: "quantitative", format: ",.1f" },
+          color: {
+            field: "endpoint",
+            type: "nominal",
+            scale: { scheme: "comark-test-brand" },
+            legend: null,
+          },
+        },
+      },
+      "",
+      "| endpoint | ms |\n| --- | --: |\n| /search | 1234.5 |",
+    );
+    try {
+      await configureVega({
+        schemes: { "comark-test-brand": ["#ff0000", "#00ff00"] },
+        formatLocale: { decimal: ",", thousands: ".", grouping: [3], currency: ["€", ""] },
+      });
+      const html = await render(markdown);
+      expect(html).toContain('fill="#ff0000"');
+      expect(html).toContain(">1.234,5</text>");
+    } finally {
+      await configureVega({
+        formatLocale: { decimal: ".", thousands: ",", grouping: [3], currency: ["$", ""] },
+      });
+    }
+  });
+
   it("draws any Vega-Lite chart over the table, which stays its data", async () => {
     const markdown = chart(boxplot, '{title="Latency per request"}');
     expect(await issues(markdown)).toEqual([]);
