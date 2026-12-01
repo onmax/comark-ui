@@ -1,4 +1,5 @@
 import { defineComponentsPackage } from "../../tsdown.shared.ts";
 import { css } from "./src/styles.ts";
 
-export default defineComponentsPackage(css);
+// Temml is bundled rather than installed; it stays a lazy chunk, loaded when a document has math.
+export default defineComponentsPackage(css, [], { minify: true });

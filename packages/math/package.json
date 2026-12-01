@@ -54,9 +54,6 @@
     "doctor": "vite-doctor . --no-cache --max-warnings 0 --format text",
     "prepack": "pnpm --filter comark-mathml build"
   },
-  "dependencies": {
-    "temml": "catalog:"
-  },
   "devDependencies": {
     "@comark/html": "catalog:",
     "@comark/react": "catalog:",
@@ -70,6 +67,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "svelte": "catalog:",
+    "temml": "catalog:",
     "vue": "catalog:"
   },
   "peerDependencies": {
