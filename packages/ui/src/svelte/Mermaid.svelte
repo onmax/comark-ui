@@ -39,8 +39,9 @@
 
   onMount(() => {
     mounted = mountDiagram(el, content, mountOptions());
-    startMermaid();
+    const stop = startMermaid();
     return () => {
+      stop();
       mounted?.destroy();
       mounted = undefined;
     };

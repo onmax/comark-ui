@@ -46,6 +46,7 @@ import shiki, { type ShikiOptions } from "./shiki.ts";
 import { tableLayout } from "./table-layout.ts";
 import { typeset, TYPESET_TAG } from "./typeset.ts";
 
+export { configureVega, type VegaConfiguration } from "comark-charts";
 /**
  * comark-comments' styles, for marks or cards drawn outside a rendered document. The renderer adds them to a document
  * itself.
