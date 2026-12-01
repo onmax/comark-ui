@@ -87,6 +87,56 @@ describe("comark/unclosed-block", () => {
   });
 });
 
+describe("comark/unclosed-tag", () => {
+  it("reports a bare tag in prose, and says to write it as code", async () => {
+    expect(
+      await check(
+        "# Launch\n\n- **Meta description:** Agents write $fetch and <a> instead of your APIs.\n- **URL:** /\n",
+      ),
+    ).toEqual([
+      {
+        rule: "comark/unclosed-tag",
+        line: 3,
+        column: 49,
+        message:
+          "`<a>` on line 3 is read as an HTML tag and never closed, so Comark moves what follows it inside it. To show it as text, write it in backticks or as `\\<a>`. To use the tag, add `</a>` after its content.",
+      },
+    ]);
+  });
+
+  it("reports placeholders and generics, in headings and table cells too", async () => {
+    const found = await lint(
+      "## Use <NuxtLink> here\n\nReturns Promise<string>.\n\n| Key | Value |\n| --- | --- |\n| <x> | a |\n| b | <tool the buyer uses> |\n",
+    );
+    expect(found.map(({ rule, line, column }) => [rule, line, column])).toEqual([
+      ["comark/unclosed-tag", 1, 8],
+      ["comark/unclosed-tag", 3, 16],
+      ["comark/unclosed-tag", 7, 3],
+      ["comark/unclosed-tag", 8, 7],
+    ]);
+  });
+
+  it("places a repeated tag on the one left open", async () => {
+    const found = await lint("Press <kbd>K</kbd>, then \\<kbd> and <kbd> alone.\n");
+    expect(found.map(({ line, column }) => [line, column])).toEqual([[1, 37]]);
+  });
+
+  it("reports a tag an outer closer ends", async () => {
+    const found = await lint("<div>\n\nSee <b>this.\n\n</div>\n");
+    expect(found.map(({ rule, line, message }) => [rule, line, message.split(" on")[0]])).toEqual([
+      ["comark/unclosed-tag", 3, "`<b>`"],
+    ]);
+  });
+
+  it("passes closed, void, and self-closing tags, code, and HTML blocks closed after a blank line", async () => {
+    expect(
+      await lint(
+        'Press <kbd>Ctrl</kbd>, see <a href="/x">here</a>, a<br>b, <NuxtLink />, and `<a>`.\n\n<SPAN>x</span>\n\n<details>\n<summary>More</summary>\n\nBody.\n\n</details>\n\n```html\n<div>\n```\n\n<pre>\n<a> raw\n</pre>\n\n<!-- <a> -->\n\nGo to <https://example.com>.\n',
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("comark/unknown-component", () => {
   it("passes components from the map and HTML elements", async () => {
     expect(

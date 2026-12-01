@@ -260,6 +260,7 @@ function checkDocument({ source, found, parsed }: Document, options: LintOptions
       check("comark/unknown-component", () =>
         unknownComponents(tokens, offset, source, blocks(), components),
       );
+    check("comark/unclosed-tag", () => unclosedTags(tokens, offset, source));
     check("comark/broken-anchor", () => brokenAnchors(document.nodes, source));
     check("comark/unsafe-url", () => unsafeUrls(document.nodes, source));
     check("comark/duplicate-id", () => duplicateIds(document.nodes, source, options.headingIds));
@@ -390,6 +391,67 @@ function unclosedBlocks(source: Source, raw: Set<number>): Finding[] {
     message: `\`${block.colons}${block.name}\` opened on line ${block.line} is never closed.`,
     fix: `Add a line with \`${block.colons}\` after its last child.`,
   }));
+}
+
+const VOID_TAGS = new Set(
+  "area base br col embed hr img input link meta param source track wbr".split(" "),
+);
+
+// Comark's html plugin turns HTML blocks into paragraphs of `html_inline` tokens, so a `<details>` closed after a blank
+// line spans several inline tokens. Tags are matched across the whole document, the way Comark's tree builder does.
+function unclosedTags(tokens: Token[], offset: number, source: Source): Finding[] {
+  type Tag = { name: string; written: string; line: number; column?: number };
+  const open: Tag[] = [];
+  const unclosed: Tag[] = [];
+  let range: [number, number] | null = null;
+  // Counts each tag in the current range, so the nth one is placed on the nth in the source.
+  let seen = new Map<string, number>();
+  for (const token of tokens) {
+    // Table cells have no map of their own, so they take their row's.
+    if (token.map) [range, seen] = [token.map, new Map()];
+    if (token.type !== "inline" || !range) continue;
+    for (const { type, content } of token.children ?? []) {
+      if (type !== "html_inline") continue;
+      const [, closer, name] = /^<(\/?)([A-Za-z][\w-]*)/.exec(content) ?? [];
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (closer) {
+        const match = open.findLastIndex((tag) => tag.name === key);
+        // A closer also closes every tag opened after its own, which then never got a closer.
+        if (match !== -1) unclosed.push(...open.splice(match).slice(1));
+        continue;
+      }
+      const nth = seen.get(key) ?? 0;
+      seen.set(key, nth + 1);
+      if (VOID_TAGS.has(key) || content.endsWith("/>")) continue;
+      const at = locateTag(source, key, nth, range[0] + offset, range[1] + offset);
+      const written = content.replace(/\s+/g, " ");
+      open.push({
+        name: key,
+        written: written.length > 40 ? `<${name} …>` : written,
+        line: at?.line ?? range[0] + offset + 1,
+        column: at?.column,
+      });
+    }
+  }
+  return [...unclosed, ...open].map((tag) => ({
+    rule: "comark/unclosed-tag",
+    line: tag.line,
+    column: tag.column,
+    message: `\`${tag.written}\` on line ${tag.line} is read as an HTML tag and never closed, so Comark moves what follows it inside it.`,
+    fix: `To show it as text, write it in backticks or as \`\\${tag.written}\`. To use the tag, add \`</${tag.name}>\` after its content.`,
+  }));
+}
+
+// `\<a>` is text, so it isn't counted.
+function locateTag(source: Source, name: string, nth: number, from: number, to: number) {
+  let seen = 0;
+  for (let index = from; index < Math.min(to, source.prose.length); index++)
+    for (const match of source.prose[index]!.matchAll(
+      new RegExp(`(?<!\\\\)<${name}(?![\\w-])`, "gi"),
+    ))
+      if (seen++ === nth) return { line: index + 1, column: match.index + 1 };
+  return undefined;
 }
 
 function malformedAttributes(source: Source, raw: Set<number>): Finding[] {

@@ -56,6 +56,7 @@ Each problem belongs to a rule. [Doctor](/doctor) has a page per rule, with Mark
 | [`comark/broken-link`](/doctor/broken-link) | A link or image to a file that doesn't exist |
 | [`comark/blocked-url`](/doctor/blocked-url) | A localhost, private, tunnel, or deploy preview URL |
 | [`comark/dead-url`](/doctor/dead-url) | An external URL that answers 404 or 410, or whose host is gone, with `--check-urls` |
+| [`comark/unclosed-tag`](/doctor/unclosed-tag) | An HTML tag that is never closed, such as a bare `<a>` or `<name>` in prose |
 
 Each comark-ui package adds a rule per kind of problem its plugin reports, such as [`comark/embed/insecure-url`](/doctor/embed/insecure-url). Your own plugins report [`comark/plugin-issue`](/doctor/plugin-issue), unless the plugin names a rule in `meta.issueRules`.
 

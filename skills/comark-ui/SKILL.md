@@ -126,6 +126,8 @@ Read the reference for each block you use before you write it. Mix the blocks fr
 | A formula, such as a complexity bound or how a number was computed | `$…$`, `$$…$$` | [math](references/math.md) |
 | A keyboard shortcut | `++ctrl+k++` | [keys](references/keys.md) |
 
+Put a tag, a placeholder, or a generic type named in prose in backticks: `<a>`, `<name>`, `Promise<string>`. Written bare, Comark reads it as an HTML tag and moves the rest of the paragraph inside it.
+
 ### Authoring tools
 
 | To show | Write | Reference |
