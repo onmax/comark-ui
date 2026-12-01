@@ -163,7 +163,7 @@ comark-pele adds nothing to `meta.issues`. A diagram that fails shows its source
 
 ### Package
 
-comark-ui installs and registers `comark-pele`. To use it alone, install it:
+comark-ui bundles and registers `comark-pele`. To use it alone, install it:
 
 ```sh
 pnpm add comark @comark/html comark-pele

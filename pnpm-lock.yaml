@@ -2524,9 +2524,6 @@ importers:
       comark-outline:
         specifier: workspace:^
         version: link:../outline
-      comark-pele:
-        specifier: 'catalog:'
-        version: 1.1.0(comark@0.9.0(katex@0.19.1)(shiki@4.5.0))(react@19.3.1)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.44(typescript@6.0.3))
       comark-properties:
         specifier: workspace:^
         version: link:../properties
@@ -2612,6 +2609,9 @@ importers:
       comark:
         specifier: ^0.9.0
         version: 0.9.0(katex@0.19.1)(shiki@4.5.0)
+      comark-pele:
+        specifier: 'catalog:'
+        version: 1.1.0(comark@0.9.0(katex@0.19.1)(shiki@4.5.0))(react@19.3.1)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.44(typescript@6.0.3))
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4

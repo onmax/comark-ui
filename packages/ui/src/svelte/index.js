@@ -21,7 +21,7 @@ import * as magicMove from "comark-magic-move/svelte";
 import * as mark from "comark-mark/svelte";
 import * as math from "comark-mathml/svelte";
 import * as media from "comark-media/svelte";
-import pele from "comark-pele/svelte";
+import pele from "comark-ui/pele";
 import * as metrics from "comark-metrics/svelte";
 import * as outline from "comark-outline/svelte";
 import * as properties from "comark-properties/svelte";
