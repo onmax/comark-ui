@@ -57,7 +57,6 @@
   "dependencies": {
     "comark-annotate": "workspace:*",
     "d3-sankey": "catalog:",
-    "flint-chart": "catalog:",
     "vega": "catalog:",
     "vega-interpreter": "catalog:",
     "vega-lite": "catalog:"
@@ -71,6 +70,7 @@
     "@types/react-dom": "catalog:",
     "comark": "catalog:",
     "comark-zoom": "workspace:*",
+    "flint-chart": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "svelte": "catalog:",
