@@ -31,4 +31,5 @@ export default {
     title: "Keep local, private, tunnel, and preview URLs out of links",
   },
   "comark/dead-url": { code: "COMARK0013", title: "Link pages that still answer" },
+  "comark/unclosed-tag": { code: "COMARK0014", title: "Close every HTML tag, or write it as code" },
 } satisfies Record<`comark/${string}`, RuleInfo>;

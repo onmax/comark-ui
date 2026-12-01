@@ -81,9 +81,109 @@ describe("comark/unclosed-block", () => {
   it("checks `::` inside other HTML blocks, which hold Markdown", async () => {
     const found = await lint("<div>\n::note{a=1 a=2}\n</div>");
     expect(found.map(({ rule, line }) => [rule, line])).toEqual([
+      ["comark/unclosed-tag", 1],
       ["comark/unclosed-block", 2],
       ["comark/malformed-attributes", 2],
     ]);
+  });
+});
+
+describe("comark/unclosed-tag", () => {
+  it("reports a bare tag in prose, and says to write it as code", async () => {
+    expect(
+      await check(
+        "# Launch\n\n- **Meta description:** Agents write $fetch and <a> instead of your APIs.\n- **URL:** /\n",
+      ),
+    ).toEqual([
+      {
+        rule: "comark/unclosed-tag",
+        line: 3,
+        column: 49,
+        message:
+          "`<a>` on line 3 is read as an HTML tag and never closed, so Comark moves what follows it inside it. To show it as text, write it in backticks or escape its opening `<` with a backslash. To use the tag, add `</a>` after its content.",
+      },
+    ]);
+  });
+
+  it("reports placeholders and generics, in headings and table cells too", async () => {
+    const found = await lint(
+      "## Use <NuxtLink> here\n\nReturns Promise<string>.\n\n| Key | Value |\n| --- | --- |\n| <x> | a |\n| b | <tool the buyer uses> |\n",
+    );
+    expect(found.map(({ rule, line, column }) => [rule, line, column])).toEqual([
+      ["comark/unclosed-tag", 1, 8],
+      ["comark/unclosed-tag", 3, 16],
+      ["comark/unclosed-tag", 7, 3],
+      ["comark/unclosed-tag", 8, 7],
+    ]);
+  });
+
+  it("places a repeated tag on the one left open", async () => {
+    const found = await lint("Press <kbd>K</kbd>, then \\<kbd> and <kbd> alone.\n");
+    expect(found.map(({ line, column }) => [line, column])).toEqual([[1, 37]]);
+  });
+
+  it.each([
+    ["- Use <kbd>Ctrl\n- Press </kbd> next", 1, 7],
+    ["| a | b |\n| --- | --- |\n| <i>x | </i> |", 3, 3],
+    ["::box\n<a>\n\n#slot\n</a>\n::", 2, 1],
+    ["<a>\n\n::box\n</a>\n::", 1, 1],
+    ["<a>\n\n> </a>", 1, 1],
+    ["# <i>\n\n</i>", 1, 3],
+    ["**cool <a>** later </a>", 1, 8],
+  ])(
+    "reports an opener that a closer outside its scope cannot match: %s",
+    async (md, line, column) => {
+      const found = (await lint(md)).filter(({ rule }) => rule === "comark/unclosed-tag");
+      expect(found.map((tag) => [tag.line, tag.column])).toEqual([[line, column]]);
+    },
+  );
+
+  it("keeps the outer stack when leaving an isolated scope", async () => {
+    expect(await lint("<details>\n\n> </details>\n\n</details>")).toEqual([]);
+    expect(await lint("<div>\n\n# </div>")).toEqual([]);
+  });
+
+  it.each([
+    ["First <!-- <a> -->\nthen <a> text.", 2, 6],
+    ['First <span title="<a>">x</span> then <a>.', 1, 39],
+    ["First `<a>` then <a>.", 1, undefined],
+  ])("does not place a diagnostic on non-tag text: %s", async (md, line, column) => {
+    const found = (await lint(md)).filter(({ rule }) => rule === "comark/unclosed-tag");
+    expect(found.map((tag) => [tag.line, tag.column])).toEqual([[line, column]]);
+  });
+
+  it("keeps each tag's column across inline lines with different prefixes", async () => {
+    const found = (await lint("> First <a> and <b>\n>then <i> and <em>")).filter(
+      ({ rule }) => rule === "comark/unclosed-tag",
+    );
+    expect(found.map(({ line, column }) => [line, column])).toEqual([
+      [1, 9],
+      [1, 17],
+      [2, 7],
+      [2, 15],
+    ]);
+  });
+
+  it("suggests escaping the actual opening character even when the label is shortened", async () => {
+    const [found] = await lint('<div title="a very long title with more than 40 characters">');
+    expect(found?.message).toContain("`<div …>`");
+    expect(found?.fix).toContain("escape its opening `<` with a backslash");
+    expect(found?.fix).not.toContain("…");
+  });
+
+  it("reports a tag an outer closer ends", async () => {
+    const found = await lint("<div>\n\nSee <b>this.\n\n</div>\n");
+    expect(found.map(({ rule, line, message }) => [rule, line, message.split(" on")[0]])).toEqual([
+      ["comark/unclosed-tag", 3, "`<b>`"],
+    ]);
+  });
+
+  it("passes closed, void, and self-closing tags, code, and HTML blocks closed after a blank line", async () => {
+    expect(
+      await lint(
+        'Press <kbd>Ctrl</kbd>, see <a href="/x">here</a>, a<br>b, <NuxtLink />, and `<a>`.\n\n<SPAN>x</span>\n\n<details>\n<summary>More</summary>\n\nBody.\n\n</details>\n\n```html\n<div>\n```\n\n<pre>\n<a> raw\n</pre>\n\n<!-- <a> -->\n\nGo to <https://example.com>.\n',
+      ),
+    ).toEqual([]);
   });
 });
 

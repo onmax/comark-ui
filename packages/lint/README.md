@@ -61,5 +61,6 @@ export default defineDoctorConfig({ extends: ["auto"], extensions: [comark()] })
 | `comark/broken-link` | `COMARK0011` | A link or image to a file that doesn't exist |
 | `comark/blocked-url` | `COMARK0012` | A localhost, private, tunnel, or deploy preview URL |
 | `comark/dead-url` | `COMARK0013` | An external URL that answers 404 or 410, or whose host is gone, with `--check-urls` |
+| `comark/unclosed-tag` | `COMARK0014` | An HTML tag that is never closed, such as a bare `<a>` or `<name>` in prose |
 
 Each comark-ui package adds one rule per kind of problem its plugin reports, named in `meta.issueRules`, with a code in its own hundred. [Doctor](https://comark-ui.onmax.me/doctor) has a page for every rule.
