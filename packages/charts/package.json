@@ -55,11 +55,7 @@
     "prepack": "pnpm --filter comark-charts... build"
   },
   "dependencies": {
-    "comark-annotate": "workspace:*",
-    "d3-sankey": "catalog:",
-    "vega": "catalog:",
-    "vega-interpreter": "catalog:",
-    "vega-lite": "catalog:"
+    "comark-annotate": "workspace:*"
   },
   "devDependencies": {
     "@comark/html": "catalog:",
@@ -70,10 +66,14 @@
     "@types/react-dom": "catalog:",
     "comark": "catalog:",
     "comark-zoom": "workspace:*",
+    "d3-sankey": "catalog:",
     "flint-chart": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "svelte": "catalog:",
+    "vega": "catalog:",
+    "vega-interpreter": "catalog:",
+    "vega-lite": "catalog:",
     "vue": "catalog:"
   },
   "peerDependencies": {

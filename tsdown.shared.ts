@@ -55,7 +55,12 @@ export const definePackage = (config: UserConfig) =>
   });
 
 /** A package with a renderer per framework: `html`, `client`, `vue`, `react`, and `svelte`, plus `style.css`. */
-export const defineComponentsPackage = (css: string, entry: string[] = []) =>
+/** `config` overrides any of these options. */
+export const defineComponentsPackage = (
+  css: string,
+  entry: string[] = [],
+  config: UserConfig = {},
+) =>
   definePackage({
     entry: ["src/index.ts", "src/html.ts", "src/client.ts", "src/vue.ts", "src/react.ts", ...entry],
     // Svelte components ship as source; the app's Svelte compiler builds them.
@@ -69,4 +74,5 @@ export const defineComponentsPackage = (css: string, entry: string[] = []) =>
         },
       },
     ],
+    ...config,
   });
