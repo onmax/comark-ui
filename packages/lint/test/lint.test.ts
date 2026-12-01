@@ -81,6 +81,7 @@ describe("comark/unclosed-block", () => {
   it("checks `::` inside other HTML blocks, which hold Markdown", async () => {
     const found = await lint("<div>\n::note{a=1 a=2}\n</div>");
     expect(found.map(({ rule, line }) => [rule, line])).toEqual([
+      ["comark/unclosed-tag", 1],
       ["comark/unclosed-block", 2],
       ["comark/malformed-attributes", 2],
     ]);
@@ -99,7 +100,7 @@ describe("comark/unclosed-tag", () => {
         line: 3,
         column: 49,
         message:
-          "`<a>` on line 3 is read as an HTML tag and never closed, so Comark moves what follows it inside it. To show it as text, write it in backticks or as `\\<a>`. To use the tag, add `</a>` after its content.",
+          "`<a>` on line 3 is read as an HTML tag and never closed, so Comark moves what follows it inside it. To show it as text, write it in backticks or escape its opening `<` with a backslash. To use the tag, add `</a>` after its content.",
       },
     ]);
   });
@@ -119,6 +120,43 @@ describe("comark/unclosed-tag", () => {
   it("places a repeated tag on the one left open", async () => {
     const found = await lint("Press <kbd>K</kbd>, then \\<kbd> and <kbd> alone.\n");
     expect(found.map(({ line, column }) => [line, column])).toEqual([[1, 37]]);
+  });
+
+  it.each([
+    ["- Use <kbd>Ctrl\n- Press </kbd> next", 1, 7],
+    ["| a | b |\n| --- | --- |\n| <i>x | </i> |", 3, 3],
+    ["::box\n<a>\n\n#slot\n</a>\n::", 2, 1],
+    ["<a>\n\n::box\n</a>\n::", 1, 1],
+    ["<a>\n\n> </a>", 1, 1],
+    ["# <i>\n\n</i>", 1, 3],
+    ["**cool <a>** later </a>", 1, 8],
+  ])(
+    "reports an opener that a closer outside its scope cannot match: %s",
+    async (md, line, column) => {
+      const found = (await lint(md)).filter(({ rule }) => rule === "comark/unclosed-tag");
+      expect(found.map((tag) => [tag.line, tag.column])).toEqual([[line, column]]);
+    },
+  );
+
+  it("keeps the outer stack when leaving an isolated scope", async () => {
+    expect(await lint("<details>\n\n> </details>\n\n</details>")).toEqual([]);
+    expect(await lint("<div>\n\n# </div>")).toEqual([]);
+  });
+
+  it.each([
+    ["First <!-- <a> -->\nthen <a> text.", 2, 6],
+    ['First <span title="<a>">x</span> then <a>.', 1, 39],
+    ["First `<a>` then <a>.", 1, undefined],
+  ])("does not place a diagnostic on non-tag text: %s", async (md, line, column) => {
+    const found = (await lint(md)).filter(({ rule }) => rule === "comark/unclosed-tag");
+    expect(found.map((tag) => [tag.line, tag.column])).toEqual([[line, column]]);
+  });
+
+  it("suggests escaping the actual opening character even when the label is shortened", async () => {
+    const [found] = await lint('<div title="a very long title with more than 40 characters">');
+    expect(found?.message).toContain("`<div …>`");
+    expect(found?.fix).toContain("escape its opening `<` with a backslash");
+    expect(found?.fix).not.toContain("…");
   });
 
   it("reports a tag an outer closer ends", async () => {

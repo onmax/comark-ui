@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import type { ComarkPlugin, ElementNode, HeadingIdsOption, MarkdownDocument, Node } from "comark";
 import { parseMarkdown } from "comark";
+import { isHtmlVoidElement } from "comark/utils";
 import { htmlTags } from "./html-tags.ts";
 import {
   checkLinks,
@@ -393,65 +394,120 @@ function unclosedBlocks(source: Source, raw: Set<number>): Finding[] {
   }));
 }
 
-const VOID_TAGS = new Set(
-  "area base br col embed hr img input link meta param source track wbr".split(" "),
+// Match the tree builder's isolated scopes (withHtmlScope) and containers that flush only newly opened tags
+// (processChildren with nestHtml=false). Ordinary paragraphs don't flush, so HTML can span blank lines.
+const HTML_SCOPES = new Set(
+  "blockquote bullet_list ordered_list list_item table thead tbody tr th td mdc_block".split(" "),
+);
+const HTML_DEPTH_SCOPES = new Set(
+  "heading strong link em sub sup s mdc_block_shorthand mdc_inline_span mdc_inline_component".split(
+    " ",
+  ),
 );
 
-// Comark's html plugin turns HTML blocks into paragraphs of `html_inline` tokens, so a `<details>` closed after a blank
-// line spans several inline tokens. Tags are matched across the whole document, the way Comark's tree builder does.
 function unclosedTags(tokens: Token[], offset: number, source: Source): Finding[] {
   type Tag = { name: string; written: string; line: number; column?: number };
-  const open: Tag[] = [];
+  const scopes: Tag[][] = [[]];
+  const depths: number[] = [];
   const unclosed: Tag[] = [];
   let range: [number, number] | null = null;
-  // Counts each tag in the current range, so the nth one is placed on the nth in the source.
-  let seen = new Map<string, number>();
+  const visit = (token: Token, at?: TagPosition) => {
+    const open = scopes.at(-1)!;
+    const boundary = /^(.*)_(open|close)$/.exec(token.type);
+    if (boundary) {
+      const [, kind, side] = boundary;
+      if (HTML_SCOPES.has(kind!)) {
+        if (side === "open") scopes.push([]);
+        else unclosed.push(...scopes.pop()!);
+      } else if (HTML_DEPTH_SCOPES.has(kind!)) {
+        if (side === "open") depths.push(open.length);
+        else unclosed.push(...open.splice(depths.pop() ?? 0));
+      } else if (token.type === "mdc_block_slot_open") {
+        unclosed.push(...open.splice(0));
+      }
+      return;
+    }
+    if (token.type !== "html_inline") return;
+    const content = token.content.trim();
+    const [, closer, name] = /^<(\/?)([A-Za-z][\w:-]*)/.exec(content) ?? [];
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (closer) {
+      const match = open.findLastIndex((tag) => tag.name === key);
+      if (match !== -1) unclosed.push(...open.splice(match).slice(1));
+      return;
+    }
+    if (isHtmlVoidElement(key) || content.endsWith("/>")) return;
+    const written = content.replace(/\s+/g, " ");
+    open.push({
+      name: key,
+      written: written.length > 40 ? `<${name} …>` : written,
+      line: at?.line ?? (range?.[0] ?? 0) + offset + 1,
+      column: at?.column,
+    });
+  };
   for (const token of tokens) {
     // Table cells have no map of their own, so they take their row's.
-    if (token.map) [range, seen] = [token.map, new Map()];
-    if (token.type !== "inline" || !range) continue;
-    for (const { type, content } of token.children ?? []) {
-      if (type !== "html_inline") continue;
-      const [, closer, name] = /^<(\/?)([A-Za-z][\w-]*)/.exec(content) ?? [];
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (closer) {
-        const match = open.findLastIndex((tag) => tag.name === key);
-        // A closer also closes every tag opened after its own, which then never got a closer.
-        if (match !== -1) unclosed.push(...open.splice(match).slice(1));
-        continue;
-      }
-      const nth = seen.get(key) ?? 0;
-      seen.set(key, nth + 1);
-      if (VOID_TAGS.has(key) || content.endsWith("/>")) continue;
-      const at = locateTag(source, key, nth, range[0] + offset, range[1] + offset);
-      const written = content.replace(/\s+/g, " ");
-      open.push({
-        name: key,
-        written: written.length > 40 ? `<${name} …>` : written,
-        line: at?.line ?? range[0] + offset + 1,
-        column: at?.column,
-      });
-    }
+    if (token.map) range = token.map;
+    if (token.type === "inline") {
+      const positions = inlineTagLocations(token, source, (range?.[0] ?? 0) + offset);
+      for (const child of token.children ?? []) visit(child, positions.get(child));
+    } else visit(token);
   }
-  return [...unclosed, ...open].map((tag) => ({
+  return [...unclosed, ...scopes.flat()].map((tag) => ({
     rule: "comark/unclosed-tag",
     line: tag.line,
     column: tag.column,
     message: `\`${tag.written}\` on line ${tag.line} is read as an HTML tag and never closed, so Comark moves what follows it inside it.`,
-    fix: `To show it as text, write it in backticks or as \`\\${tag.written}\`. To use the tag, add \`</${tag.name}>\` after its content.`,
+    fix: `To show it as text, write it in backticks or escape its opening \`<\` with a backslash. To use the tag, add \`</${tag.name}>\` after its content.`,
   }));
 }
 
-// `\<a>` is text, so it isn't counted.
-function locateTag(source: Source, name: string, nth: number, from: number, to: number) {
-  let seen = 0;
-  for (let index = from; index < Math.min(to, source.prose.length); index++)
-    for (const match of source.prose[index]!.matchAll(
-      new RegExp(`(?<!\\\\)<${name}(?![\\w-])`, "gi"),
-    ))
-      if (seen++ === nth) return { line: index + 1, column: match.index + 1 };
-  return undefined;
+type TagPosition = { line: number; column?: number };
+
+// Align full HTML tokens in both directions. A comment or quoted attribute is consumed with its token;
+// if other text leaves more than one possible match, don't guess the column.
+function inlineTagLocations(token: Token, source: Source, from: number): Map<Token, TagPosition> {
+  const positions = new Map<Token, TagPosition>();
+  const tags = token.children?.filter((child) => child.type === "html_inline") ?? [];
+  if (!tags.length) return positions;
+  const text = token.content;
+  const escaped = (at: number) => {
+    let start = at;
+    while (text[start - 1] === "\\") start--;
+    return (at - start) % 2 !== 0;
+  };
+  const starts: number[] = [];
+  let end = 0;
+  for (const { content } of tags) {
+    let at = text.indexOf(content, end);
+    while (at !== -1 && escaped(at)) at = text.indexOf(content, at + 1);
+    if (at === -1) return positions;
+    starts.push(at);
+    end = at + content.length;
+  }
+  end = text.length;
+  const lines = text.split("\n");
+  let lineIndex = lines.length - 1;
+  let lineStart = text.length - lines[lineIndex]!.length;
+  for (let index = tags.length - 1; index >= 0; index--) {
+    const tag = tags[index]!;
+    let at = text.lastIndexOf(tag.content, end - tag.content.length);
+    while (at > 0 && escaped(at)) at = text.lastIndexOf(tag.content, at - 1);
+    end = at;
+    const start = starts[index]!;
+    while (start < lineStart) lineStart -= lines[--lineIndex]!.length + 1;
+    const inlineLine = lines[lineIndex]!;
+    const sourceLine = source.lines[from + lineIndex] ?? "";
+    const line = from + lineIndex + 1;
+    const column = sourceLine.indexOf(inlineLine);
+    if (at === start && column !== -1 && column === sourceLine.lastIndexOf(inlineLine)) {
+      positions.set(tag, { line, column: column + start - lineStart + 1 });
+    } else if (at >= lineStart && at < lineStart + inlineLine.length) {
+      positions.set(tag, { line });
+    }
+  }
+  return positions;
 }
 
 function malformedAttributes(source: Source, raw: Set<number>): Finding[] {
