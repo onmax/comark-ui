@@ -120,6 +120,13 @@ describe("comark-chips", () => {
     expect(requests).toEqual([]);
   });
 
+  it("leaves a mention alone when the name goes on in a letter a login can't have", async () => {
+    const html = await render("Ask @Måns, @José and née@onmax, then @onmax.");
+    expect(html).toContain("Ask @Måns, @José and née@onmax, then");
+    expect(html.match(/class="cp"/g)).toHaveLength(1);
+    expect(html).toContain('href="https://github.com/onmax" data-kind="avatar"');
+  });
+
   it("shows a bare URL without its scheme, and an @user link without its @", async () => {
     const html = await render("<https://vite.dev/guide/> by [@onmax](https://github.com/onmax)");
     expect(html).toMatch(/alt="">vite\.dev\/guide<\/a>/);

@@ -46,8 +46,12 @@ export function chipNode(
 
 const LOGIN = "[a-z\\d](?:[a-z\\d]|-(?=[a-z\\d])){0,38}";
 // `@user`, not inside a word, a path, or an email address. A name followed by a slash is an npm scope such as
-// `@comark/html`, so it isn't a mention.
-const MENTION = new RegExp(`(?<![\\w/.@#-])@(${LOGIN})(?![\\w/-])`, "gi");
+// `@comark/html`, so it isn't a mention. A word is any script's letters: logins are ASCII, so `@Måns` names nobody,
+// where an ASCII `\\w` would chip the GitHub account `M`.
+const MENTION = new RegExp(
+  `(?<![\\p{L}\\p{N}\\p{M}_/.@#-])@(${LOGIN})(?![\\p{L}\\p{N}\\p{M}_/-])`,
+  "giu",
+);
 const words = (list: string) => new Set(list.split(" "));
 // A link into an account shows its avatar: GitHub's from GitHub, the others' through unavatar.io under the provider's
 // name there. The sets are pages at that place that aren't an account.
