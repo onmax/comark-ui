@@ -60,7 +60,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 - Paste `git diff` output as it is: every file, hunk, rename, new and deleted file comes out of it.
 - Each file is highlighted in its own language, with the words that changed between a removed and an added line a shade deeper, as in [Diff](/diff).
 - The block starts closed, a one-line card with the title and the counts, so a long change doesn't push the rest of the page down.
-- Open, it reads like a review guide: `:::scope` groups files by what they do together, and each scope shows its title, a line on why, and a tree of its files beside the changes.
+- Open, it reads like a review guide: `:::scope` groups files by what they do together, and each scope shows a line on why and a tree of its files beside the changes. The tree sizes each file from XS to XL by the lines it changes, so the heavy ones stand out.
 - Lockfiles, builds, and minified files start closed and aren't highlighted.
 - One column of line numbers, with a bar marking each added or removed line. Every line carries its file and both line numbers in `data-` attributes, so a host can pin a comment to it.
 
@@ -93,7 +93,7 @@ Use the `title` prop to name the change on the closed card. It reads "Code chang
 
 ### Link
 
-Use the `href` prop to link the pull request. The link shows at the top when the block opens.
+Use the `href` prop to link the pull request. The link sits beside the counts, as `#42` when the URL ends in a pull or merge request's number, and as the URL otherwise.
 
 ### Open
 
@@ -101,7 +101,7 @@ Use the `open` prop to start the block open, for a page where the code is the po
 
 ### Scopes
 
-Use `:::scope` to group the files that change together. Give each a `title`, write a line on what they do, and paste their part of the diff under it. With more than one scope, a row at the top links to each.
+Use `:::scope` to group the files that change together. Give each a `title`, write a line on what they do, and paste their part of the diff under it. With more than one scope, a row of tabs at the top links to each, with its counts, and names the scope there instead of above its summary.
 
 ::example
 ````md
@@ -124,7 +124,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 
 ## Accessibility
 
-The block is a native `<details>`, and so is each file, so a keyboard opens them with Enter or Space and a screen reader hears whether each is expanded. Each file's code scrolls in its own named region, a tab stop. Each scope's tree of files is a named navigation landmark that links to each file, and the row of scopes links to each scope. A file's status letter spells out the status in its `title`.
+The block is a native `<details>`, and so is each file, so a keyboard opens them with Enter or Space and a screen reader hears whether each is expanded. Each file's code scrolls in its own named region, a tab stop. Each scope's tree of files is a named navigation landmark that links to each file, and the row of scopes links to each scope. A file's status letter spells out the status in its `title`, and a file's size in the tree gives its count of changed lines.
 
 ### Keyboard interactions
 
@@ -143,7 +143,7 @@ The block is a native `<details>`, and so is each file, so a keyboard opens them
 | Prop | Default | Description |
 | --- | --- | --- |
 | `title` | `Code changes` | The heading on the closed card. |
-| `href` | — | The pull request's URL, an `http` or `https` link shown when the block opens. |
+| `href` | — | The pull request's URL, an `http` or `https` link shown beside the counts. |
 | `open` | `false` | Starts the block open. |
 
 #### `:::scope`
@@ -169,19 +169,20 @@ Each kind has its own rule in [Doctor](/doctor).
 
 ## Theme
 
-The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.cd-pull`. Only the block has a border: spacing and soft tints separate the scopes and files inside it. Below 42rem of width, each scope's summary and tree sit above its files instead of beside them.
+The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.cd-pull`. The block has no frame: each file is its own bordered card, and spacing separates the scopes. Below 42rem of width, each scope's summary and tree sit above its files instead of beside them.
 
 ### Classes and attributes
 
 | Selector | Is |
 | --- | --- |
 | `details.cd-pull` | The block |
-| `.cd-pull-head` | Its summary: the icon, `.cd-title`, and `.cd-meta` with the counts and the file count |
-| `.cd-pull-link` | The pull request's link |
+| `.cd-pull-head` | Its summary: the icon, `.cd-title`, and `.cd-meta` with the counts, the file count, and the link |
+| `.cd-pull-ref` | The pull request's link |
 | `nav.cd-scopes` | The row of links to each scope, with more than one scope |
-| `section.cd-scope` | A scope: `.cd-side` with `.cd-scope-title`, `.cd-scope-summary`, and `nav.cd-tree`, then `.cd-files` |
+| `section.cd-scope` | A scope: `.cd-side` with `.cd-scope-summary` and `nav.cd-tree`, and `.cd-scope-title` when it's the only scope, then `.cd-files` |
 | `.cd-tree-row` | A folder in the tree, or a file's link to its changes |
-| `.cd-status` | A file's letter, A, M, D, or R, with the status in `data-status` |
+| `.cd-size` | A file's size in the tree, XS to XL, in `data-size` as `xs` to `xl` |
+| `.cd-status` | A file's letter in its head, A, M, D, or R, with the status in `data-status` |
 | `details.cd-pull-file` | A file, with its path in `data-path` |
 | `.cd-pull-file-head` | A file's summary: its `.cd-path` with `.cd-dir` and `.cd-name`, its counts, and its `.cd-status` |
 | `tr.cd-hunk` | Where a hunk starts, with the function git names |

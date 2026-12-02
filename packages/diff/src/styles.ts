@@ -43,12 +43,12 @@ export const css = `@layer comark{${[
   // A highlighted line keeps its row's color under a neutral wash, with a bar on its edge.
   ".cd-code [data-highlight]{background-image:linear-gradient(color-mix(in srgb,var(--_comark-foreground) 6%,transparent) 0 0)}",
   ".cd-code [data-highlight]>:first-child{box-shadow:inset 2px 0 var(--_comark-ring)}",
-  // `::pull` reads like a review guide: one quiet card, closed by default, with no rules inside it. Spacing and tints
-  // part the scopes and files, and a thin bar marks a changed line.
-  ".cd-pull{border:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) + 4px);background:var(--_comark-background);color:var(--_comark-foreground)}",
+  // `::pull` reads like a review guide: one quiet line, closed by default, and no frame around it once open. Each file
+  // is its own card, so where one file ends and the next starts is plain; a thin bar marks a changed line.
+  ".cd-pull{color:var(--_comark-foreground)}",
   ".cd-pull-head,.cd-pull-file-head{display:flex;gap:.5rem;align-items:center;list-style:none;cursor:pointer}",
   ".cd-pull-head::-webkit-details-marker,.cd-pull-file-head::-webkit-details-marker{display:none}",
-  ".cd-pull-head{padding:.625rem .75rem;font:500 .9375rem/1.5rem var(--_comark-font)}",
+  ".cd-pull-head{padding:.5rem 0;font:500 .9375rem/1.5rem var(--_comark-font)}",
   ".cd-pull-head .cd-icon{margin:0;color:color-mix(in oklab,var(--cd-green) 70%,var(--_comark-foreground))}",
   ".cd-title{flex:1;min-width:0;overflow-wrap:anywhere}",
   ".cd-meta{display:flex;flex:none;gap:.5rem;align-items:center;color:var(--_comark-muted);font:400 .8125rem/1.25rem var(--_comark-font);font-variant-numeric:tabular-nums}",
@@ -57,20 +57,19 @@ export const css = `@layer comark{${[
   // The chevron is the corner of a bordered square, as comark-details draws it: down while the pull is closed.
   ".cd-chevron{flex:none;box-sizing:border-box;width:.5rem;height:.5rem;margin:0 .25rem;border:solid var(--_comark-muted);border-width:0 1.5px 1.5px 0;transform-origin:67.7% 67.7%;rotate:45deg}",
   ".cd-pull[open]>.cd-pull-head>.cd-chevron{rotate:225deg}",
-  ".cd-pull-body{container-type:inline-size;padding:0 .25rem .25rem}",
-  ".cd-pull-link{margin:0 .5rem .75rem;font:.75rem/1.25rem var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace)}",
-  ".cd-pull-link a{color:var(--_comark-muted);text-decoration:none}",
-  ".cd-pull-link a:hover{color:var(--_comark-foreground);text-decoration:underline}",
-  // The scopes in a row, like a review guide's tabs; each one jumps to its part.
-  ".cd-scopes{display:flex;gap:.25rem;margin:0 .25rem .5rem;overflow-x:auto;scrollbar-width:thin}",
-  ".cd-scopes a{display:flex;flex:none;flex-direction:column;gap:.125rem;padding:.375rem .625rem;border-radius:var(--_comark-radius);color:inherit;text-decoration:none;font:500 .8125rem/1.25rem var(--_comark-font)}",
-  ".cd-scopes a:hover{background:var(--_comark-accent)}",
+  ".cd-pull-body{container-type:inline-size;padding:.25rem 0 0}",
+  ".cd-pull-ref{color:inherit;font-family:var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);text-decoration:none}",
+  ".cd-pull-ref:hover{color:var(--_comark-foreground);text-decoration:underline}",
+  // The scopes in a row of tabs, each with its counts; each one jumps to its part.
+  ".cd-scopes{display:flex;margin:0 0 .25rem;border-bottom:1px solid var(--_comark-border);overflow-x:auto;scrollbar-width:thin}",
+  ".cd-scopes a{display:flex;flex:none;flex-direction:column;gap:.125rem;margin-bottom:-1px;padding:.375rem .75rem .5rem;border-bottom:2px solid transparent;color:var(--_comark-muted);text-decoration:none;font:500 .8125rem/1.25rem var(--_comark-font)}",
+  ".cd-scopes a:is(:hover,:focus-visible){border-bottom-color:var(--_comark-foreground);color:var(--_comark-foreground)}",
   ".cd-scopes .cd-meta{font-size:.75rem;line-height:1rem}",
   // A scope is its summary and tree of files, then its changes; beside each other once the block has the room.
   ".cd-scope{display:grid;gap:.75rem;padding:.75rem 0 0}",
   ".cd-scope+.cd-scope{margin-top:1rem}",
   "@container (min-width:42rem){.cd-scope{grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:1rem}.cd-side{position:sticky;top:1rem;align-self:start}}",
-  ".cd-side{padding:0 .5rem}",
+  ".cd-side{padding:0}",
   ".cd-scope-title{margin:0;font:600 .875rem/1.25rem var(--_comark-font)}",
   ".cd-side>.cd-meta{margin-top:.125rem;font-size:.75rem}",
   ".cd-scope-summary{margin:.5rem 0 0;color:var(--_comark-muted);font-size:.8125rem;line-height:1.25rem}",
@@ -86,17 +85,21 @@ export const css = `@layer comark{${[
   "a.cd-tree-row:hover{background:var(--_comark-accent)}",
   ".cd-tree-row .cd-icon{width:.875rem;height:.875rem;margin:0}",
   ".cd-tree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:.75rem}",
-  ".cd-tree-row .cd-counts{margin:0;font-size:.6875rem}",
+  // A file's size in the tree: quiet while small, amber from M, red from L.
+  ".cd-size{flex:none;min-width:1.5rem;padding:0 .25rem;border-radius:calc(var(--_comark-radius) - 4px);background:var(--_comark-accent);color:var(--_comark-muted);font:600 .625rem/1rem var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);text-align:center}",
+  ".cd-size[data-size=m]{background:color-mix(in srgb,var(--_comark-warning) 16%,transparent);color:color-mix(in oklab,var(--_comark-warning) 70%,var(--_comark-foreground))}",
+  ".cd-size:is([data-size=l],[data-size=xl]){background:color-mix(in srgb,var(--cd-red) 14%,transparent);color:color-mix(in oklab,var(--cd-red) 70%,var(--_comark-foreground))}",
   // A file's letter, colored by what happened to it.
   ".cd-status{flex:none;width:1ch;font:600 .6875rem/1rem var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);text-align:center;text-decoration:none;cursor:default}",
   ".cd-status[data-status=added]{color:color-mix(in oklab,var(--cd-green) 60%,var(--_comark-foreground))}",
   ".cd-status[data-status=deleted]{color:color-mix(in oklab,var(--cd-red) 70%,var(--_comark-foreground))}",
   ".cd-status[data-status=modified]{color:color-mix(in oklab,var(--_comark-warning) 70%,var(--_comark-foreground))}",
   ".cd-status[data-status=renamed]{color:color-mix(in oklab,var(--_comark-info) 70%,var(--_comark-foreground))}",
-  // Each file is its head on a soft tint and its code under it, no frame; its chevron points right while it's closed.
+  // Each file is a card: its head on a soft tint, a rule, and its code; its chevron points right while it's closed.
   ".cd-files{display:flex;flex-direction:column;gap:.75rem;min-width:0}",
-  ".cd-pull-file{min-width:0;margin:0}",
-  ".cd-pull-file-head{padding:.375rem .625rem;background:var(--_comark-accent)}",
+  ".cd-pull-file{min-width:0;margin:0;overflow:clip;border:1px solid var(--_comark-border);border-radius:var(--_comark-radius);background:var(--_comark-background)}",
+  ".cd-pull-file-head{padding:.375rem .625rem;background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background))}",
+  ".cd-pull-file[open]>.cd-pull-file-head{border-bottom:1px solid var(--_comark-border)}",
   ".cd-pull-file-head>.cd-chevron{margin:0 .125rem;rotate:-45deg}",
   ".cd-pull-file[open]>.cd-pull-file-head>.cd-chevron{rotate:45deg}",
   ".cd-pull-file-head .cd-counts{font-size:.75rem}",

@@ -34,7 +34,7 @@ export const componentInfo = {
       },
       href: {
         type: "string",
-        description: "The pull request's URL, shown as a link when the block opens.",
+        description: "The pull request's URL, linked beside the counts as its number, such as #42.",
       },
       open: {
         type: "boolean",

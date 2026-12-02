@@ -79,6 +79,26 @@ const LETTER: Record<PullFile["status"], [string, string]> = {
 const letter = (file: PullFile) =>
   `<abbr class="cd-status" data-status="${file.status}" title="${LETTER[file.status][1]}">${LETTER[file.status][0]}</abbr>`;
 
+// How big a file's change is, as a T-shirt size, so a reviewer sees in the tree where the weight is.
+const SIZES: [number, string][] = [
+  [10, "XS"],
+  [30, "S"],
+  [100, "M"],
+  [500, "L"],
+  [Infinity, "XL"],
+];
+const size = (file: PullFile) => {
+  const lines = file.added + file.removed;
+  const label = SIZES.find(([below]) => lines < below)![1];
+  return `<span class="cd-size" data-size="${label.toLowerCase()}" title="${plural(lines, "line")} changed">${label}</span>`;
+};
+
+// A pull request's link reads as its number when it has one, as GitHub, GitLab, and Bitbucket write it.
+const refOf = (href: string) => {
+  const number = /\/(?:pull|merge_requests|pull-requests)\/(\d+)\/?(?:[?#].*)?$/.exec(href)?.[1];
+  return number ? `#${number}` : href.replace(/^https?:\/\/(?:www\.)?/, "");
+};
+
 // A folder and a file name, the folder quieter, as a review lists a path.
 const pathHtml = (path: string) => {
   const at = path.lastIndexOf("/") + 1;
@@ -155,7 +175,7 @@ function treeHtml(folder: Folder): string {
   const files = folder.files
     .map(
       (file) =>
-        `<li><a class="cd-tree-row" href="#${file.id}">${FILE}<span class="cd-tree-name">${escapeHtml(file.path.slice(file.path.lastIndexOf("/") + 1))}</span>${counts(file.added, file.removed)}${letter(file)}</a></li>`,
+        `<li><a class="cd-tree-row" href="#${file.id}">${FILE}<span class="cd-tree-name">${escapeHtml(file.path.slice(file.path.lastIndexOf("/") + 1))}</span>${size(file)}</a></li>`,
     )
     .join("");
   return `<ul>${folders}${files}</ul>`;
@@ -176,9 +196,14 @@ const pull: NodeHandler = async (node, state) => {
     files.reduce((total, file) => total + file[key], 0);
   const meta = (files: PullFile[]) =>
     `<span class="cd-meta">${counts(sum(files, "added"), sum(files, "removed"))}<span>${plural(files.length, "file")}</span></span>`;
+  // The link sits with the counts, so the open block starts with its code instead of a line of URL.
+  const link = model.href
+    ? `<a class="cd-pull-ref" href="${attr(model.href)}" title="${attr(model.href)}">${escapeHtml(refOf(model.href))}</a>`
+    : "";
+  const all = model.scopes.flatMap((scope) => scope.files);
   const head =
     `<summary class="cd-pull-head" data-not-typeset>${PULL}<span class="cd-title">${escapeHtml(title)}</span>` +
-    `${meta(model.scopes.flatMap((scope) => scope.files))}${CHEVRON}</summary>`;
+    `<span class="cd-meta">${counts(sum(all, "added"), sum(all, "removed"))}<span>${plural(all.length, "file")}</span>${link}</span>${CHEVRON}</summary>`;
   const ids = model.scopes.map((_, at) => `cd-scope-${instance}x${at + 1}`);
   const nav =
     model.scopes.length > 1
@@ -191,9 +216,11 @@ const pull: NodeHandler = async (node, state) => {
       : "";
   const scopes = await each(model.scopes, async (scope) => {
     const at = model.scopes.indexOf(scope);
-    const heading = scope.title
-      ? `<p class="cd-scope-title" data-not-typeset>${escapeHtml(scope.title)}</p>${meta(scope.files)}`
-      : "";
+    // With several scopes, the row above already names this one and counts its lines.
+    const heading =
+      scope.title && !nav
+        ? `<p class="cd-scope-title" data-not-typeset>${escapeHtml(scope.title)}</p>${meta(scope.files)}`
+        : "";
     const summary = scope.summary.length
       ? `<div class="cd-scope-summary">${await state.flow(["div", {}, ...scope.summary], state)}</div>`
       : "";
@@ -202,12 +229,9 @@ const pull: NodeHandler = async (node, state) => {
       : "";
     return `<section class="cd-scope" id="${ids[at]}"><div class="cd-side">${heading}${summary}${tree}</div><div class="cd-files">${await each(scope.files, (file) => fileHtml(file, state))}</div></section>`;
   });
-  const link = model.href
-    ? `<p class="cd-pull-link" data-not-typeset><a href="${attr(model.href)}">${escapeHtml(model.href.replace(/^https?:\/\/(?:www\.)?/, ""))}</a></p>`
-    : "";
   return (
     `${styles(state)}<details class="cd-pull" data-comark-frame${model.open ? " open" : ""}>${head}` +
-    `<div class="cd-pull-body">${link}${nav}${scopes}</div></details>`
+    `<div class="cd-pull-body">${nav}${scopes}</div></details>`
   );
 };
 

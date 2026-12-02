@@ -73,8 +73,9 @@ describe("::pull", () => {
         /<nav class="cd-tree"[^>]*><ul><li><span class="cd-tree-row">.*?<span class="cd-tree-name">src<\/span><\/span><ul>/,
       );
       expect(html).toMatch(
-        /<a class="cd-tree-row" href="#cd-\w+">.*?<span class="cd-tree-name">retry.ts<\/span>/,
+        /<a class="cd-tree-row" href="#cd-\w+">.*?<span class="cd-tree-name">retry.ts<\/span><span class="cd-size" data-size="xs" title="3 lines changed">XS<\/span><\/a>/,
       );
+      expect(html).not.toMatch(/<a class="cd-tree-row"(?:(?!<\/a>).)*cd-(?:status|counts)/);
       expect(html).toContain('<details class="cd-pull-file" data-not-typeset id="cd-');
       expect(html).toContain('data-path="src/upload.ts" open>');
       expect(html).toMatch(/data-path="pnpm-lock.yaml"><summary/);
@@ -96,6 +97,25 @@ describe("::pull", () => {
         "same 14 15 15 }",
       ]);
     }
+  });
+
+  it("sizes each file in the tree by the lines it changes, and links the pull request by its number", async () => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, at) => `+line ${at}`).join("\n");
+    const file = (name: string, count: number) =>
+      `diff --git a/${name} b/${name}\nnew file mode 100644\n--- /dev/null\n+++ b/${name}\n@@ -0,0 +1,${count} @@\n${lines(count)}\n`;
+    const sizes = [9, 10, 30, 100, 500].map((count) => file(`f${count}.ts`, count)).join("");
+    const { html } = await run(
+      pull('{href="https://github.com/acme/app/pull/42"}', `${fence}diff\n${sizes}${fence}`),
+    );
+    expect(
+      [...html.matchAll(/class="cd-size" data-size="(\w+)"/g)].map(([, size]) => size),
+    ).toEqual(["xs", "s", "m", "l", "xl"]);
+    expect(html).toContain(
+      '<span>5 files</span><a class="cd-pull-ref" href="https://github.com/acme/app/pull/42" title="https://github.com/acme/app/pull/42">#42</a></span>',
+    );
+    const other = await run(pull('{href="https://example.com/review/7"}'));
+    expect(other.html).toContain('title="https://example.com/review/7">example.com/review/7</a>');
   });
 
   it("highlights each file in its own language and marks the changed words", async () => {
@@ -202,6 +222,7 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
       ...two.html.matchAll(/<a href="#(cd-scope-\w+)"><span class="cd-scope-name">(\w+)</g),
     ];
     expect(links.map(([, , title]) => title)).toEqual(["Retry", "Errors"]);
+    expect(two.html).not.toContain('class="cd-scope-title"');
     for (const [, id] of links) expect(two.html).toContain(`<section class="cd-scope" id="${id}">`);
   });
 
