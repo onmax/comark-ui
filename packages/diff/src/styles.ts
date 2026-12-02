@@ -96,8 +96,7 @@ export const css = `@layer comark{${[
   // Each file is its head on a soft tint and its code under it, no frame; its chevron points right while it's closed.
   ".cd-files{display:flex;flex-direction:column;gap:.75rem;min-width:0}",
   ".cd-pull-file{min-width:0;margin:0}",
-  ".cd-pull-file-head{padding:.375rem .625rem;border-radius:var(--_comark-radius);background:var(--_comark-accent)}",
-  ".cd-pull-file[open]>.cd-pull-file-head{border-radius:var(--_comark-radius) var(--_comark-radius) 0 0}",
+  ".cd-pull-file-head{padding:.375rem .625rem;background:var(--_comark-accent)}",
   ".cd-pull-file-head>.cd-chevron{margin:0 .125rem;rotate:-45deg}",
   ".cd-pull-file[open]>.cd-pull-file-head>.cd-chevron{rotate:45deg}",
   ".cd-pull-file-head .cd-counts{font-size:.75rem}",
