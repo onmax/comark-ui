@@ -75,4 +75,4 @@ diff --git a/src/members/InviteDialog.tsx b/src/members/InviteDialog.tsx
 ::
 `````
 
-`title` is the heading on the closed card, `href` the pull request, and `open` starts it open. A `:::scope` needs a `title`; use scopes only when the change spans more than one area.
+`title` is the heading on the closed card, `href` the pull request, and `open` starts it open. Split the diff into `:::scope`s by intent, as [Scopes](https://comark-ui.onmax.me/pull#scopes) on the block's page says.

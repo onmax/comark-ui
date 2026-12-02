@@ -65,7 +65,7 @@ diff --git a/src/upload.ts b/src/upload.ts
 | `open` | Starts the block open. |
 
 - Take the diff against the branch it merges into, `git diff origin/main...HEAD`, so it holds only the pull request's commits.
-- Split it into `:::scope`s when it touches more than one area, the way a review guide reads: each with a `title`, one line on what its files do together, and those files' part of the diff. Order scopes by what a reviewer should read first. A small change needs none.
+- Split it into `:::scope`s by intent, each with a `title`, a line on why its files change, and those files' part of the diff. [Scopes](https://comark-ui.onmax.me/pull#scopes) on the block's page has the grouping rules.
 - Wrap the fence in four backticks or more, longer than any fence the diff holds.
 - `meta.issues` reports a `::pull` with no diff, a code block in it that isn't a git diff, a `:::scope` with no title or outside a `::pull`, and an unknown prop.
 

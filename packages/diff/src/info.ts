@@ -46,11 +46,11 @@ export const componentInfo = {
     kind: "block",
     label: "Scope",
     description:
-      "Files that serve one intent inside a ::pull, grouped by what the change is for rather than by folder, with a title, a line on why, and their git diff.",
+      "Files that serve one intent inside a ::pull: a title, a line on why they change, and their git diff.",
     props: {
       title: {
         type: "string",
-        description: "What the files in this scope do together, in at most four words.",
+        description: "The scope's intent, in four words or fewer.",
       },
     },
   },

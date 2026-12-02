@@ -101,7 +101,7 @@ Use the `open` prop to start the block open, for a page where the code is the po
 
 ### Scopes
 
-Use `:::scope` to group the files that change together. Give each a `title`, write a line on why they change, and paste their part of the diff under it. With more than one scope, a row of tabs at the top links to each, with its counts, and names the scope there instead of above its summary.
+Use `:::scope` to split the diff by intent, so a reviewer reads the change one intent at a time. Give each scope a `title` and a line on why its files change, then paste their part of the diff under it. With more than one scope, a row of tabs at the top links to each, with its counts, and names the scope there instead of above its summary.
 
 ::example
 ````md
@@ -122,17 +122,16 @@ diff --git a/src/limits.ts b/src/limits.ts
 ````
 ::
 
-### Grouping files into scopes
+Group the files the way [pulls.review](https://pulls.review) does:
 
-Group the files so a reviewer reads the change one intent at a time instead of file by file. These rules follow [pulls.review](https://pulls.review)'s:
-
-- Group by intent, not by folder. One feature that touches several modules is one scope.
-- Use the fewest scopes that keep independent intents apart. Most changes need one to five.
-- Put tests, stories, and fixtures in a scope of their own, apart from the code they cover.
-- Order the scopes by what to review first: the core change, then the changes that support it, then mechanical ones such as lockfiles, generated files, and formatting.
-- Put every file in exactly one scope.
-- Group by the final change, not by commit. Fixup and work-in-progress commits often mix intents.
-- Keep each `title` to four words or fewer, and make the line under it say why the files change, not what each one does, in one to three sentences.
+- A change with a single intent needs no scope: paste its diff straight into `::pull`.
+- One intent is one scope, even when it spans several folders or modules.
+- Use the fewest scopes that keep independent intents apart, usually two to five.
+- Tests, stories, and fixtures get a scope of their own.
+- Order the scopes the way a reviewer should read them: the core change first, then the changes that support it, then mechanical ones such as lockfiles, generated files, and formatting.
+- Each file sits in exactly one scope.
+- Read the intents from the final diff. Commits often mix them.
+- The `title` names the intent in four words or fewer, and the line under it says why the files change, in one to three sentences.
 
 ## Accessibility
 
