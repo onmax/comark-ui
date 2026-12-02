@@ -60,7 +60,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 - Paste `git diff` output as it is: every file, hunk, rename, new and deleted file comes out of it.
 - Each file is highlighted in its own language, with the words that changed between a removed and an added line a shade deeper, as in [Diff](/diff).
 - The block starts closed, a one-line card with the title and the counts, so a long change doesn't push the rest of the page down.
-- Open, it reads like a review guide: `:::scope` groups files by what they do together, and each scope shows a line on why and a tree of its files beside the changes. The tree sizes each file from XS to XL by the lines it changes, so the heavy ones stand out.
+- Open, it reads like a review guide: `:::scope` groups files by what they do together, and each scope opens with a line on why, then shows a tree of its files beside the changes. The tree sizes each file from XS to XL by the lines it changes, so the heavy ones stand out.
 - Lockfiles, builds, and minified files start closed and aren't highlighted.
 - One column of line numbers, with a bar marking each added or removed line. Every line carries its file and both line numbers in `data-` attributes, so a host can pin a comment to it.
 
@@ -180,7 +180,7 @@ Each kind has its own rule in [Doctor](/doctor).
 
 ## Theme
 
-The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.cd-pull`. The block has no frame: each file is its own bordered card, and spacing separates the scopes. Below 42rem of width, each scope's summary and tree sit above its files instead of beside them.
+The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.cd-pull`. The block has no frame: each file is its own bordered card, and spacing separates the scopes. Added and removed lines take the green and red of [pulls.review](https://pulls.review), in its light and dark shades, as `--cd-green` and `--cd-red`; set those on `.cd-pull` to change them. Below 42rem of width, each scope's tree sits above its files instead of beside them.
 
 ### Classes and attributes
 
@@ -190,7 +190,7 @@ The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.
 | `.cd-pull-head` | Its summary: the icon, `.cd-title`, and `.cd-meta` with the counts, the file count, and the link |
 | `.cd-pull-ref` | The pull request's link |
 | `nav.cd-scopes` | The row of links to each scope, with more than one scope |
-| `section.cd-scope` | A scope: `.cd-side` with `.cd-scope-summary` and `nav.cd-tree`, and `.cd-scope-title` when it's the only scope, then `.cd-files` |
+| `section.cd-scope` | A scope: `.cd-scope-head` with `.cd-scope-summary`, and `.cd-scope-title` when it's the only scope, then `.cd-scope-body` with `nav.cd-tree` and `.cd-files` |
 | `.cd-tree-row` | A folder in the tree, or a file's link to its changes |
 | `.cd-size` | A file's size in the tree, XS to XL, in `data-size` as `xs` to `xl` |
 | `.cd-status` | A file's letter in its head, A, M, D, or R, with the status in `data-status` |

@@ -1,4 +1,4 @@
-import { theme } from "comark-zoom/theme";
+import { dark, theme } from "comark-zoom/theme";
 import { shikiDark } from "../../../shared/shiki.ts";
 
 export const css = `@layer comark{${[
@@ -41,11 +41,15 @@ export const css = `@layer comark{${[
   ".cd-code del{background:color-mix(in srgb,var(--cd-red) 30%,transparent)}",
   ".cd-code ins{background:color-mix(in srgb,var(--cd-green) 30%,transparent)}",
   // A highlighted line keeps its row's color under a neutral wash, with a bar on its edge.
-  ".cd-code [data-highlight]{background-image:linear-gradient(color-mix(in srgb,var(--_comark-foreground) 6%,transparent) 0 0)}",
-  ".cd-code [data-highlight]>:first-child{box-shadow:inset 2px 0 var(--_comark-ring)}",
+  // The wash is an inset shadow, so it also covers a cell with a background of its own.
+  ".cd-code [data-highlight]>td{box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--_comark-foreground) 6%,transparent)}",
+  ".cd-code [data-highlight]>:first-child{box-shadow:inset 2px 0 var(--_comark-ring),inset 0 0 0 100vmax color-mix(in srgb,var(--_comark-foreground) 6%,transparent)}",
   // `::pull` reads like a review guide: one quiet line, closed by default, and no frame around it once open. Each file
   // is its own card, so where one file ends and the next starts is plain; a thin bar marks a changed line.
   ".cd-pull{color:var(--_comark-foreground)}",
+  // Lines are colored as pulls.review colors them: a fixed green and red, and how far each tints a row, per scheme.
+  ":where(.cd-pull){--cd-green:#0dbe4e;--cd-red:#ff2e3f;--cd-line:12%;--cd-gutter:9%;--cd-word:15%}",
+  dark(".cd-pull", "--cd-green:#5ecc71;--cd-red:#ff6762;--cd-line:20%;--cd-gutter:15%;--cd-word:20%"),
   ".cd-pull-head,.cd-pull-file-head{display:flex;gap:.5rem;align-items:center;list-style:none;cursor:pointer}",
   ".cd-pull-head::-webkit-details-marker,.cd-pull-file-head::-webkit-details-marker{display:none}",
   ".cd-pull-head{padding:.5rem 0;font:500 .9375rem/1.5rem var(--_comark-font)}",
@@ -66,18 +70,20 @@ export const css = `@layer comark{${[
   ".cd-scopes a{display:flex;flex:none;flex-direction:column;gap:.125rem;padding:.375rem .75rem .5rem;border-bottom:2px solid transparent;color:var(--_comark-muted);text-decoration:none;font:500 .8125rem/1.25rem var(--_comark-font)}",
   ".cd-scopes a:is(:hover,:focus-visible){border-bottom-color:var(--_comark-foreground);color:var(--_comark-foreground)}",
   ".cd-scopes .cd-meta{font-size:.75rem;line-height:1rem}",
-  // A scope is its summary and tree of files, then its changes; beside each other once the block has the room.
-  ".cd-scope{display:grid;gap:.75rem;padding:.75rem 0 0}",
+  // A scope reads its title and summary across the top, then its tree of files and its changes, the tree in a column
+  // beside the changes once the block has the room.
+  ".cd-scope{padding:.75rem 0 0}",
   ".cd-scope+.cd-scope{margin-top:1rem}",
-  "@container (min-width:42rem){.cd-scope{grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:1rem}.cd-side{position:sticky;top:1rem;align-self:start}}",
-  ".cd-side{padding:0}",
+  ".cd-scope-head{max-width:48rem;margin:0 0 .75rem}",
+  ".cd-scope-body{display:grid;gap:.75rem}",
+  "@container (min-width:42rem){.cd-scope-body{grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:1rem}.cd-tree{position:sticky;top:1rem;align-self:start}}",
   ".cd-scope-title{margin:0;font:600 .875rem/1.25rem var(--_comark-font)}",
-  ".cd-side>.cd-meta{margin-top:.125rem;font-size:.75rem}",
+  ".cd-scope-head>.cd-meta{margin-top:.125rem;font-size:.75rem}",
   ".cd-scope-summary{margin:.5rem 0 0;color:var(--_comark-muted);font-size:.8125rem;line-height:1.25rem}",
+  ".cd-scope-summary:first-child{margin-top:0}",
   ".cd-scope-summary>*>:first-child{margin-top:0}",
   ".cd-scope-summary>*>:last-child{margin-bottom:0}",
-  ".cd-tree{margin:.75rem 0 0;font:.8125rem/1.25rem var(--_comark-font)}",
-  ".cd-side>.cd-tree:first-child{margin-top:0}",
+  ".cd-tree{margin:0;font:.8125rem/1.25rem var(--_comark-font)}",
   ".cd-tree ul{margin:0;padding:0;list-style:none}",
   ".cd-tree ul ul{padding-left:.75rem}",
   ".cd-tree li{margin:0;padding:0}",
@@ -114,9 +120,15 @@ export const css = `@layer comark{${[
   ".cd-pull-file .cd-line::before{content:none}",
   ".cd-pull-file .cd-code .cd-line{padding-left:.75rem}",
   ".cd-pull-file .cd-code .cd-num{min-width:3ch;background:none}",
-  ".cd-sign{display:inline-block;width:2ch;text-align:right;color:var(--_comark-foreground)}",
-  ".cd-pull-file .cd-add .cd-num{box-shadow:inset 2px 0 color-mix(in oklab,var(--cd-green) 80%,var(--_comark-foreground))}",
-  ".cd-pull-file .cd-del .cd-num{box-shadow:inset 2px 0 color-mix(in oklab,var(--cd-red) 80%,var(--_comark-foreground))}",
+  ".cd-sign{display:inline-block;width:2ch;text-align:right}",
+  ".cd-pull-file .cd-add .cd-line{background:color-mix(in lab,var(--_comark-background),var(--cd-green) var(--cd-line))}",
+  ".cd-pull-file .cd-del .cd-line{background:color-mix(in lab,var(--_comark-background),var(--cd-red) var(--cd-line))}",
+  // The numbers of a changed line take its color, with a solid bar on an added line and a dashed one on a removed line.
+  ".cd-pull-file .cd-add .cd-num{color:var(--cd-green);background:linear-gradient(var(--cd-green) 0 0) 0 0/4px 100% no-repeat,color-mix(in lab,var(--_comark-background),var(--cd-green) var(--cd-gutter))}",
+  ".cd-pull-file .cd-del .cd-num{color:var(--cd-red);background:linear-gradient(transparent 50%,var(--cd-red) 50%) 0 0/4px 2px repeat-y,color-mix(in lab,var(--_comark-background),var(--cd-red) var(--cd-gutter))}",
+  ".cd-pull-file .cd-code :is(del,ins){border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}",
+  ".cd-pull-file .cd-code ins{background:color-mix(in srgb,var(--cd-green) var(--cd-word),transparent)}",
+  ".cd-pull-file .cd-code del{background:color-mix(in srgb,var(--cd-red) var(--cd-word),transparent)}",
   // A hunk starts with the function git names, quiet, where the lines between two hunks are left out.
   ".cd-hunk{color:var(--_comark-muted)}",
   ".cd-hunk td{padding-top:.25rem;padding-bottom:.25rem;background:color-mix(in srgb,var(--_comark-accent) 60%,transparent)}",

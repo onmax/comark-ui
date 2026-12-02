@@ -228,7 +228,8 @@ const pull: NodeHandler = async (node, state) => {
     const tree = scope.files.length
       ? `<nav class="cd-tree" data-not-typeset aria-label="${attr(`Files${scope.title ? ` in ${scope.title}` : ""}`)}">${treeHtml(treeOf(scope.files))}</nav>`
       : "";
-    return `<section class="cd-scope" id="${ids[at]}"><div class="cd-side">${heading}${summary}${tree}</div><div class="cd-files">${await each(scope.files, (file) => fileHtml(file, state))}</div></section>`;
+    const head = heading || summary ? `<div class="cd-scope-head">${heading}${summary}</div>` : "";
+    return `<section class="cd-scope" id="${ids[at]}">${head}<div class="cd-scope-body">${tree}<div class="cd-files">${await each(scope.files, (file) => fileHtml(file, state))}</div></div></section>`;
   });
   return (
     `${styles(state)}<details class="cd-pull"${model.open ? " open" : ""}>${head}` +
