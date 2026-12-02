@@ -60,9 +60,9 @@ diff --git a/src/limits.ts b/src/limits.ts
 - Paste `git diff` output as it is: every file, hunk, rename, new and deleted file comes out of it.
 - Each file is highlighted in its own language, with the words that changed between a removed and an added line a shade deeper, as in [Diff](/diff).
 - The block starts closed, a one-line card with the title and the counts, so a long change doesn't push the rest of the page down.
-- `:::scope` groups files by what they do together, each with a title and a line on why, the way a review guide reads.
+- Open, it reads like a review guide: `:::scope` groups files by what they do together, and each scope shows its title, a line on why, and a tree of its files beside the changes.
 - Lockfiles, builds, and minified files start closed and aren't highlighted.
-- Every line carries its file and line numbers in `data-` attributes, so a host can pin a comment to it.
+- One column of line numbers, with a bar marking each added or removed line. Every line carries its file and both line numbers in `data-` attributes, so a host can pin a comment to it.
 
 ## Usage
 
@@ -101,7 +101,7 @@ Use the `open` prop to start the block open, for a page where the code is the po
 
 ### Scopes
 
-Use `:::scope` to group the files that change together. Give each a `title`, write a line on what they do, and paste their part of the diff under it. The file list at the top keeps them in that order.
+Use `:::scope` to group the files that change together. Give each a `title`, write a line on what they do, and paste their part of the diff under it. With more than one scope, a row at the top links to each.
 
 ::example
 ````md
@@ -124,7 +124,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 
 ## Accessibility
 
-The block is a native `<details>`, and so is each file, so a keyboard opens them with Enter or Space and a screen reader hears whether each is expanded. Each file's code scrolls in its own named region, a tab stop. The list of changed files links to each file.
+The block is a native `<details>`, and so is each file, so a keyboard opens them with Enter or Space and a screen reader hears whether each is expanded. Each file's code scrolls in its own named region, a tab stop. Each scope's tree of files is a named navigation landmark that links to each file, and the row of scopes links to each scope. A file's status letter spells out the status in its `title`.
 
 ### Keyboard interactions
 
@@ -169,19 +169,21 @@ Each kind has its own rule in [Doctor](/doctor).
 
 ## Theme
 
-The block and each file are framed like a [Diff](/diff#theme), with the same tokens and variables, set on `.cd-pull`.
+The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.cd-pull`. Only the block has a border: spacing and soft tints separate the scopes and files inside it. Below 42rem of width, each scope's summary and tree sit above its files instead of beside them.
 
 ### Classes and attributes
 
 | Selector | Is |
 | --- | --- |
 | `details.cd-pull` | The block |
-| `.cd-pull-head` | Its summary: the icon, the title, the file count, and the counts |
+| `.cd-pull-head` | Its summary: the icon, `.cd-title`, and `.cd-meta` with the counts and the file count |
 | `.cd-pull-link` | The pull request's link |
-| `.cd-files` | The list of changed files |
-| `.cd-scope` | A scope, with `.cd-scope-title` and `.cd-scope-summary` |
+| `nav.cd-scopes` | The row of links to each scope, with more than one scope |
+| `section.cd-scope` | A scope: `.cd-side` with `.cd-scope-title`, `.cd-scope-summary`, and `nav.cd-tree`, then `.cd-files` |
+| `.cd-tree-row` | A folder in the tree, or a file's link to its changes |
+| `.cd-status` | A file's letter, A, M, D, or R, with the status in `data-status` |
 | `details.cd-pull-file` | A file, with its path in `data-path` |
-| `.cd-pull-file-head` | A file's summary: its path, `.cd-status` for an added, deleted, or renamed file, and its counts |
-| `tr.cd-hunk` | A hunk's `@@` line |
-| `tr.cd-del`, `tr.cd-add`, `tr.cd-same` | A line, with its line numbers in `data-old` and `data-new` |
+| `.cd-pull-file-head` | A file's summary: its `.cd-path` with `.cd-dir` and `.cd-name`, its counts, and its `.cd-status` |
+| `tr.cd-hunk` | Where a hunk starts, with the function git names |
+| `tr.cd-del`, `tr.cd-add`, `tr.cd-same` | A line, with its line numbers in `data-old` and `data-new`; `.cd-num` shows the old one on a removed line and the new one otherwise |
 | `.cd-chevron` | The chevron a block or file turns |

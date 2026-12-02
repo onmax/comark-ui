@@ -50,39 +50,44 @@ async function run(markdown: string, highlight = false) {
 
 const pull = (props = "", body = `${fence}diff\n${gitDiff}${fence}`) =>
   `::pull${props}\n${body}\n::\n`;
-// Each row's class, its two line numbers, and its code without tags, per file.
+// Each row's class, its old and new line numbers, the one it shows, and its code without tags, per file.
 const rows = (html: string) =>
-  [...html.matchAll(/<tr class="cd-(\w+)"[^>]*>(.*?)<\/tr>/g)].map(([, kind, cells]) => {
-    const numbers = [
-      ...cells!.matchAll(/<td class="cd-num"(?: colspan="2")?(?: data-line="(\d+)")?>/g),
-    ].map(([, n]) => n ?? "");
+  [...html.matchAll(/<tr class="cd-(\w+)"([^>]*)>(.*?)<\/tr>/g)].map(([, kind, attrs, cells]) => {
+    const old = /data-old="(\d+)"/.exec(attrs!)?.[1] ?? "";
+    const next = /data-new="(\d+)"/.exec(attrs!)?.[1] ?? "";
+    const shown = /<td class="cd-num"(?: data-line="(\d+)")?>/.exec(cells!)![1] ?? "";
     const code = /<td class="cd-line">(.*)<\/td>/.exec(cells!)![1]!.replaceAll(/<[^>]+>/g, "");
-    return [kind, ...numbers, code].join(" ").replaceAll("&gt;", ">");
+    return [kind, old, next, shown, code].join(" ").replaceAll("&gt;", ">");
   });
 
 describe("::pull", () => {
-  it("draws every file of a git diff, closed by default, with hunks and line numbers", async () => {
+  it("draws every file of a git diff, closed by default, with a tree of its files, hunks and line numbers", async () => {
     for (const highlight of [false, true]) {
       const { issues, html } = await run(pull('{title="Retry failed uploads"}'), highlight);
       expect(issues).toEqual([]);
       expect(html).toMatch(/^<details class="cd-pull" data-comark-frame><summary/);
       expect(html).toContain(
-        '<span class="cd-label">Retry failed uploads</span><span class="cd-file">3 files</span>',
+        '<span class="cd-title">Retry failed uploads</span><span class="cd-meta"><span class="cd-counts"><span class="cd-added">+6</span><span class="cd-removed">−2</span></span><span>3 files</span></span>',
       );
-      expect(html).toContain('<span class="cd-added">+6</span> <span class="cd-removed">−2</span>');
+      expect(html).toMatch(
+        /<nav class="cd-tree"[^>]*><ul><li><span class="cd-tree-row">.*?<span class="cd-tree-name">src<\/span><\/span><ul>/,
+      );
+      expect(html).toMatch(
+        /<a class="cd-tree-row" href="#cd-\w+">.*?<span class="cd-tree-name">retry.ts<\/span>/,
+      );
       expect(html).toContain('<details class="cd-pull-file" data-not-typeset id="cd-');
       expect(html).toContain('data-path="src/upload.ts" open>');
       expect(html).toMatch(/data-path="pnpm-lock.yaml"><summary/);
-      expect(html).toContain('<span class="cd-status" data-status="added">Added</span>');
+      expect(html).toContain('<abbr class="cd-status" data-status="added" title="Added">A</abbr>');
       expect(rows(html).slice(0, 8)).toEqual([
-        "hunk  @@ -10,5 +10,6 @@ export async function upload(file: File) {",
-        "same 10 10   const body = new FormData();",
-        'same 11 11   body.append("file", file);',
-        'del 12    const response = await fetch(url, { method: "POST", body });',
-        'add  12   const response = await retry(() => fetch(url, { method: "POST", body }));',
-        "add  13   if (!response.ok) throw new Error(response.statusText);",
-        "same 13 14   return response.json();",
-        "same 14 15 }",
+        "hunk    export async function upload(file: File) {",
+        "same 10 10 10   const body = new FormData();",
+        'same 11 11 11   body.append("file", file);',
+        'del 12  12   const response = await fetch(url, { method: "POST", body });',
+        'add  12 12   const response = await retry(() => fetch(url, { method: "POST", body }));',
+        "add  13 13   if (!response.ok) throw new Error(response.statusText);",
+        "same 13 14 14   return response.json();",
+        "same 14 15 15 }",
       ]);
     }
   });
@@ -91,18 +96,25 @@ describe("::pull", () => {
     const { html } = await run(pull(), true);
     expect(html).toMatch(/<table class="cd-code shiki [^"]*"/);
     expect(html).toContain("<ins>retry</ins>");
-    expect(html).toContain("@@ -0,0 +1,3 @@");
     expect(html).toMatch(/data-path="src\/upload.ts" open>.*?<span style="color:/s);
   });
 
-  it("groups files by scope, with each scope's summary", async () => {
-    const body = `:::scope{title="Retry"}\nUploads retry **once** before they fail.\n${fence}diff\n${gitDiff}${fence}\n:::`;
-    const { issues, html } = await run(pull("{open}", body));
-    expect(issues).toEqual([]);
-    expect(html).toMatch(/^<details class="cd-pull" data-comark-frame open>/);
-    expect(html).toContain(
-      '<p class="cd-scope-title" data-not-typeset>Retry</p><div class="cd-scope-summary"><p>Uploads retry <strong>once</strong> before they fail.</p></div>',
+  it("groups files by scope, with each scope's summary, and links the scopes when there are several", async () => {
+    const scope = (title: string) =>
+      `:::scope{title="${title}"}\nUploads retry **once** before they fail.\n${fence}diff\n${gitDiff}${fence}\n:::`;
+    const one = await run(pull("{open}", scope("Retry")));
+    expect(one.issues).toEqual([]);
+    expect(one.html).toMatch(/^<details class="cd-pull" data-comark-frame open>/);
+    expect(one.html).toMatch(
+      /<p class="cd-scope-title" data-not-typeset>Retry<\/p><span class="cd-meta">.*?<\/span><div class="cd-scope-summary"><p>Uploads retry <strong>once<\/strong> before they fail.<\/p><\/div>/,
     );
+    expect(one.html).not.toContain('class="cd-scopes"');
+    const two = await run(pull("{open}", `${scope("Retry")}\n${scope("Errors")}`));
+    const links = [
+      ...two.html.matchAll(/<a href="#(cd-scope-\w+)"><span class="cd-scope-name">(\w+)</g),
+    ];
+    expect(links.map(([, , title]) => title)).toEqual(["Retry", "Errors"]);
+    for (const [, id] of links) expect(two.html).toContain(`<section class="cd-scope" id="${id}">`);
   });
 
   it("reports a pull with no diff, a fence it can't read, a scope without a title, and one outside a pull", async () => {
