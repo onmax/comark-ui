@@ -49,7 +49,10 @@ export const css = `@layer comark{${[
   ".cd-pull{color:var(--_comark-foreground)}",
   // Lines are colored as pulls.review colors them: a fixed green and red, and how far each tints a row, per scheme.
   ":where(.cd-pull){--cd-green:#0dbe4e;--cd-red:#ff2e3f;--cd-line:12%;--cd-gutter:9%;--cd-word:15%}",
-  dark(".cd-pull", "--cd-green:#5ecc71;--cd-red:#ff6762;--cd-line:20%;--cd-gutter:15%;--cd-word:20%"),
+  dark(
+    ".cd-pull",
+    "--cd-green:#5ecc71;--cd-red:#ff6762;--cd-line:20%;--cd-gutter:15%;--cd-word:20%",
+  ),
   ".cd-pull-head,.cd-pull-file-head{display:flex;gap:.5rem;align-items:center;list-style:none;cursor:pointer}",
   ".cd-pull-head::-webkit-details-marker,.cd-pull-file-head::-webkit-details-marker{display:none}",
   ".cd-pull-head{padding:.5rem 0;font:500 .9375rem/1.5rem var(--_comark-font)}",
