@@ -71,6 +71,7 @@ Read the reference for each block you use before you write it. Mix the blocks fr
 | Links and `@mentions` with the site's favicon or the person's avatar | links, `@user`, `:chip` | [chips](references/chips.md) |
 | Colors, such as design tokens before and after, or a palette | a color in inline code, `::palette` | [colors](references/colors.md) |
 | A suggested change to one file, before and after | `::diff` | [diff](references/diff.md) |
+| A pull request's whole diff, grouped by scope, folded until opened | `::pull` | [diff](references/diff.md#pull-requests) |
 | Suggested edits and comment threads on prose, such as a copy review, each note in a card in the margin | `:suggestion`, `:comment` | [comments](references/comments.md) |
 | A video, a design file, or a live reproduction from its link | `::embed` | [embed](references/embed.md) |
 | A post from X, Bluesky, Mastodon, Threads, LinkedIn, Discord, Slack, Teams, or any site, such as a bug report or feedback, as a card with its counts, or a thread of them | `::post`, `::thread` | [social](references/social.md) |

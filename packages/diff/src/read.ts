@@ -35,7 +35,7 @@ type Names = Map<ElementNode, string>;
 
 // Prop values arrive as strings, numbers, or booleans; objects and arrays aren't valid for any prop here.
 // Inline, YAML-block, and `:bound` props all land here, parsed the way Comark's own renderers see them.
-const props = (node: ElementNode, data: Data) =>
+export const props = (node: ElementNode, data: Data) =>
   resolveAttributes(node[1], data, { parseJson: true });
 // A `:bound` prop that resolved to nothing. The required-prop checks skip it, and `checkProps` reports it unless it
 // reads render-time data.
@@ -106,7 +106,7 @@ function checkProps(node: ElementNode, attrs: Record<string, unknown>, problems:
 // A suggested change is a few lines around the edit; past this it stops being reviewable.
 const MAX_DIFF_LINES = 200;
 // Line matching and every word pair share this budget; after it runs out, changes stay whole lines.
-const MAX_CELLS = 4_000_000;
+export const MAX_CELLS = 4_000_000;
 type Budget = { cells: number };
 
 type Step = ["same", number, number] | ["del", number] | ["add", number];
@@ -160,11 +160,11 @@ function lcs(a: readonly string[], b: readonly string[], budget: Budget): Step[]
   return steps;
 }
 
-const lineText = (nodes: Node[]) => textContent(["span", {}, ...nodes]);
+export const lineText = (nodes: Node[]) => textContent(["span", {}, ...nodes]);
 
 // Shiki wraps each line in a `span.line` and puts a newline between them; plain code is one string. Both come out as
 // one list of nodes per line.
-function lines(pre: ElementNode): Node[][] {
+export function lines(pre: ElementNode): Node[][] {
   const code = childrenOf(pre).find(isElement);
   const result: Node[][] = [[]];
   const add = (nodes: Node[]) => {
@@ -273,7 +273,7 @@ function cut(nodes: Node[], ranges: [number, number][], tag: "del" | "ins", star
 
 // Marks the words that changed between a removed line and the added line paired with it, unless they share too
 // little for the marks to help: then the whole line is the change.
-function pair(before: DiffRow, after: DiffRow, budget: Budget) {
+export function pair(before: DiffRow, after: DiffRow, budget: Budget) {
   if (!budget.cells) return;
   const a = words(lineText(before.nodes));
   const b = words(lineText(after.nodes));

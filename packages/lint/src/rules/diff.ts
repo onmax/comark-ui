@@ -37,4 +37,21 @@ export default {
     code: "COMARK0711",
     title: "Change something between before and after",
   },
+  "comark/diff/pull-unknown-prop": {
+    code: "COMARK0712",
+    title: "Use only the props of `::pull` and `:::scope`",
+  },
+  "comark/diff/pull-missing-diff": {
+    code: "COMARK0713",
+    title: "Paste a git diff inside every `::pull`",
+  },
+  "comark/diff/pull-unreadable-diff": {
+    code: "COMARK0714",
+    title: "Put only git diffs inside a `::pull`",
+  },
+  "comark/diff/scope-missing-title": { code: "COMARK0715", title: "Give every `:::scope` a title" },
+  "comark/diff/scope-outside-pull": {
+    code: "COMARK0716",
+    title: "Put each `:::scope` inside a `::pull`",
+  },
 } satisfies Record<`comark/diff/${string}`, RuleInfo>;

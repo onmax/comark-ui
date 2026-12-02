@@ -48,6 +48,7 @@ Start from [references/example.md](references/example.md) and keep its shape:
 2. One line of steps to reach the screen, so a reviewer can reproduce it.
 3. The `::compare`, with no caption under the images. A note says what the image can't say by itself, such as why the change matters, in under ten words. Delete a note that quotes the screen's text, restates a number the screenshot shows, or repeats the first sentence. In a compare, write numbered notes: side notes need room beside each half-width image, and where they don't fit they stack under it with a letter on the screenshot.
 4. A `::diff` of the line that caused it, only when the reader would otherwise ask.
+5. Last, when the change is in a branch or pull request, its whole code as a `::pull`: paste `git diff origin/<base>...HEAD` into its ```` ```diff ```` fence, and pass the pull request's URL as `href`. It starts closed, so it costs the reader one line until they open it, and a host that takes comments can pin them to its lines. When the change spans more than one area, split the diff into `:::scope`s, each with a title and one line on what its files do together, in the order a reviewer should read them.
 
 The reader looks at the images and skips the words around them, so every sentence you add has to earn its place. Put how the work went (checks, retries, CI) in your report to the user, not in the document. [references/blocks.md](references/blocks.md) has the syntax of each block.
 
@@ -71,7 +72,7 @@ Image `src` must be a URL the renderer can reach: a path next to the document, o
    vp exec comark-annotate render evidence-screenshots.md -o evidence-screenshots.html
    ```
 
-   Without Vite+, use `pnpm exec` with the same arguments. Open `evidence-screenshots.html` and take a screenshot of it. This CLI renders annotate, carousel, and zoom only; check any `::diff` or other blocks in the host's full Comark UI preview.
+   Without Vite+, use `pnpm exec` with the same arguments. Open `evidence-screenshots.html` and take a screenshot of it. This CLI renders annotate, carousel, and zoom only; check any `::diff`, `::pull`, or other blocks in the host's full Comark UI preview.
 
 3. Check that each mark sits on its target and each note matches what its side shows. A clip should start by itself and loop in the page. Measure a mark that misses again from the source; a box moved by eye stays a guess.
 

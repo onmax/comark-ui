@@ -1,6 +1,6 @@
 import type { ComponentInfo } from "../../../shared/component-info.ts";
 
-/** What an editor shows for `::diff`. */
+/** What an editor shows for `::diff`, `::pull`, and `:::scope`. */
 export const componentInfo = {
   diff: {
     kind: "block",
@@ -19,6 +19,38 @@ export const componentInfo = {
       label: {
         type: "string",
         description: "A heading before the file name, such as Suggested change.",
+      },
+    },
+  },
+  pull: {
+    kind: "block",
+    label: "Pull request",
+    description:
+      "Every file a change touches, from the git diff inside it, grouped by scope, in one disclosure that starts closed.",
+    props: {
+      title: {
+        type: "string",
+        description: "The heading on the closed block. Code changes by default.",
+      },
+      href: {
+        type: "string",
+        description: "The pull request's URL, shown as a link when the block opens.",
+      },
+      open: {
+        type: "boolean",
+        description: "Starts the block open.",
+      },
+    },
+  },
+  scope: {
+    kind: "block",
+    label: "Scope",
+    description:
+      "Files that change together inside a ::pull: a title, a line on what they do, and their git diff.",
+    props: {
+      title: {
+        type: "string",
+        description: "What the files in this scope do together.",
       },
     },
   },
