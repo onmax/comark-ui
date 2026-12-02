@@ -25,6 +25,37 @@ const prose = `<style>
   .prose :where(del):not(:where([data-not-typeset], [data-not-typeset] *)) { text-decoration:line-through }
 </style>`;
 
+test("a long pull link fits the closed mobile summary and can be focused", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 600 });
+  const href = "https://dev.azure.com/contoso/engineering/_git/platform/pullrequest/3842";
+  const markdown = `::pull{title="Update dashboard" href="${href}"}
+\`\`\`diff
+--- a/dashboard.ts
++++ b/dashboard.ts
+@@ -1 +1 @@
+-old
++new
+\`\`\`
+::`;
+  const document = await parseMarkdown(markdown, { plugins: [diffPlugin()] });
+  const html = await renderHtmlFromDocument(document, { components });
+  await page.setContent(`${prose}<main class="prose">${html}</main>`);
+
+  const summary = page.locator(".cd-pull-head");
+  const link = summary.getByRole("link", { name: href.replace("https://", "") });
+  await expect(link).toHaveAttribute("href", href);
+  await summary.focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  for (const element of [summary.locator(".cd-title"), link, summary.locator(".cd-chevron")]) {
+    const box = (await element.boundingBox())!;
+    expect(box.width).toBeGreaterThan(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(359);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await expect(page.locator(".cd-pull")).not.toHaveAttribute("open");
+});
+
 test("pull rename headers fit on mobile and changed lines have accessible signs", async ({
   page,
 }) => {

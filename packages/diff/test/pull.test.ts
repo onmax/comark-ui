@@ -65,7 +65,7 @@ describe("::pull", () => {
     for (const highlight of [false, true]) {
       const { issues, html } = await run(pull('{title="Retry failed uploads"}'), highlight);
       expect(issues).toEqual([]);
-      expect(html).toMatch(/^<details class="cd-pull" data-comark-frame><summary/);
+      expect(html).toMatch(/^<details class="cd-pull"><summary/);
       expect(html).toContain(
         '<span class="cd-title">Retry failed uploads</span><span class="cd-meta"><span class="cd-counts"><span class="cd-added">+6</span><span class="cd-removed">−2</span></span><span>3 files</span></span>',
       );
@@ -76,7 +76,9 @@ describe("::pull", () => {
         /<a class="cd-tree-row" href="#cd-\w+">.*?<span class="cd-tree-name">retry.ts<\/span><span class="cd-size" data-size="xs" title="3 lines changed">XS<\/span><\/a>/,
       );
       expect(html).not.toMatch(/<a class="cd-tree-row"(?:(?!<\/a>).)*cd-(?:status|counts)/);
-      expect(html).toContain('<details class="cd-pull-file" data-not-typeset id="cd-');
+      expect(html).toContain(
+        '<details class="cd-pull-file" data-comark-frame data-not-typeset id="cd-',
+      );
       expect(html).toContain('data-path="src/upload.ts" open>');
       expect(html).toMatch(/data-path="pnpm-lock.yaml"><summary/);
       expect(html).toContain('<abbr class="cd-status" data-status="added" title="Added">A</abbr>');
@@ -116,6 +118,13 @@ describe("::pull", () => {
     );
     const other = await run(pull('{href="https://example.com/review/7"}'));
     expect(other.html).toContain('title="https://example.com/review/7">example.com/review/7</a>');
+  });
+
+  it("only shortens PR numbers from the URL pathname", async () => {
+    const other = await run(pull('{href="https://review.example.com/open?next=/pull/42"}'));
+    expect(other.html).toContain(">review.example.com/open?next=/pull/42</a>");
+    const numbered = await run(pull('{href="https://github.com/acme/app/pull/42?tab=files#diff"}'));
+    expect(numbered.html).toContain(">#42</a>");
   });
 
   it("highlights each file in its own language and marks the changed words", async () => {
@@ -187,7 +196,7 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
       `${file("first.ts")}\n:::scope{title=Middle}\n${file("middle.ts")}\n:::\n${file("last.ts")}\n${file("first.ts")}`,
     );
     const { html } = await run(`${block}\n${block}`);
-    const sections = html.split('<details class="cd-pull" ').slice(1);
+    const sections = html.split('<details class="cd-pull">').slice(1);
     expect(sections).toHaveLength(2);
     const allIds = new Set<string>();
     for (const section of sections) {
@@ -212,7 +221,7 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
       `:::scope{title="${title}"}\nUploads retry **once** before they fail.\n${fence}diff\n${gitDiff}${fence}\n:::`;
     const one = await run(pull("{open}", scope("Retry")));
     expect(one.issues).toEqual([]);
-    expect(one.html).toMatch(/^<details class="cd-pull" data-comark-frame open>/);
+    expect(one.html).toMatch(/^<details class="cd-pull" open>/);
     expect(one.html).toMatch(
       /<p class="cd-scope-title" data-not-typeset>Retry<\/p><span class="cd-meta">.*?<\/span><div class="cd-scope-summary"><p>Uploads retry <strong>once<\/strong> before they fail.<\/p><\/div>/,
     );

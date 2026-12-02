@@ -95,8 +95,9 @@ const size = (file: PullFile) => {
 
 // A pull request's link reads as its number when it has one, as GitHub, GitLab, and Bitbucket write it.
 const refOf = (href: string) => {
-  const number = /\/(?:pull|merge_requests|pull-requests)\/(\d+)\/?(?:[?#].*)?$/.exec(href)?.[1];
-  return number ? `#${number}` : href.replace(/^https?:\/\/(?:www\.)?/, "");
+  const path = URL.parse(href)?.pathname ?? "";
+  const number = /\/(?:pull|merge_requests|pull-requests)\/(\d+)\/?$/.exec(path)?.[1];
+  return number ? `#${number}` : href.replace(/^https?:\/\/(?:www\.)?/i, "");
 };
 
 // A folder and a file name, the folder quieter, as a review lists a path.
@@ -133,7 +134,7 @@ async function fileHtml(file: PullFile, state: State) {
   const body = note
     ? `<p class="cd-note">${note}</p>`
     : `<div class="cd-scroll" tabindex="0" role="region" aria-label="${attr(`Changes in ${file.path}`)}"><table class="${attr(classes)}"${file.code.style ? ` style="${attr(file.code.style)}"` : ""}><tbody>${await each(file.rows, (row) => rowHtml(row, state))}</tbody></table></div>`;
-  return `<details class="cd-pull-file" data-not-typeset id="${file.id}" data-path="${attr(file.path)}"${file.generated ? "" : " open"}>${head}${body}</details>`;
+  return `<details class="cd-pull-file" data-comark-frame data-not-typeset id="${file.id}" data-path="${attr(file.path)}"${file.generated ? "" : " open"}>${head}${body}</details>`;
 }
 
 type Folder = { name: string; folders: Map<string, Folder>; files: PullFile[] };
@@ -230,7 +231,7 @@ const pull: NodeHandler = async (node, state) => {
     return `<section class="cd-scope" id="${ids[at]}"><div class="cd-side">${heading}${summary}${tree}</div><div class="cd-files">${await each(scope.files, (file) => fileHtml(file, state))}</div></section>`;
   });
   return (
-    `${styles(state)}<details class="cd-pull" data-comark-frame${model.open ? " open" : ""}>${head}` +
+    `${styles(state)}<details class="cd-pull"${model.open ? " open" : ""}>${head}` +
     `<div class="cd-pull-body">${nav}${scopes}</div></details>`
   );
 };

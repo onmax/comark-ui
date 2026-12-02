@@ -52,13 +52,14 @@ export const css = `@layer comark{${[
   ".cd-pull-head .cd-icon{margin:0;color:color-mix(in oklab,var(--cd-green) 70%,var(--_comark-foreground))}",
   ".cd-title{flex:1;min-width:0;overflow-wrap:anywhere}",
   ".cd-meta{display:flex;flex:none;gap:.5rem;align-items:center;color:var(--_comark-muted);font:400 .8125rem/1.25rem var(--_comark-font);font-variant-numeric:tabular-nums}",
+  ".cd-pull-head .cd-meta:has(.cd-pull-ref){max-width:60%;white-space:nowrap}",
   ".cd-meta .cd-counts{margin:0;font:inherit;font-weight:500}",
   ":is(.cd-pull-head,.cd-pull-file-head):focus-visible{outline:2px solid var(--_comark-ring);outline-offset:-2px;border-radius:var(--_comark-radius)}",
   // The chevron is the corner of a bordered square, as comark-details draws it: down while the pull is closed.
   ".cd-chevron{flex:none;box-sizing:border-box;width:.5rem;height:.5rem;margin:0 .25rem;border:solid var(--_comark-muted);border-width:0 1.5px 1.5px 0;transform-origin:67.7% 67.7%;rotate:45deg}",
   ".cd-pull[open]>.cd-pull-head>.cd-chevron{rotate:225deg}",
   ".cd-pull-body{container-type:inline-size;padding:.25rem 0 0}",
-  ".cd-pull-ref{color:inherit;font-family:var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);text-decoration:none}",
+  ".cd-pull-ref{min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit;font-family:var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);text-decoration:none}",
   ".cd-pull-ref:hover{color:var(--_comark-foreground);text-decoration:underline}",
   // The scopes in a row of tabs, each with its counts; each one jumps to its part.
   ".cd-scopes{display:flex;margin:0 0 .25rem;overflow-x:auto;scrollbar-width:thin}",
