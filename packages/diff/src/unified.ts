@@ -25,7 +25,7 @@ export interface UnifiedFile {
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
 const GIT_PATHS = /^diff --git (?:"(?:[^"\\]|\\.)*"|.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/;
-const ESCAPES: Record<string, string> = {
+const ESCAPES = {
   a: "\x07",
   b: "\b",
   t: "\t",
@@ -35,16 +35,20 @@ const ESCAPES: Record<string, string> = {
   r: "\r",
   '"': '"',
   "\\": "\\",
-};
+} satisfies Record<string, string>;
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 function unquote(path: string) {
   if (!path.startsWith('"') || !path.endsWith('"')) return path;
   return path
     .slice(1, -1)
-    .replace(/(?:\\[0-3][0-7]{2})+|\\([abtnvfr"\\])/g, (escape, char: string | undefined) =>
-      char === undefined
-        ? utf8.decode(Uint8Array.from(escape.match(/[0-3][0-7]{2}/g)!, (byte) => parseInt(byte, 8)))
-        : ESCAPES[char]!,
+    .replace(
+      /(?:\\[0-3][0-7]{2})+|\\([abtnvfr"\\])/g,
+      (escape, char: keyof typeof ESCAPES | undefined) =>
+        char === undefined
+          ? utf8.decode(
+              Uint8Array.from(escape.match(/[0-3][0-7]{2}/g)!, (byte) => parseInt(byte, 8)),
+            )
+          : ESCAPES[char],
     );
 }
 // `a/` and `b/` are git's prefixes; `--no-prefix` and `/dev/null` have none.
