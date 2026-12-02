@@ -2,7 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { lines, pair, props, MAX_CELLS, type Data, type DiffRow, type Issue } from "./read.ts";
 import { isGenerated, languageOf, readUnified, type FileStatus } from "./unified.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { hash, text } from "../../../shared/text.ts";
+import { text } from "../../../shared/text.ts";
 
 /** A changed line, or the `@@` line that starts a hunk. */
 export type PullRow =
@@ -16,7 +16,7 @@ export interface PullFile {
   binary: boolean;
   /** A lockfile, a build, or a minified file: its diff starts closed. */
   generated: boolean;
-  /** The id its link in the file list points at. */
+  /** The file's fragment suffix within its pull. */
   id: string;
   added: number;
   removed: number;
@@ -137,7 +137,7 @@ const fileOf = (node: Node) =>
   isElement(node) && node[0] === "pre" && decode(node) !== undefined ? node : undefined;
 const isFile = (node: Node) => fileOf(node) !== undefined;
 
-function readFile(pre: ElementNode, budget: { cells: number }): PullFile {
+function readFile(pre: ElementNode, budget: { cells: number }, index: number): PullFile {
   // SAFETY: `fileOf` only passes a block `decode` reads.
   const encoded = decode(pre)!;
   const code = lines(pre);
@@ -186,7 +186,7 @@ function readFile(pre: ElementNode, budget: { cells: number }): PullFile {
     status: encoded.status,
     binary: encoded.binary,
     generated: isGenerated(encoded.path),
-    id: `cd-${hash(encoded.path)}`,
+    id: `file${index}`,
     added,
     removed,
     rows,
@@ -199,10 +199,12 @@ export function readPull(node: ElementNode, data: Data): Pull {
   const attrs = props(node, data);
   const budget = { cells: MAX_CELLS };
   const scopes: PullScope[] = [];
+  let nextFile = 0;
   let loose: PullScope | undefined;
   let file: ElementNode | undefined;
   for (const child of childrenOf(node)) {
     if (isElement(child) && child[0] === "scope") {
+      loose = undefined;
       const content = childrenOf(child);
       scopes.push({
         title: text(props(child, data).title) || undefined,
@@ -210,11 +212,11 @@ export function readPull(node: ElementNode, data: Data): Pull {
         files: content
           .map(fileOf)
           .filter((pre) => pre !== undefined)
-          .map((pre) => readFile(pre, budget)),
+          .map((pre) => readFile(pre, budget, ++nextFile)),
       });
     } else if ((file = fileOf(child))) {
       if (!loose) scopes.push((loose = { summary: [], files: [] }));
-      loose.files.push(readFile(file, budget));
+      loose.files.push(readFile(file, budget, ++nextFile));
     } else if (!isCode(child) && (isElement(child) || text(child))) {
       if (!loose) scopes.push((loose = { summary: [], files: [] }));
       loose.summary.push(child);
@@ -243,55 +245,63 @@ function unknown(node: ElementNode, valid: string[], block: string, issues: Issu
     if (name === "$" || NATIVE.test(name) || valid.includes(name)) continue;
     issues.push({
       rule: "comark/diff/pull-unknown-prop",
-      message: `\`${name}\` isn't a prop of \`${block}\`. Valid props: ${valid.join(", ")}.`,
+      message: `${block}: \`${name}\` isn't a valid prop. Valid props: ${valid.join(", ")}.`,
     });
   }
 }
 
 /** Every problem in a document's pulls and scopes. */
-export function checkPulls(nodes: Node[], issues: Issue[], inside = false) {
-  for (const node of nodes) {
-    if (!isElement(node)) continue;
-    if (node[0] === "scope" && !inside)
-      issues.push({
-        rule: "comark/diff/scope-outside-pull",
-        message:
-          "a `:::scope` sits outside a `::pull`, so nothing draws it. Put it inside the `::pull` whose changes it groups.",
-      });
-    if (node[0] !== "pull") {
-      checkPulls(childrenOf(node), issues, inside);
-      continue;
-    }
-    unknown(node, PULL_PROPS, "::pull", issues);
-    const children = childrenOf(node);
-    const scopes = children.filter(
-      (child): child is ElementNode => isElement(child) && child[0] === "scope",
-    );
-    const blocks = [...children, ...scopes.flatMap((scope) => childrenOf(scope))];
-    for (const scope of scopes) {
-      unknown(scope, SCOPE_PROPS, ":::scope", issues);
-      if (!text(scope[1].title) && !scope[1][":title"])
-        issues.push({
-          rule: "comark/diff/scope-missing-title",
-          message:
-            'a `:::scope` has no title, so the reader can\'t tell what its files do together. Name it, like `:::scope{title="Retry failed uploads"}`.',
-        });
-    }
-    const fences = blocks.filter(
-      (child): child is ElementNode => isElement(child) && child[0] === "pre",
-    );
-    for (const pre of fences)
-      if (!isFile(pre))
+export function checkPulls(nodes: Node[], issues: Issue[]) {
+  let pulls = 0;
+  let scopes = 0;
+  const checkFences = (nodes: Node[], block: string) => {
+    for (const pre of nodes)
+      if (isElement(pre) && pre[0] === "pre" && !isFile(pre))
         issues.push({
           rule: "comark/diff/pull-unreadable-diff",
-          message: `a ${text(pre[1].language) ? `\`\`\`${text(pre[1].language)}` : "code"} block inside \`::pull\` isn't a git diff it can read. Paste \`git diff\` output, with its \`diff --git\` and \`@@\` lines, into a \`\`\`diff fence.`,
+          message: `${block}: a ${text(pre[1].language) ? `\`\`\`${text(pre[1].language)}` : "code"} block isn't a git diff it can read. Paste \`git diff\` output, with its \`diff --git\` and \`@@\` lines, into a \`\`\`diff fence.`,
         });
-    if (!fences.some(isFile))
-      issues.push({
-        rule: "comark/diff/pull-missing-diff",
-        message:
-          "a `::pull` has no changes to show. Paste the output of `git diff` into a ```diff fence inside it.",
-      });
-  }
+  };
+  const walk = (nodes: Node[], inside = false, parent?: string) => {
+    for (const node of nodes) {
+      if (!isElement(node)) continue;
+      const tag = node[0];
+      const children = childrenOf(node);
+      if (tag === "pull") {
+        const block = `\`::pull\` ${++pulls}`;
+        unknown(node, PULL_PROPS, block, issues);
+        checkFences(children, block);
+        if (
+          !children.some(
+            (child) =>
+              fileOf(child) ||
+              (isElement(child) && child[0] === "scope" && childrenOf(child).some(fileOf)),
+          )
+        )
+          issues.push({
+            rule: "comark/diff/pull-missing-diff",
+            message: `${block} has no changes to show. Paste the output of \`git diff\` into a \`\`\`diff fence inside it.`,
+          });
+      } else if (tag === "scope") {
+        const block = `\`:::scope\` ${++scopes}`;
+        if (!inside)
+          issues.push({
+            rule: "comark/diff/scope-outside-pull",
+            message: `${block} sits outside a \`::pull\`, so nothing draws it. Put it inside the \`::pull\` whose changes it groups.`,
+          });
+        if (parent === "pull") {
+          unknown(node, SCOPE_PROPS, block, issues);
+          if (!text(node[1].title) && !node[1][":title"])
+            issues.push({
+              rule: "comark/diff/scope-missing-title",
+              message: `${block} has no title, so the reader can't tell what its files do together. Name it, like \`:::scope{title="Retry failed uploads"}\`.`,
+            });
+          checkFences(children, block);
+        }
+      }
+      walk(children, inside || tag === "pull", tag);
+    }
+  };
+  walk(nodes);
   return issues;
 }

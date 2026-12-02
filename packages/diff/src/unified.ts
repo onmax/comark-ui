@@ -23,50 +23,78 @@ export interface UnifiedFile {
   code: string[];
 }
 
-const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
+const GIT_PATHS = /^diff --git (?:"(?:[^"\\]|\\.)*"|.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/;
+const ESCAPES: Record<string, string> = {
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+  '"': '"',
+  "\\": "\\",
+};
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
+function unquote(path: string) {
+  if (!path.startsWith('"') || !path.endsWith('"')) return path;
+  return path
+    .slice(1, -1)
+    .replace(/(?:\\[0-3][0-7]{2})+|\\([abtnvfr"\\])/g, (escape, char: string | undefined) =>
+      char === undefined
+        ? utf8.decode(Uint8Array.from(escape.match(/[0-3][0-7]{2}/g)!, (byte) => parseInt(byte, 8)))
+        : ESCAPES[char]!,
+    );
+}
 // `a/` and `b/` are git's prefixes; `--no-prefix` and `/dev/null` have none.
-const strip = (path: string) => path.replace(/^[ab]\//, "").replace(/\t.*$/, "");
-// A path with spaces is quoted, with C escapes for the rest.
-const unquote = (path: string) =>
-  path.startsWith('"') ? path.slice(1, -1).replace(/\\(["\\])/g, "$1") : path;
+const headerPath = (path: string) => unquote(path.replace(/\t.*$/, "")).replace(/^[ab]\//, "");
 
 /** The files of a unified diff. Lines before the first file header and anything it can't read are skipped. */
 export function readUnified(source: string): UnifiedFile[] {
   const files: UnifiedFile[] = [];
   let file: UnifiedFile | undefined;
   let hunk: Hunk | undefined;
+  let oldLeft = 0;
+  let newLeft = 0;
+  let sawOldHeader = false;
   const open = (path = "") => {
     file = { path, status: "modified", binary: false, hunks: [], code: [] };
     hunk = undefined;
+    sawOldHeader = false;
     files.push(file);
   };
   for (const line of source.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")) {
-    const git = /^diff --git (.+?) ((?:"b\/|b\/).+)$/.exec(line);
+    const git = GIT_PATHS.exec(line);
     if (git) {
-      open(strip(unquote(git[2]!)));
+      open(headerPath(git[1]!));
       continue;
     }
+    if (hunk && oldLeft === 0 && newLeft === 0) hunk = undefined;
     // A diff that isn't git's starts each file at its `---` line.
-    if (line.startsWith("--- ") && (!file || hunk)) open();
+    if (!hunk && line.startsWith("--- ") && (!file || sawOldHeader)) open();
     if (!file) continue;
     const header = HUNK.exec(line);
     if (header) {
       hunk = {
         old: Number(header[1]),
-        new: Number(header[2]),
-        context: header[3]!.trim(),
+        new: Number(header[3]),
+        context: header[5]!.trim(),
         kinds: "",
       };
+      oldLeft = Number(header[2] ?? 1);
+      newLeft = Number(header[4] ?? 1);
       file.hunks.push(hunk);
       continue;
     }
     if (!hunk) {
       if (line.startsWith("--- ")) {
-        const path = strip(unquote(line.slice(4)));
+        sawOldHeader = true;
+        const path = headerPath(line.slice(4));
         if (path === "/dev/null") file.status = "added";
         else file.path ||= path;
       } else if (line.startsWith("+++ ")) {
-        const path = strip(unquote(line.slice(4)));
+        const path = headerPath(line.slice(4));
         if (path === "/dev/null") file.status = "deleted";
         else if (file.status !== "renamed" || !file.path) file.path = path;
       } else if (line.startsWith("new file mode")) file.status = "added";
@@ -83,6 +111,8 @@ export function readUnified(source: string): UnifiedFile[] {
     if (sign === "+" || sign === "-" || sign === " " || line === "") {
       hunk.kinds += sign === "+" ? "a" : sign === "-" ? "d" : "s";
       file.code.push(line.slice(1));
+      if (sign !== "+") oldLeft--;
+      if (sign !== "-") newLeft--;
     } else hunk = undefined;
   }
   return files.filter((each) => each.path);

@@ -101,15 +101,16 @@ export const css = `@layer comark{${[
   ".cd-pull-file[open]>.cd-pull-file-head>.cd-chevron{rotate:45deg}",
   ".cd-pull-file-head .cd-counts{font-size:.75rem}",
   ".cd-path{flex:1;min-width:0;font:.75rem/1.25rem var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);overflow-wrap:anywhere}",
-  ".cd-from{flex:none;color:var(--_comark-muted)}",
+  ".cd-from{color:var(--_comark-muted)}",
   ".cd-dir{color:var(--_comark-muted)}",
   ".cd-name{font-weight:600}",
   ".cd-note{margin:0;padding:.625rem .75rem;color:var(--_comark-muted);font-size:.8125rem}",
   ".cd-pull-file .cd-scroll{padding:0}",
-  // One column of numbers, and a bar on the changed side of it in place of the + and −.
+  // One column of numbers with signs, and a bar on the changed side of it.
   ".cd-pull-file .cd-line::before{content:none}",
   ".cd-pull-file .cd-code .cd-line{padding-left:.75rem}",
   ".cd-pull-file .cd-code .cd-num{min-width:3ch;background:none}",
+  ".cd-sign{display:inline-block;width:2ch;text-align:right;color:var(--_comark-foreground)}",
   ".cd-pull-file .cd-add .cd-num{box-shadow:inset 2px 0 color-mix(in oklab,var(--cd-green) 80%,var(--_comark-foreground))}",
   ".cd-pull-file .cd-del .cd-num{box-shadow:inset 2px 0 color-mix(in oklab,var(--cd-red) 80%,var(--_comark-foreground))}",
   // A hunk starts with the function git names, quiet, where the lines between two hunks are left out.

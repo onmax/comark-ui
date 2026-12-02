@@ -25,6 +25,42 @@ const prose = `<style>
   .prose :where(del):not(:where([data-not-typeset], [data-not-typeset] *)) { text-decoration:line-through }
 </style>`;
 
+test("pull rename headers fit on mobile and changed lines have accessible signs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 600 });
+  const folder = "packages/dashboard/src/components/settings/";
+  const from = `${folder}NotificationPreferencesPanel.tsx`;
+  const to = `${folder}PreferencesPanel.tsx`;
+  const markdown = `::pull{open}
+\`\`\`diff
+diff --git a/${from} b/${to}
+rename from ${from}
+rename to ${to}
+--- a/${from}
++++ b/${to}
+@@ -1 +1 @@
+-old
++new
+\`\`\`
+::`;
+  const document = await parseMarkdown(markdown, { plugins: [diffPlugin()] });
+  const html = await renderHtmlFromDocument(document, { components });
+  await page.setContent(`${prose}<main class="prose">${html}</main>`);
+
+  const head = page.locator(".cd-pull-file-head");
+  expect(await head.evaluate((element) => element.scrollWidth)).toBe(
+    await head.evaluate((element) => element.clientWidth),
+  );
+  for (const [label, sign] of [
+    ["Removed line 1", "−"],
+    ["Added line 1", "+"],
+  ] as const) {
+    const cell = page.getByRole("cell", { name: label, exact: true });
+    await expect(cell.getByText(sign, { exact: true })).toBeVisible();
+  }
+});
+
 test("diff rows fill the card inside prose, with or without line numbers", async ({ page }) => {
   for (const width of [360, 960]) {
     await page.setViewportSize({ width, height: 600 });

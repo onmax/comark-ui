@@ -55,7 +55,7 @@ const rows = (html: string) =>
   [...html.matchAll(/<tr class="cd-(\w+)"([^>]*)>(.*?)<\/tr>/g)].map(([, kind, attrs, cells]) => {
     const old = /data-old="(\d+)"/.exec(attrs!)?.[1] ?? "";
     const next = /data-new="(\d+)"/.exec(attrs!)?.[1] ?? "";
-    const shown = /<td class="cd-num"(?: data-line="(\d+)")?>/.exec(cells!)![1] ?? "";
+    const shown = /<td class="cd-num"(?: data-line="(\d+)")?[^>]*>/.exec(cells!)![1] ?? "";
     const code = /<td class="cd-line">(.*)<\/td>/.exec(cells!)![1]!.replaceAll(/<[^>]+>/g, "");
     return [kind, old, next, shown, code].join(" ").replaceAll("&gt;", ">");
   });
@@ -79,6 +79,12 @@ describe("::pull", () => {
       expect(html).toContain('data-path="src/upload.ts" open>');
       expect(html).toMatch(/data-path="pnpm-lock.yaml"><summary/);
       expect(html).toContain('<abbr class="cd-status" data-status="added" title="Added">A</abbr>');
+      expect(html).toContain(
+        'aria-label="Removed line 12"><span class="cd-sign" aria-hidden="true">−</span>',
+      );
+      expect(html).toContain(
+        'aria-label="Added line 12"><span class="cd-sign" aria-hidden="true">+</span>',
+      );
       expect(rows(html).slice(0, 8)).toEqual([
         "hunk    export async function upload(file: File) {",
         "same 10 10 10   const body = new FormData();",
@@ -97,6 +103,88 @@ describe("::pull", () => {
     expect(html).toMatch(/<table class="cd-code shiki [^"]*"/);
     expect(html).toContain("<ins>retry</ins>");
     expect(html).toMatch(/data-path="src\/upload.ts" open>.*?<span style="color:/s);
+  });
+
+  it("keeps header-like hunk rows and decodes Git paths", async () => {
+    const patch = String.raw`diff --git "a/caf\303\251.sql" "b/caf\303\251.sql"
+--- "a/caf\303\251.sql"
++++ "b/caf\303\251.sql"
+@@ -1,2 +1,2 @@
+--- old comment
++++ new comment
+ select 1;
+diff --git "a/a\tb.txt" "b/caf\303\251.txt"
+similarity index 100%
+rename from "a\tb.txt"
+rename to "caf\303\251.txt"
+diff --git "a/na\303\257ve.bin" "b/na\303\257ve.bin"
+Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
+`;
+    const { html } = await run(pull("", `${fence}diff\n${patch}${fence}`));
+    expect([...html.matchAll(/data-path="([^"]+)"/g)].map(([, path]) => path)).toEqual([
+      "café.sql",
+      "café.txt",
+      "naïve.bin",
+    ]);
+    expect(html).toContain('class="cd-path cd-from">a\tb.txt →');
+    expect(rows(html)).toEqual([
+      "hunk    ",
+      "del 1  1 -- old comment",
+      "add  1 1 ++ new comment",
+      "same 2 2 2 select 1;",
+    ]);
+  });
+
+  it("ends a hunk before the next plain unified header, even with no new lines", async () => {
+    const patch = String.raw`--- a/deleted.sql
++++ /dev/null
+@@ -1 +0,0 @@
+--- deleted comment
+\ No newline at end of file
+--- /dev/null
++++ b/added.sql
+@@ -0,0 +1 @@
++++ added comment
+`;
+    const { html } = await run(pull("", `${fence}diff\n${patch}${fence}`));
+    expect([...html.matchAll(/data-path="([^"]+)"/g)].map(([, path]) => path)).toEqual([
+      "deleted.sql",
+      "added.sql",
+    ]);
+    expect(rows(html)).toEqual([
+      "hunk    ",
+      "del 1  1 -- deleted comment",
+      "hunk    ",
+      "add  1 1 ++ added comment",
+    ]);
+  });
+
+  it("keeps unscoped runs in place and gives every scope and file its own fragment", async () => {
+    const file = (name: string) =>
+      `${fence}diff\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-old\n+new\n${fence}`;
+    const block = pull(
+      "",
+      `${file("first.ts")}\n:::scope{title=Middle}\n${file("middle.ts")}\n:::\n${file("last.ts")}\n${file("first.ts")}`,
+    );
+    const { html } = await run(`${block}\n${block}`);
+    const sections = html.split('<details class="cd-pull" ').slice(1);
+    expect(sections).toHaveLength(2);
+    const allIds = new Set<string>();
+    for (const section of sections) {
+      expect([...section.matchAll(/data-path="([^"]+)"/g)].map(([, path]) => path)).toEqual([
+        "first.ts",
+        "middle.ts",
+        "last.ts",
+        "first.ts",
+      ]);
+      const ids = [...section.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id!);
+      const links = [...section.matchAll(/ href="#([^"]+)"/g)].map(([, id]) => id!);
+      expect(links.toSorted()).toEqual(ids.toSorted());
+      for (const id of ids) {
+        expect(allIds.has(id)).toBe(false);
+        allIds.add(id);
+      }
+    }
   });
 
   it("groups files by scope, with each scope's summary, and links the scopes when there are several", async () => {

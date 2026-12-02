@@ -4,13 +4,13 @@ import { readPull, type PullFile, type PullRow } from "./pull.ts";
 import { readDiff } from "./read.ts";
 import { css } from "./styles.ts";
 import { attr } from "../../../shared/html.ts";
-import { hash } from "../../../shared/text.ts";
 
 export { default } from "./index.ts";
 export type { DiffMeta } from "./index.ts";
 
 // Each render gets a fresh `state.context`, so a document carries the styles once.
 const styled = new WeakSet<object>();
+const pullCounts = new WeakMap<object, number>();
 function styles(state: State) {
   if (styled.has(state.context)) return "";
   styled.add(state.context);
@@ -91,7 +91,10 @@ async function rowHtml(row: PullRow, state: State) {
   if (row.kind === "hunk")
     return `<tr class="cd-hunk"><td class="cd-num"></td><td class="cd-line">${row.context ? escapeHtml(row.context) : ""}</td></tr>`;
   const line = row.kind === "del" ? row.old : row.new;
-  return `<tr class="cd-${row.kind}"${row.old === undefined ? "" : ` data-old="${row.old}"`}${row.new === undefined ? "" : ` data-new="${row.new}"`}><td class="cd-num"${line === undefined ? "" : ` data-line="${line}"`}></td><td class="cd-line">${await state.flow(["p", {}, ...row.nodes], state)}</td></tr>`;
+  const change = row.kind === "del" ? "Removed" : row.kind === "add" ? "Added" : "";
+  const label = change ? ` aria-label="${change} line ${line}"` : "";
+  const sign = `<span class="cd-sign" aria-hidden="true">${row.kind === "del" ? "−" : row.kind === "add" ? "+" : ""}</span>`;
+  return `<tr class="cd-${row.kind}"${row.old === undefined ? "" : ` data-old="${row.old}"`}${row.new === undefined ? "" : ` data-new="${row.new}"`}><td class="cd-num"${line === undefined ? "" : ` data-line="${line}"`}${label}>${sign}</td><td class="cd-line">${await state.flow(["p", {}, ...row.nodes], state)}</td></tr>`;
 }
 
 // Each file folds on its own, open unless it's generated, with its rows in the table `::diff` draws.
@@ -162,7 +165,12 @@ function treeHtml(folder: Folder): string {
 // Open, it reads like a review guide: the scopes in a row, then each scope with its summary and a tree of its files
 // beside them, and the files' changes.
 const pull: NodeHandler = async (node, state) => {
+  const instance = (pullCounts.get(state.context) ?? 0) + 1;
+  pullCounts.set(state.context, instance);
   const model = readPull(node, state.renderData);
+  for (const scope of model.scopes) {
+    for (const file of scope.files) file.id = `cd-${instance}x${file.id}`;
+  }
   const title = model.title ?? "Code changes";
   const sum = (files: PullFile[], key: "added" | "removed") =>
     files.reduce((total, file) => total + file[key], 0);
@@ -171,7 +179,7 @@ const pull: NodeHandler = async (node, state) => {
   const head =
     `<summary class="cd-pull-head" data-not-typeset>${PULL}<span class="cd-title">${escapeHtml(title)}</span>` +
     `${meta(model.scopes.flatMap((scope) => scope.files))}${CHEVRON}</summary>`;
-  const ids = model.scopes.map((scope, at) => `cd-scope-${hash(`${at}:${scope.title ?? ""}`)}`);
+  const ids = model.scopes.map((_, at) => `cd-scope-${instance}x${at + 1}`);
   const nav =
     model.scopes.length > 1
       ? `<nav class="cd-scopes" data-not-typeset aria-label="Scopes">${model.scopes
