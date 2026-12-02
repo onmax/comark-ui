@@ -126,9 +126,9 @@ export const css = `@layer comark{${[
   ".cd-sign{display:inline-block;width:2ch;text-align:right}",
   ".cd-pull-file .cd-add .cd-line{background:color-mix(in lab,var(--_comark-background),var(--cd-green) var(--cd-line))}",
   ".cd-pull-file .cd-del .cd-line{background:color-mix(in lab,var(--_comark-background),var(--cd-red) var(--cd-line))}",
-  // The numbers of a changed line take its color, with a solid bar on an added line and a dashed one on a removed line.
-  ".cd-pull-file .cd-add .cd-num{color:var(--cd-green);background:linear-gradient(var(--cd-green) 0 0) 0 0/4px 100% no-repeat,color-mix(in lab,var(--_comark-background),var(--cd-green) var(--cd-gutter))}",
-  ".cd-pull-file .cd-del .cd-num{color:var(--cd-red);background:linear-gradient(transparent 50%,var(--cd-red) 50%) 0 0/4px 2px repeat-y,color-mix(in lab,var(--_comark-background),var(--cd-red) var(--cd-gutter))}",
+  ".cd-pull-file :is(.cd-add,.cd-del) .cd-num{color:var(--_comark-foreground)}",
+  ".cd-pull-file .cd-add .cd-num{background:linear-gradient(var(--cd-green) 0 0) 0 0/4px 100% no-repeat,color-mix(in lab,var(--_comark-background),var(--cd-green) var(--cd-gutter))}",
+  ".cd-pull-file .cd-del .cd-num{background:linear-gradient(transparent 50%,var(--cd-red) 50%) 0 0/4px 2px repeat-y,color-mix(in lab,var(--_comark-background),var(--cd-red) var(--cd-gutter))}",
   ".cd-pull-file .cd-code :is(del,ins){border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}",
   ".cd-pull-file .cd-code ins{background:color-mix(in srgb,var(--cd-green) var(--cd-word),transparent)}",
   ".cd-pull-file .cd-code del{background:color-mix(in srgb,var(--cd-red) var(--cd-word),transparent)}",
