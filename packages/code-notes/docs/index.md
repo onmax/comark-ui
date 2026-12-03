@@ -165,7 +165,7 @@ The ```py fence 1 has markers like `<1>` but no numbered list right after it, so
 [comark-ui](/getting-started) installs and registers `comark-code-notes`. To use it alone, install it and pass the renderer's `components`:
 
 ```sh
-pnpm add comark @comark/html comark-code-notes
+pnpm add comark @comark/html @comark/plugin-shiki comark-code-notes
 ```
 
 ```ts

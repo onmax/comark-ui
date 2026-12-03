@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { renderHtmlFromDocument } from "@comark/html";
 import { defineComarkPlugin, type ElementNode, type Node } from "comark";
+import security from "comark/plugins/security";
 import { components as vueComponents } from "comark-ui/vue";
 import type { DocsParserOptions } from "@vite-hub/docs/server";
 import { playable, playLink } from "./play-link.ts";
@@ -54,11 +55,12 @@ const studio = studioPlugin(() => [
     { "comark-time": timeNow, "comark-github": { references: { repo: "onmax/comark-ui" } } },
     { typeset: false },
   ),
+  security(),
   studioHtml(),
 ]);
 
 export default {
-  plugins: [...blocks(), studio],
+  plugins: [...blocks(), security(), studio],
   // An example opens in the playground with its Markdown; a Doctor rule's `::correct` and `::incorrect` don't.
   examples: {
     play: (source, tag) => (tag === "example" && playable(source) ? playLink(source) : undefined),

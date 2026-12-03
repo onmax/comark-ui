@@ -116,5 +116,8 @@ export function findAny(
     }
   }
   matches.sort((a, b) => a.line - b.line || a.column - b.column);
-  return matches[nth];
+  return matches.filter((match, index) => {
+    const previous = matches[index - 1];
+    return previous?.line !== match.line || previous.column !== match.column;
+  })[nth];
 }

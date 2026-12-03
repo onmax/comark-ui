@@ -95,6 +95,7 @@ type Token = {
   map: [number, number] | null;
   content: string;
   children: Token[] | null;
+  attrs: [string, string][] | null;
 };
 
 type Block = { name: string; line: number; column: number };
@@ -266,7 +267,7 @@ function checkDocument({ source, found, parsed }: Document, options: LintOptions
     check("comark/broken-anchor", () => brokenAnchors(document.nodes, source));
     check("comark/unsafe-url", () => unsafeUrls(document.nodes, source));
     check("comark/duplicate-id", () => duplicateIds(document.nodes, source, options.headingIds));
-    check("comark/missing-alt", () => missingAlts(document.nodes, source));
+    check("comark/missing-alt", () => missingAlts(document.nodes, source, tokens, offset));
     check("comark/empty-link", () => emptyLinks(document.nodes, source));
     check("comark/plugin-issue", () =>
       pluginIssues(
@@ -999,20 +1000,10 @@ function duplicateIds(nodes: Node[], source: Source, headingIds?: HeadingIdsOpti
   return found;
 }
 
-function missingAlts(nodes: Node[], source: Source): Finding[] {
+function missingAlts(nodes: Node[], source: Source, tokens: Token[], offset: number): Finding[] {
   const locate = locator(source);
   const found: Finding[] = [];
-  const occurrences = new Map<string, number>();
-  for (const [tag, attributes] of elements(nodes)) {
-    const src = rawText(attributes.src);
-    const nth = occurrences.get(src) ?? 0;
-    if (src) occurrences.set(src, nth + 1);
-    if (tag !== "img" || !src || (attributes.alt !== undefined && attributes.alt !== "")) continue;
-    const at = findAny(source, [`](${src}`, `src="${src}"`, `src='${src}'`, `src=${src}`], { nth });
-    // An empty `alt`, written `{alt=""}` or in HTML, marks an image as decoration on purpose. Comark also gives
-    // `![](pond.png)` an empty `alt`, so only the source tells the two apart.
-    if (attributes.alt === "" && !(at && unlabeled(source, at))) continue;
-    const { line, column } = at ?? locate(`](${src}`, src);
+  const report = (src: string, { line, column }: { line: number; column?: number }) => {
     found.push({
       rule: "comark/missing-alt",
       line,
@@ -1020,17 +1011,42 @@ function missingAlts(nodes: Node[], source: Source): Finding[] {
       message: `The image \`${src}\` on line ${line} has no alt text, so screen readers skip it or read its file name.`,
       fix: `Describe what it shows between the brackets, as in \`![Pigeons on the roof](${src})\`, or add \`{alt=""}\` after it if it's only decoration.`,
     });
+  };
+  let range: [number, number] | null = null;
+  for (const token of tokens) {
+    range = token.map ?? range;
+    if (token.type !== "inline" || !range) continue;
+    const from = range[0] + offset;
+    const to = range[1] + offset;
+    let nth = 0;
+    for (const [index, child] of (token.children ?? []).entries()) {
+      if (child.type !== "image" || child.content !== "") continue;
+      const at = find(source, "![]", { from, to, nth: nth++ });
+      const props = token.children?.[index + 1];
+      if (
+        props?.type === "mdc_inline_props" &&
+        props.attrs?.some(([key]) => key === "alt" || key === ":alt")
+      )
+        continue;
+      const src = child.attrs?.find(([key]) => key === "src")?.[1];
+      if (src)
+        report(src, at ? { line: at.line, column: at.column + 2 } : { line: from + 1, column: 1 });
+    }
+  }
+  const occurrences = new Map<string, number>();
+  for (const [tag, attributes] of elements(nodes)) {
+    if (tag !== "img") continue;
+    const src = rawText(attributes.src);
+    if (!src) continue;
+    const nth = occurrences.get(src) ?? 0;
+    if (attributes.$?.html) occurrences.set(src, nth + 1);
+    if (attributes.alt === undefined)
+      report(
+        src,
+        findAny(source, [`src="${src}"`, `src='${src}'`, `src=${src}`], { nth }) ?? locate(src),
+      );
   }
   return found;
-}
-
-/** Whether the image found at `at`, on its `](`, is Markdown with empty brackets and no `alt` attribute after it. */
-function unlabeled(source: Source, { line, column }: { line: number; column: number }): boolean {
-  const text = source.prose[line - 1]!;
-  return (
-    text.slice(column - 3, column - 1) === "![" &&
-    !/^\]\([^)]*\)\{[^}]*\balt\s*=/.test(text.slice(column - 1))
-  );
 }
 
 function emptyLinks(nodes: Node[], source: Source): Finding[] {

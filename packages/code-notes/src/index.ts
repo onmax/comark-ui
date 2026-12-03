@@ -126,7 +126,10 @@ function draw(code: ElementNode, fence: Fence, uid: string, known: Set<number>) 
     (child): child is ElementNode => isElement(child) && child[0] === "span",
   );
   if (lines.length) {
-    for (const [index, line] of lines.entries()) line.push(...markersOf(index));
+    for (const [index, line] of lines.entries()) {
+      const end = line.at(-1) === "\n" ? line.length - 1 : line.length;
+      line.splice(end, 0, ...markersOf(index));
+    }
     return;
   }
   // Line spans, as Shiki writes them, so a Shiki that runs later skips this block instead of reading only its first line.

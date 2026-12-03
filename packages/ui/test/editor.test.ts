@@ -61,6 +61,20 @@ describe("fromMarkdown and toMarkdown", () => {
     });
   });
 
+  it.each([
+    "- First\n\n  > Quote\n",
+    "- [x] First\n\n  ```js\n  42\n  ```\n",
+    "1. First\n\n   - Nested\n",
+    "- First\n\n  > Quote\n\n- Second\n",
+  ])("keeps loose list paragraphs through the editor schema: %s", async (markdown) => {
+    const { doc } = await fromMarkdown(markdown);
+    const editorDoc = Node.fromJSON(schema, doc).toJSON();
+    const saved = await toMarkdown(editorDoc);
+    expect(saved).toBe(markdown);
+    expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+    expect((await parseMarkdown(saved)).nodes).toEqual((await parseMarkdown(markdown)).nodes);
+  });
+
   it("keeps components, their props, and their slots", async () => {
     const markdown =
       '::note{type="info"}\nInside **bold**\n\n:::card{to="/x"}\n#title\nCard title\n:::\n::\n';
