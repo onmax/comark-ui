@@ -169,7 +169,7 @@ const quoted = (tex: string) => {
 /**
  * LaTeX math: `$…$` and `\(…\)` inline, `$$…$$`, `\[…\]`, and ` ```math ` fences as display math. Each formula is
  * typeset once while parsing, as MathML by default, so renderers only draw it. It's named `math`, so it takes the
- * place of `comark/plugins/math`. A formula that can't be typeset renders its TeX, and a sentence about it is added to
+ * place of `@comark/plugin-katex`. A formula that can't be typeset renders its TeX, and a sentence about it is added to
  * `meta.issues`.
  */
 export default defineComarkPlugin<MathOptions | undefined, MathMeta>((options = {}) => {

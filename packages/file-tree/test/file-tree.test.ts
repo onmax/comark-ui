@@ -108,7 +108,7 @@ describe("comark-file-tree", () => {
     expect(meta.issues).toEqual([
       "`::file-tree` 1 holds a Markdown list, which turns names like `__init__.py` bold and drops `[id].vue`. Write the tree in a fenced block.",
     ]);
-    expect(body(await render(markdown))).toMatch(/^<ul>\s*<li>\s*<p>src\/<\/p>/);
+    expect(body(await render(markdown))).toMatch(/^<ul>\s*<li>\s*src\/\s*<ul>/);
   });
 
   it("reports content beside the fence, an empty fence, and a block with nothing", async () => {

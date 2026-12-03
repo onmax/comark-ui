@@ -24,8 +24,8 @@ export interface Mapping {
   use?: { name: string; from: string; named?: boolean };
   /** The plugin expression; `$options` is replaced with the original options when there are any. */
   call?: string;
-  /** The component `@comark/html` needs to draw the plugin's nodes, imported by name from `use.from`. */
-  component?: string;
+  /** The component `@comark/html` needs to draw the plugin's nodes, imported by name. */
+  component?: { name: string; from: string };
   /** What `comarkOptions()` takes for it, such as `breaks: true`. */
   setting?: string;
   note?: string;
@@ -54,9 +54,9 @@ const custom = (note: string): Mapping => ({ kind: "custom", note });
 
 const highlight = {
   ...plugin(
-    "highlight",
-    "comark/plugins/highlight",
-    "highlight()",
+    "shiki",
+    "@comark/plugin-shiki",
+    "shiki()",
     "Comark highlights code with Shiki; the highlighter function and its classes don't carry over, so check the styles.",
     "comark-code",
   ),
@@ -70,12 +70,12 @@ const smartypants = plugin(
 const math = {
   ...plugin(
     "math",
-    "@comark/html/plugins/math",
+    "@comark/plugin-katex",
     "math()",
     "KaTeX renders through the `Math` component; KaTeX options go in `math({ options })`.",
     "comark-mathml",
   ),
-  component: "Math",
+  component: { name: "Math", from: "@comark/plugin-katex/html" },
 };
 
 const EXTENSIONS = new Map<string, Mapping>(
@@ -128,8 +128,8 @@ const EXTENSIONS = new Map<string, Mapping>(
       "Admonitions become GitHub alerts or Comark components.",
     ),
     "marked-mermaid": {
-      ...plugin("mermaid", "@comark/html/plugins/mermaid", "mermaid()"),
-      component: "Mermaid",
+      ...plugin("mermaid", "@comark/plugin-beautiful-mermaid", "mermaid()"),
+      component: { name: "Mermaid", from: "@comark/plugin-beautiful-mermaid/html" },
       ui: "comark-diagrams",
     },
     "marked-base-url": unsupported(
@@ -270,7 +270,7 @@ export function mapOption(name: string, value: string | undefined): Mapping & { 
       return known({
         ...highlight,
         kind: "custom",
-        note: "A highlight function; Comark's `highlight()` from comark/plugins/highlight highlights with Shiki instead. Check the styles.",
+        note: "A highlight function; Comark's `shiki()` from @comark/plugin-shiki highlights with Shiki instead. Check the styles.",
       });
     case "baseUrl":
       return known(

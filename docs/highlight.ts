@@ -1,6 +1,6 @@
 // Colors the playground's editors: the Markdown with Comark's own grammar, the one the docs' code blocks get from the
 // Shiki plugin, and the config as JSON. The JavaScript regex engine keeps WebAssembly out of the page.
-import { comarkLanguages } from "comark/plugins/shiki/language-comark";
+import { comarkLanguages } from "@comark/plugin-shiki/language-comark";
 import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import json from "shiki/langs/json.mjs";

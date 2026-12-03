@@ -13,11 +13,14 @@ import {
   type VNode,
   type VNodeChild,
 } from "vue";
+import { caret } from "comark/effects";
 import { addStyles } from "./client.ts";
 import { read, type Block, type MessagePart, type Step } from "./index.ts";
 
 export { read, valueText } from "./index.ts";
 export type { Block, MessagePart, Step, StepStatus, ToolValue } from "./index.ts";
+
+const effects = [caret()];
 
 type Of<Union, Kind> = Extract<Union, { kind: Kind }>;
 
@@ -61,7 +64,7 @@ export const MessageMarkdown = defineComponent({
         h(Markdown, {
           value: props.value,
           streaming: props.streaming,
-          caret: props.streaming,
+          effects,
           plugins: props.plugins,
           components: props.components,
           options: props.options,

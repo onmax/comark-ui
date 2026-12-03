@@ -46,7 +46,7 @@
     "comark": "catalog:"
   },
   "peerDependencies": {
-    "comark": "^0.9.0"
+    "comark": "^0.10.0"
   },
   "engines": {
     "node": ">=22.12.0"

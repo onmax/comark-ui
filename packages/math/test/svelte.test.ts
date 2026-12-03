@@ -24,7 +24,7 @@ describe("comark-mathml in @comark/svelte", async () => {
       const html = render(value);
       expect(html).toContain('<span class="cmh cmh-source">\\frac{a}</span>');
       expect(html.match(/<span class="cmh(?: cmh-display)?">/g)).toHaveLength(2);
-      expect(html).toContain("<mfrac>");
+      expect(html).toContain("<mfrac");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

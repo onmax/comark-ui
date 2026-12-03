@@ -104,7 +104,7 @@
   },
   "peerDependencies": {
     "@eslint/markdown": "^8.0.0",
-    "comark": "^0.9.0",
+    "comark": "^0.10.0",
     "comark-annotate": "workspace:^",
     "comark-badge": "workspace:^",
     "comark-bundle": "workspace:^",

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@comark/html": "catalog:",
+    "@comark/plugin-shiki": "catalog:",
     "@comark/vue": "catalog:",
     "@iconify-json/lucide": "catalog:",
     "@iconify-json/ph": "^1.2.2",

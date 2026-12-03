@@ -21,18 +21,20 @@ catalog:
   "@playwright/test": ^1.64.1
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
-  "@comark/react": ^0.9.0
-  "@comark/svelte": ^0.9.0
-  "@comark/vue": ^0.9.0
+  "@comark/react": ^0.10.0
+  "@comark/svelte": ^0.10.0
+  "@comark/vue": ^0.10.0
   ai: ^7.0.130
   react: ^19.3.1
   react-dom: ^19.3.1
   svelte: ^5.57.2
   vue: ^3.5.44
-  "@comark/html": ^0.9.0
+  "@comark/html": ^0.10.0
   "@eslint/markdown": ^8.0.3
   eslint: ^10.13.0
-  comark: ^0.9.0
+  comark: ^0.10.0
+  "@comark/plugin-katex": ^0.10.0
+  "@comark/plugin-shiki": ^0.10.0
   comark-pele: ^1.1.0
   flint-chart: ^0.5.1
   katex: ^0.19.1
@@ -48,7 +50,7 @@ catalog:
   postcss: ^8.5.31
   # Nuxt minifies with cssnano 8, which runs postcss-calc 10.
   postcss-calc: ^10.1.1
-  shiki: ^4.5.0
+  shiki: ^4.6.0
   tsdown: ^0.23.1
   typescript: ^6.0.3
   vite-doctor: ^0.1.0
@@ -113,14 +115,16 @@ overrides:
   # calls it, so every /_fonts file shipped empty. 1.x downloads them when Vite closes the bundle.
   "@nuxt/ui>@nuxt/fonts": ^1.2.0
   vite: "catalog:"
-  # The ViteHub preview pins Comark 0.8.1. The docs render with the same Comark as the plugins, and 0.9 fixes the
-  # exponential backtracking in its Shiki grammar that stalled docs generation.
+  # The ViteHub preview pins Comark 0.9. The docs render with the same Comark as the plugins; the patches below
+  # move ViteHub's imports to 0.10.
   comark: "catalog:"
   "@comark/html": "catalog:"
   "@comark/vue": "catalog:"
   "@comark/react": "catalog:"
   "@comark/svelte": "catalog:"
-  # ViteHub pins KaTeX 0.18, and Comark 0.9 asks for ^0.19.1.
+  # ViteHub pins Shiki 4.5, and @comark/plugin-shiki asks for ^4.6.0; the playground hands one's languages to the other.
+  shiki: "catalog:"
+  # ViteHub pins KaTeX 0.18, and @comark/plugin-katex asks for ^0.19.1.
   katex: "catalog:"
   # The preview packages take each other as peers at "0.1.0 || 0.0.0-preview-…", and pnpm fills a missing peer from
   # npm's 0.1.0. Every @vite-hub/* package comes from the same commit as the catalog's instead.
@@ -164,11 +168,13 @@ overrides:
 
 minimumReleaseAgeExclude:
   - vite-doctor@0.1.0
-  - "@comark/html@0.9.0"
-  - "@comark/react@0.9.0"
-  - "@comark/svelte@0.9.0"
-  - "@comark/vue@0.9.0"
-  - comark@0.9.0
+  - "@comark/html@0.10.0"
+  - "@comark/plugin-katex@0.10.0"
+  - "@comark/plugin-shiki@0.10.0"
+  - "@comark/react@0.10.0"
+  - "@comark/svelte@0.10.0"
+  - "@comark/vue@0.10.0"
+  - comark@0.10.0
   - "@nuxt/kit-nightly@5.0.0-2611111405-4462a07"
   - "@nuxt/nitro-server-nightly@5.0.0-2611111405-4462a07"
   - "@nuxt/schema-nightly@5.0.0-2611111405-4462a07"
@@ -192,3 +198,19 @@ allowBuilds:
   # @vite-hub/docs pulls it through @vueuse; its postinstall only picks the Vue 2 or 3 build, and Vue 3 is its default.
   vue-demi: false
   workerd: true
+
+packageExtensions:
+  # The @vite-hub/docs patch imports the Shiki plugin from the package Comark 0.10 moved it to.
+  "@vite-hub/docs":
+    dependencies:
+      "@comark/plugin-shiki": ^0.10.0
+
+patchedDependencies:
+  # comark-pele 1.1.0 imports searchProps from comark/plugins/mermaid, which Comark 0.10 removed. The patch inlines the
+  # copy @comark/plugin-beautiful-mermaid ships. Drop it once comark-pele releases a version for Comark 0.10.
+  comark-pele@1.1.0: patches/comark-pele@1.1.0.patch
+  # The ViteHub preview and comark-content 0.5.1 import parseFrontmatter from comark and the Shiki and Mermaid plugins
+  # from paths Comark 0.10 removed. Drop these once ViteHub's preview moves to Comark 0.10.
+  "@vite-hub/docs@0.0.0-preview-4811d4b": patches/@vite-hub__docs@0.0.0-preview-4811d4b.patch
+  "@vite-hub/ui@0.0.0-preview-4811d4b": patches/@vite-hub__ui@0.0.0-preview-4811d4b.patch
+  comark-content@0.5.1: patches/comark-content@0.5.1.patch

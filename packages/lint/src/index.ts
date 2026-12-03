@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import type { ComarkPlugin, ElementNode, HeadingIdsOption, MarkdownDocument, Node } from "comark";
 import { parseMarkdown } from "comark";
+import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { isHtmlVoidElement } from "comark/utils";
 import { htmlTags } from "./html-tags.ts";
 import {
@@ -292,11 +293,16 @@ async function parse(
       tokens = state.tokens as Token[];
     },
   };
-  const run = async (markdown: string, offset: number) => ({
-    document: await parseMarkdown(markdown, { plugins: [...plugins, probe], headingIds }),
-    tokens,
-    offset,
-  });
+  // Comark's frontmatter plugin now drops invalid YAML with a console warning, so the linter parses it first to report
+  // it. Its security plugin would strip the unsafe URLs this linter reports, so a plugin of the same name replaces it.
+  const run = async (markdown: string, offset: number) => {
+    parseFrontmatter(markdown);
+    const document = await parseMarkdown(markdown, {
+      plugins: [{ name: "security" }, ...plugins, probe],
+      headingIds,
+    });
+    return { document, tokens, offset };
+  };
   try {
     // Comark strips the frontmatter up to the closing `---`, so token line 0 is that line.
     // Its own `parsedLines` miscounts when the YAML starts on the first line.
@@ -1001,9 +1007,11 @@ function missingAlts(nodes: Node[], source: Source): Finding[] {
     const src = rawText(attributes.src);
     const nth = occurrences.get(src) ?? 0;
     if (src) occurrences.set(src, nth + 1);
-    // An empty `alt`, written `{alt=""}` or in HTML, marks an image as decoration on purpose.
-    if (tag !== "img" || !src || attributes.alt !== undefined) continue;
+    if (tag !== "img" || !src || (attributes.alt !== undefined && attributes.alt !== "")) continue;
     const at = findAny(source, [`](${src}`, `src="${src}"`, `src='${src}'`, `src=${src}`], { nth });
+    // An empty `alt`, written `{alt=""}` or in HTML, marks an image as decoration on purpose. Comark also gives
+    // `![](pond.png)` an empty `alt`, so only the source tells the two apart.
+    if (attributes.alt === "" && !(at && unlabeled(source, at))) continue;
     const { line, column } = at ?? locate(`](${src}`, src);
     found.push({
       rule: "comark/missing-alt",
@@ -1014,6 +1022,15 @@ function missingAlts(nodes: Node[], source: Source): Finding[] {
     });
   }
   return found;
+}
+
+/** Whether the image found at `at`, on its `](`, is Markdown with empty brackets and no `alt` attribute after it. */
+function unlabeled(source: Source, { line, column }: { line: number; column: number }): boolean {
+  const text = source.prose[line - 1]!;
+  return (
+    text.slice(column - 3, column - 1) === "![" &&
+    !/^\]\([^)]*\)\{[^}]*\balt\s*=/.test(text.slice(column - 1))
+  );
 }
 
 function emptyLinks(nodes: Node[], source: Source): Finding[] {

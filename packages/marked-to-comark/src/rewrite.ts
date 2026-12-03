@@ -541,13 +541,10 @@ function rewriteScript(
         calls.push(expression);
         want(use.from, use.named ? use.name : "default", name);
         if (plugin.mapping.component) {
-          const component = local(plugin.mapping.component, use.from);
-          want(use.from, plugin.mapping.component, component);
-          components.push(
-            component === plugin.mapping.component
-              ? component
-              : `${plugin.mapping.component}: ${component}`,
-          );
+          const { name: imported, from } = plugin.mapping.component;
+          const component = local(imported, from);
+          want(from, imported, component);
+          components.push(component === imported ? component : `${imported}: ${component}`);
         }
       }
       const render = local("renderHtml", "@comark/html");

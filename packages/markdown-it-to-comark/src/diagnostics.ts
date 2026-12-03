@@ -82,7 +82,7 @@ export const catalog = {
       `The \`${p.option}\` option at ${p.at} doesn't carry over as written: ${p.reason}.`,
     fix: (p: Where & { option: string }) =>
       p.option === "highlight"
-        ? "Wrap the fence rule in a plugin, `(md) => md.set({ highlight })`, and register it with `markdownItPlugin()`, or use Comark's Shiki `highlight()` from `comark/plugins/highlight`. Then run the rewrite again."
+        ? "Wrap the fence rule in a plugin, `(md) => md.set({ highlight })`, and register it with `markdownItPlugin()`, or use Comark's `shiki()` from `@comark/plugin-shiki`. Then run the rewrite again."
         : `Write \`${p.option}\` as a literal, or drop it if the output doesn't depend on it, then run the check again.`,
   },
   MIC0201: {

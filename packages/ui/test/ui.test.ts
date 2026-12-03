@@ -3,6 +3,7 @@ import { createHtmlRenderer } from "@comark/html";
 import { MarkdownDocument as ReactDocument } from "@comark/react";
 import { MarkdownDocument as VueDocument } from "@comark/vue";
 import { createSerializedMarkdownParser, parseMarkdown, type MarkdownDocument } from "comark";
+import { caret } from "comark/effects";
 import { createElement } from "react";
 import { renderToString as renderReact } from "react-dom/server";
 import type { LanguageRegistration } from "shiki";
@@ -403,7 +404,7 @@ describe("comark-ui", () => {
       const vuePreset = vue(offline);
       const { plugins } = framework === "React" ? reactPreset : vuePreset;
       const render = (value: MarkdownDocument, streaming: boolean) => {
-        const props = { value, streaming, caret: true };
+        const props = { value, streaming, effects: [caret()] };
         return framework === "React"
           ? renderReact(
               createElement(ReactDocument, { ...props, components: { ...reactPreset.components } }),
@@ -421,14 +422,13 @@ describe("comark-ui", () => {
         value = await parse(source.slice(0, start + 4), { streaming: true });
         expect(value.nodes.filter((node) => node[0] === "typeset-styles")).toHaveLength(1);
         expect(value.nodes[0]?.[0]).toBe("typeset-styles");
-        expect(value.nodes.filter((node) => node === "")).toHaveLength(1);
       }
       if (!value) throw new Error("Expected a parsed document");
       const before = structuredClone(value.nodes);
       for (const streaming of [true, true, false]) {
         const out = await render(value, streaming);
-        expect(out).toContain("<p>Last words</p>");
-        expect(out.match(/animation:\s*pulse/g) ?? []).toHaveLength(streaming ? 1 : 0);
+        expect(out).toMatch(/<p>Last words(<span|<\/p>)/);
+        expect(out.match(/animation:\s*comark-pulse/g) ?? []).toHaveLength(streaming ? 1 : 0);
         expect(value.nodes).toEqual(before);
       }
     },

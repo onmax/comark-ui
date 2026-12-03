@@ -57,7 +57,7 @@ function inline(state: StateInline, from: number, to: number, tag = "", classNam
   state.posMax = to;
   state.md.inline.tokenize(state);
   state.posMax = max;
-  if (tag) state.push(`${SPAN}_close`, tag, -1).meta = { critic: className };
+  if (tag) state.push(`${SPAN}_close`, tag, -1);
 }
 
 function problem(state: StateInline, opener: string, { rule, message }: Issue) {
@@ -207,14 +207,6 @@ function collect(tokens: Token[], found: Issue[]) {
     const token = tokens[index];
     if (!token) continue;
     if (token.children) collect(token.children, found);
-    // Comark sets the class of `{.class}` after a mark in place of the mark's own, so the props carry both.
-    if (token.type === "mdc_inline_props" && token.attrGet("class")) {
-      let before = index - 1;
-      while (tokens[before]?.type === "text" && !tokens[before]!.content.trim()) before--;
-      // SAFETY: only the close token created by `inline` carries this metadata shape.
-      const own = (tokens[before]?.meta as { critic?: string } | null)?.critic;
-      if (own) token.attrSet("class", `${own} ${token.attrGet("class")}`);
-    }
     if (token.type !== PROBLEM) continue;
     // SAFETY: `problem()` gives every PROBLEM token its rule in `meta`.
     found.unshift({ rule: (token.meta as Pick<Issue, "rule">).rule, message: token.content });

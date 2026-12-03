@@ -170,7 +170,7 @@ pnpm add comark @comark/html comark-code-notes
 
 ```ts
 import { createHtmlRenderer } from "@comark/html";
-import shiki from "@comark/html/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import codeNotes, { components } from "comark-code-notes/html";
 
 const render = createHtmlRenderer({ plugins: [shiki(), codeNotes()], components });

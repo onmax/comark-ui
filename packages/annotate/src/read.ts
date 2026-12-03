@@ -74,8 +74,19 @@ const within = (where: string, problems: Issue[]): Issue[] =>
 type Names = Map<ElementNode, string>;
 
 // Inline, YAML-block, and `:bound` props all land here, parsed the way Comark's own renderers see them.
-const props = (node: ElementNode, data: Data) =>
-  resolveAttributes(node[1], data, { parseJson: true });
+const props = (node: ElementNode, data: Data) => {
+  try {
+    return resolveAttributes(node[1], data, { parseJson: true });
+  } catch {
+    // Comark looks for unsafe keys inside every bound value, which throws on a hostile one such as a revoked proxy.
+    // Without the data, those props read as unresolved.
+    return resolveAttributes(
+      node[1],
+      { frontmatter: {}, meta: {}, data: {}, props: {} },
+      { parseJson: true },
+    );
+  }
+};
 // A `:bound` prop that resolved to nothing. The required-prop checks skip it, and `checkProps` reports it unless it
 // reads render-time data.
 const unresolved = (node: ElementNode, attrs: Record<string, unknown>, key: string) =>

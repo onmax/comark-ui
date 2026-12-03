@@ -3,7 +3,7 @@ comark-code-notes takes the markers out of the code before Shiki highlights it, 
 The order of the plugins is an option, not part of the document:
 
 ```ts
-import shiki from "comark/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import codeNotes from "comark-code-notes";
 
 // Not [codeNotes(), shiki()].

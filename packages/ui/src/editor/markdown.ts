@@ -5,7 +5,7 @@ import attributes from "comark/plugins/attributes";
 import components from "comark/plugins/components";
 import frontmatterPlugin from "comark/plugins/frontmatter";
 import taskList from "comark/plugins/task-list";
-import { parseFrontmatter } from "comark/parse";
+import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { renderFrontmatter, renderMarkdown } from "comark/render";
 import {
   between,
@@ -455,6 +455,15 @@ function writeBlocks(content: JSONContent[] = []): AstNode[] {
   return content.flatMap(writeBlock);
 }
 
+/** A list item's blocks, its first paragraph unwrapped the way Comark reads a tight list, which it writes tight. */
+function itemBlocks(content: JSONContent[] = []): AstNode[] {
+  const blocks = writeBlocks(content);
+  const [first, ...after] = blocks;
+  if (isElement(first) && first[0] === "p" && !Object.keys(first[1]).length)
+    return [...childrenOf(first), ...after];
+  return blocks;
+}
+
 function writeBlock(json: JSONContent): AstNode[] {
   const props = propsOf(json.attrs);
   const attrs = json.attrs ?? {};
@@ -485,14 +494,19 @@ function writeBlock(json: JSONContent): AstNode[] {
       return [["ol", start === 1 ? props : { ...props, start }, ...writeBlocks(json.content)]];
     }
     case "listItem":
-      return [["li", props, ...writeBlocks(json.content)]];
+      return [["li", props, ...itemBlocks(json.content)]];
     case "taskList":
       return [["ul", withClass(props, "contains-task-list"), ...writeBlocks(json.content)]];
     case "taskItem":
-      return [own(["li", props, ...writeBlocks(json.content)], task(Boolean(attrs.checked)))];
+      return [own(["li", props, ...itemBlocks(json.content)], task(Boolean(attrs.checked)))];
     case "table":
       return [writeTable(json, props)];
     case "comarkBlock": {
+      const [only, ...more] = json.content ?? [];
+      // The reader wraps raw HTML's inline content, such as the text after a `<summary>`, in a paragraph. Comark
+      // writes a paragraph in HTML between blank lines, which would read back as one.
+      if (isHtml(props) && only?.type === "paragraph" && !more.length && !only.attrs)
+        return [[String(attrs.name), props, ...writeInline(only.content)]];
       const component: ElementNode = [
         String(attrs.name),
         props,

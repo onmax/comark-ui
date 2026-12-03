@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@comark/html": "catalog:",
+    "@comark/plugin-shiki": "catalog:",
     "@fontsource-variable/caveat": "catalog:",
     "@iconify-json/lucide": "catalog:",
     "@playwright/test": "catalog:",

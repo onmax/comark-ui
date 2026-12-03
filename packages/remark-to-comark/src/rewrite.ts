@@ -628,13 +628,10 @@ function rewriteScript(source: string, file: string, outside = ""): RewriteResul
       calls.push(call);
       want(use.from, use.named ? use.name : "default", name, Boolean(use.named));
       if (plugin.mapping.component) {
-        const component = local(plugin.mapping.component, use.from);
-        want(use.from, plugin.mapping.component, component, true);
-        components.push(
-          component === plugin.mapping.component
-            ? component
-            : `${plugin.mapping.component}: ${component}`,
-        );
+        const { name: imported, from } = plugin.mapping.component;
+        const component = local(imported, from);
+        want(from, imported, component, true);
+        components.push(component === imported ? component : `${imported}: ${component}`);
       }
     }
     const render = local("renderHtml", "@comark/html");
