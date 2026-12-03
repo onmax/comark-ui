@@ -104,6 +104,68 @@ describe("comark-figure", () => {
     expect(meta.issues).toBeUndefined();
   });
 
+  describe("lineCaptions", () => {
+    const on = { lineCaptions: true };
+
+    it("captions an image with the line under it, and leaves the paragraph alone by default", async () => {
+      const source = "![A duck](duck.png)\n**On call.** Gerald, [Tuesday](/tue) and `ssh`";
+      expect(await render(source, on)).toBe(
+        captioned(
+          '<strong>On call.</strong> Gerald, <a href="/tue">Tuesday</a> and <code>ssh</code>',
+        ),
+      );
+      expect(await render(source)).toContain("<p>");
+      expect(await render(source)).not.toContain("<figure>");
+    });
+
+    it("reads a hard break, a linked image, and a caption of several lines", async () => {
+      expect(await render("![A duck](duck.png)  \nOn call.", on)).toBe(captioned("On call."));
+      expect(await render("[![A duck](duck.png)](https://duck.dev)\nOn call.\nAll week.", on)).toBe(
+        captioned(
+          "On call. All week.",
+          '<a href="https://duck.dev"><img src="duck.png" alt="A duck"></a>',
+        ),
+      );
+    });
+
+    it("keeps the title as the image's tooltip when a line is the caption too", async () => {
+      expect(await render('![A duck](duck.png "Gerald")\nOn call.', on)).toBe(
+        captioned("On call.", '<img src="duck.png" title="Gerald" alt="A duck">'),
+      );
+      // A title alone still becomes the caption.
+      expect(await render('![A duck](duck.png "Gerald")', on)).toBe(captioned("Gerald"));
+    });
+
+    it("leaves paragraphs that aren't one image and its line alone", async () => {
+      for (const source of [
+        "![A duck](duck.png)\n![B](b.png)\nTwo images.",
+        "Intro\n![A duck](duck.png)\nOn call.",
+        "![A duck](duck.png) on call.",
+        "![A duck](duck.png)\nOn ![B](b.png) call.",
+      ])
+        expect(await render(source, on), source).toMatch(/^<p>/);
+    });
+
+    it("captions in lists and quotes, and keeps unwrap for the rest", async () => {
+      expect(await render("- ![A duck](duck.png)\n  On call.", on)).toContain(
+        `<figure><img src="duck.png" alt="A duck"><figcaption>On call.</figcaption></figure>`,
+      );
+      expect(
+        await render("![A duck](duck.png)\nOn call.\n\n![B](b.png)", { ...on, unwrap: true }),
+      ).toBe(`${captioned("On call.")}<img src="b.png" alt="B">`);
+    });
+
+    it("keeps comark-zoom's marks on the image in either order", async () => {
+      for (const plugins of [
+        [figure(on), zoom()],
+        [zoom(), figure(on)],
+      ])
+        expect(await render("![A duck](duck.png)\nOn call.", {}, {}, plugins)).toBe(
+          `${captioned("On call.", '<img src="duck.png" alt="A duck" data-zoom="" tabindex="0">')}<zoom-runtime></zoom-runtime>`,
+        );
+    });
+  });
+
   it("leaves raw HTML images and their subtrees unchanged", async () => {
     expect(
       await render('<p><img src="duck.png" title="Raw caption"></p>', {}, {}, [html(), figure()]),

@@ -1,4 +1,4 @@
-`::carousel` reads `title`, `columns`, and `zoom`, and `:::slide` reads `title`. Every other prop is ignored, so a misspelled one changes nothing: `cols=2` still shows one slide at a time.
+`::carousel` reads `title`, `columns`, and `zoom`, `:::slide` reads `title`, and `::gallery` reads `columns`. Every other prop is ignored, so a misspelled one changes nothing: `cols=2` still shows one slide at a time.
 
 ::incorrect
 ```md

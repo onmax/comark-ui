@@ -1,8 +1,8 @@
 ---
 title: Carousel
-description: A carousel of any Markdown content, written in Markdown.
-keywords: slider, slideshow, slides, gallery, swiper, walkthrough, scroll snap
-tagline: A row of slides that scroll and snap, holding images, code, or any other block.
+description: A carousel of any Markdown content, and a captioned grid of images, written in Markdown.
+keywords: slider, slideshow, slides, gallery, image grid, photo grid, captions, swiper, walkthrough, scroll snap
+tagline: A row of slides that scroll and snap, holding images, code, or any other block, and a wrapping grid of captioned images.
 group: Page behavior
 icon: gallery-horizontal-end
 blurb: Slides of any content
@@ -50,6 +50,20 @@ Pass the plugin and its `components` to the renderer.
 ::
 ```
 :::
+
+:::example{label="Gallery"}
+```md
+::gallery{columns=3}
+![Filter toolbar wrapping onto two rows](/before.png "Before: the toolbar wraps")
+
+![Filter toolbar on one row](/after.png)
+**After:** one row at any width.
+
+![Office correlations dashboard](/dashboard.png)
+**Dashboard.** Pigeons, by [moon phase](/charts).
+::
+```
+:::
 ::
 
 ## Features
@@ -59,6 +73,7 @@ Pass the plugin and its `components` to the renderer.
 - The script swaps the scrollbar for arrows, a slide counter, and arrow keys.
 - A click zooms a slide, and the zoomed view pages through the others.
 - Screen readers hear each slide's position, such as "2 of 3".
+- `::gallery` is the other block: a wrapping grid of images, each a captioned `<figure>` that opens in the same zoomed view.
 
 ## Usage
 
@@ -143,6 +158,47 @@ Pass the plugin and its `components` to the renderer.
 > [!NOTE]
 > Once a carousel has a `:::slide`, only its slides count, and the plugin drops and reports anything else. A `:::slide` outside a carousel renders as plain content.
 
+## Gallery
+
+Use `::gallery` when the images belong side by side and the reader should see them all at once, such as a dozen photos with a line each. Use a carousel for a sequence the reader pages through, and one image after another when each needs the full width.
+
+::example
+```md
+::gallery{columns=3}
+![Filter toolbar wrapping onto two rows](/before.png "Before: the toolbar wraps")
+
+![Filter toolbar on one row](/after.png)
+**After:** one row at any width.
+
+![Office correlations dashboard](/dashboard.png)
+**Dashboard.** Pigeons, by [moon phase](/charts).
+::
+```
+::
+
+Every image is one cell, a `<figure>`, whether the images sit in separate paragraphs or on consecutive lines of one. The cells share one shape, `4 / 3`, and each image is cropped to it. The zoomed view shows the whole image, and pages through the gallery's images.
+
+### Captions
+
+A cell's caption is the image's title, or the inline content on the lines after the image in the same paragraph, with its bold, links, and code kept. Lines after the image join into one caption.
+
+When an image has both, the line is the caption and the title stays on the image as its tooltip.
+
+> [!NOTE]
+> Put nothing else in a `::gallery`. Text, lists, and other blocks have no cell, so the plugin drops them and adds an issue. Text on the same line as an image is dropped too: put the caption on the line under it.
+
+### Gallery columns
+
+`columns` sets how many columns a wide gallery shows, from 2 to 6, and 3 by default. The grid fits the columns to its own width, not the window's, so a narrow container drops columns until each cell is at least `9rem` wide. Any other value adds an issue and falls back to 3.
+
+```md
+::gallery{columns=2}
+![Before](/before.png)
+
+![After](/after.png)
+::
+```
+
 ## Examples
 
 ### Zoom a slide
@@ -172,6 +228,8 @@ The counter is a polite live region, so screen readers read the new position aft
 When the slides zoom, each slide is a tab stop. Enter or Space opens it in the zoomed view, and focus returns to the slide when the view closes.
 
 When the reader prefers reduced motion, paging jumps instead of scrolling smoothly.
+
+A gallery is a group named "Gallery". Each cell is a `figure` that screen readers read as its image's alt text and its caption. Like zoomable slides, the cells are tab stops: Enter or Space opens one in the zoomed view, whose arrow keys page through the gallery's images, and focus returns to the cell when it closes. The grid has no motion of its own. It prints with its cells kept whole, and its colors follow the page's tokens in light and dark.
 
 ### Keyboard interactions
 
@@ -205,6 +263,12 @@ Props can be inline or bound, such as `:columns="2"`.
 | `columns` | `1` | How many slides show at once on a wide page: `1`, `2`, or `3`. A narrow page shows one, with the edge of the next. |
 | `zoom` | `true` | `false` turns zoom off. Bind it to the document or its frontmatter, not to render-time data. |
 
+#### Gallery
+
+| Prop | Default | Description |
+| --- | --- | --- |
+| `columns` | `3` | How many columns a wide gallery shows: `2` to `6`. A narrow gallery shows fewer, so a cell never gets narrower than `--cc-min`. |
+
 #### Slide
 
 | Prop | Default | Description |
@@ -232,6 +296,13 @@ It reports:
 - A `:zoom` or `:title` that reads render-time data or a missing key.
 - A prop it doesn't know.
 
+A gallery adds its own:
+
+- Content that isn't an image or its caption, which it drops.
+- An image with no alt text.
+- A gallery with no images.
+- `columns` outside 2 to 6.
+
 Each one has its own rule in [Doctor](/doctor).
 
 ### Package
@@ -249,7 +320,7 @@ import carousel, { components } from "comark-carousel/html";
 const render = createHtmlRenderer({ plugins: [carousel()], components });
 ```
 
-For Vue, React, or Svelte, import from `comark-carousel/vue`, `comark-carousel/react`, or `comark-carousel/svelte`. When you render on a server, import `comark-carousel/style.css` and `comark-zoom/style.css` with your own styles. [Renderers](/guide/renderers) covers the rest.
+`::gallery` comes from the same `components`. For Vue, React, or Svelte, import from `comark-carousel/vue`, `comark-carousel/react`, or `comark-carousel/svelte`. When you render on a server, import `comark-carousel/style.css` and `comark-zoom/style.css` with your own styles. [Renderers](/guide/renderers) covers the rest.
 
 ## Theme
 
@@ -286,6 +357,13 @@ Set these on `.cc` or any ancestor, such as `:root`:
 
 Each slide sits on a soft panel as tall as the tallest one, so slides of different heights line up. A slide that is one image has no panel: the photo fills the slide at `--cc-ratio`, so photos of different shapes line up too. To drop the other panels, set `--cc-surface: transparent` and `--cc-padding: 0`.
 
+A gallery adds two variables, set on `.cc-gallery` or any ancestor, and shares `--cc-gap`:
+
+| Variable | Default | Used for |
+| --- | --- | --- |
+| `--cc-min` | `9rem` | The narrowest a cell gets before the gallery drops a column |
+| `--cc-ratio` | `4 / 3` | The shape every cell's image is cropped to. The zoomed view shows the whole image |
+
 ### Classes and attributes
 
 | Selector | Is |
@@ -293,6 +371,8 @@ Each slide sits on a soft panel as tall as the tallest one, so slides of differe
 | `.cc` | The carousel, with `data-carousel-columns` when it shows 2 or 3 at a time, and `data-carousel-fits` when every slide fits at once |
 | `.cc-track` | The row that scrolls |
 | `.cc-slide` | Each slide |
+| `.cc-gallery` | The gallery, with `data-gallery-columns` set to its columns at full width |
+| `.cc-cell` | Each gallery image: a `figure` with its `img` and, when there is a caption, its `figcaption` |
 | `.cc-controls` | The row under the slides, shown once the script runs |
 | `.cc-count` | The position, such as `1 / 3` |
 | `.cc-step` | An arrow, with `aria-disabled="true"` at either end |

@@ -98,6 +98,7 @@ Read the reference for each block you use before you write it. Mix the blocks fr
 | A screenshot per row of a table, as a thumbnail that zooms | `![alt](shot.png)` in a cell | [zoom](references/zoom.md) |
 | A table, code block, or diagram too small to read in place | `::zoom` | [zoom](references/zoom.md) |
 | A sequence to page through in one place, such as the screens of a flow | `::carousel` | [carousel](references/carousel.md) |
+| Several images to see at once in a grid, such as photos with a line each | `::gallery` | [carousel](references/carousel.md) |
 | Versions of one thing where each reader needs only one, such as an OS or a package manager | `::tabs`, `::code-group`, `pm` | [tabs](references/tabs.md) |
 | Code with lines marked added, removed, or highlighted, or a pasted `git diff` | `ins={4}` after a fence's language, `diff lang="ts"` | [code](references/code.md) |
 

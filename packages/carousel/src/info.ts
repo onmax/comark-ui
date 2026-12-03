@@ -1,6 +1,6 @@
 import type { ComponentInfo } from "../../../shared/component-info.ts";
 
-/** What an editor shows for `::carousel` and `:::slide`. */
+/** What an editor shows for `::carousel`, `:::slide`, and `::gallery`. */
 export const componentInfo = {
   carousel: {
     kind: "block",
@@ -22,5 +22,19 @@ export const componentInfo = {
     label: "Slide",
     description: "One slide of a carousel that holds several blocks.",
     props: { title: { type: "string", description: "The heading of the slide when it's zoomed." } },
+  },
+  gallery: {
+    kind: "block",
+    label: "Gallery",
+    description:
+      "A wrapping grid of images. Each image is a captioned cell, and a click opens it in the zoomed view.",
+    props: {
+      columns: {
+        type: "number",
+        default: 3,
+        description:
+          "How many columns a wide gallery shows: 2 to 6. A narrow one drops columns so a cell stays readable.",
+      },
+    },
   },
 } satisfies Record<string, ComponentInfo>;

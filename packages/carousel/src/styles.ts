@@ -19,7 +19,7 @@ const photo =
 export const css = `@layer comark{${[
   '@property --_cc-column-ratio{syntax:"<number>";inherits:true;initial-value:0}',
   '@property --_cc-local-start-ratio{syntax:"<number>";inherits:false;initial-value:0}',
-  theme(".cc"),
+  theme(".cc,.cc-gallery"),
   ":where(.cc){--cc-columns:1}",
   ".cc{position:relative;margin:1.5rem 0;container:cc/inline-size}",
   ".cc[data-carousel-columns='2']{--cc-columns:2}",
@@ -59,6 +59,18 @@ export const css = `@layer comark{${[
   // Several columns need room; a narrow page shows one slide at a time, with less padding to spare its width. The next
   // slide peeks in at the edge, so a swipe looks possible before the reader finds the counter.
   "@container cc (max-width:36rem){.cc-grid{grid-auto-columns:100%}.cc-grid:has(>.cc-slide+.cc-slide){grid-auto-columns:calc(100% - var(--cc-peek,3rem))}.cc-grid>.cc-slide{padding:calc(var(--cc-padding,1rem) / 2)}.cc-grid>.cc-slide:last-child{scroll-snap-align:end}}",
+  // A gallery: as many columns as fit, never more than --cc-columns and never one narrower than --cc-min, so the
+  // columns drop with the gallery's own width, not the window's. The 1px keeps a rounding error from dropping one early.
+  ".cc-gallery{--cc-columns:3;margin:1.5rem 0;display:grid;align-items:start;gap:var(--cc-gap,1rem);grid-template-columns:repeat(auto-fill,minmax(max(var(--cc-min,9rem),calc((100% - (var(--cc-columns) - 1) * var(--cc-gap,1rem)) / var(--cc-columns) - 1px)),1fr))}",
+  ...[2, 4, 5, 6].map((n) => `.cc-gallery[data-gallery-columns='${n}']{--cc-columns:${n}}`),
+  // Every cell crops to one shape, so photos of different shapes line up; the zoomed copy, outside the grid, shows the
+  // whole photo, and gets the caption under it.
+  ".cc-cell{margin:0;min-width:0}",
+  ".cc-gallery>.cc-cell>img{display:block;width:100%;height:auto;aspect-ratio:var(--cc-ratio,4/3);object-fit:cover;border-radius:var(--_comark-radius)}",
+  ".cc-cell>figcaption{margin-top:.5rem;color:var(--_comark-muted);font-size:.875rem;line-height:1.35;overflow-wrap:anywhere}",
+  ".cc-cell>figcaption a{color:inherit;text-decoration:underline}",
+  ".cc-gallery [data-zoom]:focus-visible{outline-offset:2px}",
+  "@media print{.cc-cell{break-inside:avoid}}",
   // One quiet row under the slides, as in Embla's examples: where you are on the left, shadcn's outline icon buttons
   // on the right. It needs no gutter beside the slides, so it stays the same on a phone.
   ".cc-controls{display:none;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.75rem}",

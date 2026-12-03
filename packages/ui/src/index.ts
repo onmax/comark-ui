@@ -281,7 +281,7 @@ const MARKDOWN_TAGS = words(
 // The plain elements each plugin writes into the tree, by the option that turns it on.
 const TAGS: [keyof PresetOptions, string[]][] = [
   ["tableLayout", words("div")],
-  ["carousel", words("div")],
+  ["carousel", words("div figcaption figure img")],
   ["codeNotes", words("div span")],
   ["critic", words("del ins mark")],
   ["deflist", words("dd dl dt")],

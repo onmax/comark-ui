@@ -33,6 +33,7 @@ credits: 'After <a href="https://github.com/arve0/markdown-it-implicit-figures">
 - An image alone in its paragraph with a title renders as `<figure>`, with the title in `<figcaption>`.
 - The alt text still describes the image to screen readers, and the caption shows under it for everyone.
 - A linked image keeps its link, and the caption sits outside it.
+- With `lineCaptions`, the line under an image is its caption too.
 - No classes, no styles, and no components, so it works in any renderer.
 
 ## Usage
@@ -74,6 +75,30 @@ Use an image with a title inside a sentence to keep the title as a tooltip. Only
 ```md
 The duck ![duck](/duck.png "Gerald") found the race condition.
 ```
+
+### Line captions
+
+Use the `lineCaptions` option to caption an image with the line under it, where the text would otherwise sit in the same `<p>`. It is off by default, since a page with comment anchors on its paragraphs must choose to turn a `<p>` into a `<figure>`.
+
+```ts
+figure({ lineCaptions: true });
+```
+
+```md
+![Two people in front of a temple by a river](/a.jpg)
+**18 Jul 2022.** Wat Arun, Bangkok.
+```
+
+```html
+<figure>
+  <img src="/a.jpg" alt="Two people in front of a temple by a river">
+  <figcaption><strong>18 Jul 2022.</strong> Wat Arun, Bangkok.</figcaption>
+</figure>
+```
+
+The caption keeps its bold, links, and code, and several lines join into one. The paragraph must be the image, or a linked image, and its caption lines only. Text before the image, a second image, or an image in the caption leaves it a paragraph.
+
+When the image also has a title, the line is the caption and the title stays on the image as its tooltip. Figure numbering and `:ref` from [comark-xref](/xref) keep working. For a grid of images, write [`::gallery`](/carousel#gallery), which needs no option.
 
 ### Unwrap
 
@@ -140,6 +165,7 @@ Pass options under `figure` in `comarkUi()`, or to `figure()` alone.
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `lineCaptions` | `false` | `true` makes a paragraph that is one image, or a linked image, then a line break and inline content a `<figure>` whose `<figcaption>` holds that content. |
 | `unwrap` | `false` | `true` also lifts every image that stands alone in its paragraph out of the `<p>`, with a title or without. |
 
 ### Package

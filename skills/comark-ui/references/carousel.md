@@ -1,4 +1,4 @@
-# Carousels
+# Carousels and galleries
 
 comark-carousel turns the blocks inside `::carousel` into slides that scroll and snap, with arrows, a counter, arrow keys, and zoom. Use it for a sequence the reader pages through in one place, such as the screens of a flow or one page at several widths.
 
@@ -18,6 +18,26 @@ comark-carousel turns the blocks inside `::carousel` into slides that scroll and
 - `:::slide`: one slide that holds several blocks. Its `title` heads the slide's zoomed view and doesn't show on the page. Once a carousel has a `:::slide`, the blocks outside every `:::slide` are dropped and reported.
 - A click zooms a slide, with the others in a strip below it. An image slide takes the image's alt text as its heading there.
 - Props can be bound, such as `:columns="2"`. A bound `zoom` or `title` reads only the document and its frontmatter, since each slide takes them while parsing.
+
+## Gallery
+
+`::gallery` is a wrapping grid of images, in the same package. Use it when the reader should see the images side by side, such as photos with a line each; a carousel is for a sequence paged one at a time, and a full-width image after another suits images that each need the room.
+
+```md
+::gallery{columns=3}
+![Two people in front of a temple by a river](a.jpg "18 Jul 2022. Wat Arun, Bangkok.")
+
+![A selfie by a stove](b.jpg)
+**3 Aug 2022.** Cooking class in Chiang Mai.
+
+![A beach at dusk](c.jpg)
+::
+```
+
+- Every image is one cell, a `<figure>`: separate paragraphs, or consecutive lines of one paragraph.
+- The caption is the image's title, or the inline content on the line under the image (bold, links, and code kept). Put nothing else on the image's own line. With both a title and a line, the line is the caption and the title is only a tooltip, so use one.
+- Put only images and their captions inside. Text, lists, and other blocks are dropped and reported. An image with no alt text is reported, so write alt text that says what the image shows, and the caption why it matters.
+- `columns` is `2` to `6`, default `3`; a narrow container drops columns by itself. Every image is cropped to one shape and opens whole in the zoomed view, which pages through the gallery's images.
 
 ## Choose the slides
 
