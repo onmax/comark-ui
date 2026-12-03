@@ -563,7 +563,7 @@ describe("columns", () => {
   it.each(["#album", ""])("keeps vote identity when only the layout changes (%s)", async (id) => {
     const poll = (columns: string) => {
       const props = [id, columns].filter(Boolean).join(" ");
-      return `::poll${props ? `{${props}}` : ""}\nWhich views?\n\n- [ ] ![Front view](front.jpg) Front\n- [ ] ![Side view](side.jpg) Side\n- [ ] ![Rear view](rear.jpg)\n- [ ] None of these\n::`;
+      return `::poll${props ? `{${props}}` : ""}\nWhich views?\n\n- [ ] ![Front view](front.jpg) Front\n- [ ] ![Side view](side.jpg) Side\n- [ ] ![Rear view](rear.jpg)${id ? "" : " Rear"}\n- [ ] None of these\n::`;
     };
     const row = (await run(poll(""))).html;
     const grid = (await run(poll("columns=2"))).html;
@@ -573,7 +573,15 @@ describe("columns", () => {
     expect(identity(grid)).toEqual(identity(row));
   });
 
-  it("gives image-only polls distinct generated IDs that do not depend on columns", async () => {
+  it("keeps the legacy generated ID and option keys for an unchanged image-only row poll", async () => {
+    const { html } = await run(
+      "::poll\nWhich photo should we use?\n\n- [ ] ![Temple](temple.jpg)\n- [ ] ![Beach](beach.jpg)\n::",
+    );
+    expect(html).toContain('data-quiz-id="poll-1uwab5l"');
+    expect(rows(html).map(({ key }) => key)).toEqual(["ztntfp", "ztntfp-2"]);
+  });
+
+  it("gives image-only polls distinct generated IDs in the card layout", async () => {
     const polls = (props: string) =>
       [
         ["temple.jpg", "beach.jpg"],
@@ -592,7 +600,8 @@ describe("columns", () => {
     const cards = await ids("{columns=2}");
     expect(cards).toHaveLength(2);
     expect(new Set(cards).size).toBe(2);
-    expect(await ids("")).toEqual(cards);
+    expect(cards).not.toContain("poll-1uwab5l");
+    expect(await ids("{columns=3}")).toEqual(cards);
   });
 
   it("keeps each picture's key when options with the same caption are reordered", async () => {

@@ -227,12 +227,12 @@ function pictureOf(option: Omit<Option, "key">) {
   if (!option.text) option.text = text(props.alt) || text(props.src);
 }
 
-function generatedId(kind: Kind, prompt: Node[], options: Option[]) {
+function generatedId(kind: Kind, prompt: Node[], options: Option[], cards: boolean) {
   const labels = [words(prompt), ...options.map((option) => option.text)];
-  const imageSources = options.map((option) =>
-    option.text ? "" : text(leadingPicture(option.label)?.image[1].src),
-  );
-  const seed = imageSources.some(Boolean)
+  const imageSources = cards
+    ? options.map((option) => (option.text ? "" : text(leadingPicture(option.label)?.image[1].src)))
+    : undefined;
+  const seed = imageSources?.some(Boolean)
     ? JSON.stringify([labels, imageSources])
     : labels.join("\n");
   return `${kind}-${hash(seed)}`;
@@ -424,7 +424,7 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
     keyCounts.set(baseKey, count);
     options.push({ ...read, key: count === 1 ? baseKey : `${baseKey}-${count}` });
   }
-  const id = written || generatedId(kind, prompt, options);
+  const id = written || generatedId(kind, prompt, options, columns !== undefined);
   if (columns) {
     for (const option of options) {
       const baseKey = hash(option.text);

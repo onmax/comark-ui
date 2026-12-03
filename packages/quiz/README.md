@@ -66,6 +66,8 @@ Which photos go in the album?
 ::
 ```
 
+Give a poll or question an explicit `#id` to keep its block ID when switching layouts. For a block without one, the generated ID uses the sources of captionless pictures in cards, but not in rows, where existing IDs are preserved.
+
 Only the HTML renderer exists, since the blocks need its script.
 
 ## Customize
