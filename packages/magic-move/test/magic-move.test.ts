@@ -1,6 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { defineComarkPlugin, parseMarkdown } from "comark";
-import shiki from "comark/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import { describe, expect, it } from "vite-plus/test";
 import magicMove, { components } from "../src/html.ts";
 

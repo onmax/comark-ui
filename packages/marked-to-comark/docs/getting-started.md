@@ -44,6 +44,8 @@ Inside an async function, `marked.parse(markdown)` becomes `await renderHtml(mar
 pnpm add comark @comark/html marked-to-comark
 ```
 
+In the package that owns the rewritten code, also install any plugins it imports: `@comark/plugin-shiki` for highlighting, `@comark/plugin-katex` for math, or `@comark/plugin-beautiful-mermaid` for diagrams.
+
 ## Streaming replies
 
 `comarkOptions()` turns Comark's auto-close off, since a file on disk is complete. For a reply that streams in, turn it back on, so unfinished Markdown renders as it will look once it's done:

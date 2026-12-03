@@ -26,8 +26,8 @@ export interface Mapping {
   use?: { name: string; from: string; named?: boolean };
   /** The plugin expression; `$options` is replaced with the original options when there are any. */
   call?: string;
-  /** The component `@comark/html` needs to draw the plugin's nodes, imported by name from `use.from`. */
-  component?: string;
+  /** The component `@comark/html` needs to draw the plugin's nodes, imported by name. */
+  component?: { name: string; from: string };
   note?: string;
   /** The comark-ui package for the same feature, styled and themed, when there is one; its markup differs from the remark plugin's. */
   ui?: string;
@@ -90,9 +90,9 @@ const port = (name: string, call: string, note?: string): Mapping => ({
 const unsupported = (note: string): Mapping => ({ kind: "unsupported", note });
 
 const shiki = plugin(
-  "highlight",
-  "comark/plugins/highlight",
-  "highlight()",
+  "shiki",
+  "@comark/plugin-shiki",
+  "shiki()",
   "Shiki highlighting. Theme options differ: pass Shiki theme registrations as `themes: { light, dark }`. Line-highlight meta is read from the fence.",
 );
 
@@ -139,20 +139,20 @@ const plugins = {
   "remark-math": {
     ...plugin(
       "math",
-      "@comark/html/plugins/math",
+      "@comark/plugin-katex",
       "math()",
-      "KaTeX options go in `math({ options })`; other renderers take `Math` from their own `plugins/math`.",
+      "KaTeX options go in `math({ options })`; other renderers take `Math` from `@comark/plugin-katex/vue`, `/react`, or `/svelte`.",
     ),
-    component: "Math",
+    component: { name: "Math", from: "@comark/plugin-katex/html" },
   },
   "rehype-katex": {
     ...plugin(
       "math",
-      "@comark/html/plugins/math",
+      "@comark/plugin-katex",
       "math()",
       "KaTeX renders through the `Math` component; KaTeX options go in `math({ options })`.",
     ),
-    component: "Math",
+    component: { name: "Math", from: "@comark/plugin-katex/html" },
   },
   "rehype-mathjax": unsupported(
     "Comark renders math with KaTeX; MathJax output has no counterpart.",
@@ -205,12 +205,12 @@ const plugins = {
   "@mapbox/rehype-prism": shiki,
   "gatsby-remark-prismjs": shiki,
   "remark-mermaid": {
-    ...plugin("mermaid", "@comark/html/plugins/mermaid", "mermaid()"),
-    component: "Mermaid",
+    ...plugin("mermaid", "@comark/plugin-beautiful-mermaid", "mermaid()"),
+    component: { name: "Mermaid", from: "@comark/plugin-beautiful-mermaid/html" },
   },
   "rehype-mermaid": {
-    ...plugin("mermaid", "@comark/html/plugins/mermaid", "mermaid()"),
-    component: "Mermaid",
+    ...plugin("mermaid", "@comark/plugin-beautiful-mermaid", "mermaid()"),
+    component: { name: "Mermaid", from: "@comark/plugin-beautiful-mermaid/html" },
   },
   "rehype-sanitize": unsupported(
     "Comark's security plugin keeps tags hast-util-sanitize's schema removes (scripts, iframes); a rewrite would weaken the sanitizing. Keep rehype-sanitize on the HTML Comark renders.",
@@ -248,8 +248,8 @@ const plugins = {
     "Path rewriting belongs to the build; resolve image paths before or after parsing.",
   ),
   "mdx-mermaid": {
-    ...plugin("mermaid", "@comark/html/plugins/mermaid", "mermaid()"),
-    component: "Mermaid",
+    ...plugin("mermaid", "@comark/plugin-beautiful-mermaid", "mermaid()"),
+    component: { name: "Mermaid", from: "@comark/plugin-beautiful-mermaid/html" },
   },
   "gatsby-remark-smartypants": plugin("punctuation", "comark/plugins/punctuation", "punctuation()"),
   "gatsby-remark-code-titles": builtin("Comark reads a fence's `[filename]` meta."),

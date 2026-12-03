@@ -600,7 +600,7 @@ function optionFinding(
       code: "MIC0107",
       params: {
         reason:
-          "a highlight function runs in markdown-it's fence renderer; pass the same function to `markdownItPlugin()` as shown in the docs, or use Comark's Shiki `highlight()`",
+          "a highlight function runs in markdown-it's fence renderer; pass the same function to `markdownItPlugin()` as shown in the docs, or use `shiki()` from `@comark/plugin-shiki`",
       },
     };
   if (name === "langPrefix" || name === "xhtmlOut" || name === "maxNesting")

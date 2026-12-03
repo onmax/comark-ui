@@ -1,10 +1,13 @@
 import { MarkdownClient, type MarkdownProps } from "@comark/react";
 import { createElement as h, Fragment, type ReactNode, useEffect } from "react";
+import { caret } from "comark/effects";
 import { addStyles } from "./client.ts";
 import { read, type Block, type MessagePart, type Step } from "./index.ts";
 
 export { read, valueText } from "./index.ts";
 export type { Block, MessagePart, Step, StepStatus, ToolValue } from "./index.ts";
+
+const effects = [caret()];
 
 type Of<Union, Kind> = Extract<Union, { kind: Kind }>;
 
@@ -40,7 +43,7 @@ export function MessageMarkdown({
   return h(
     "div",
     { className: "cht-text" },
-    h(MarkdownClient, { ...markdown, value, streaming, caret: streaming }),
+    h(MarkdownClient, { ...markdown, value, streaming, effects }),
   );
 }
 

@@ -141,7 +141,7 @@
     "yjs": "catalog:"
   },
   "peerDependencies": {
-    "@comark/html": "^0.9.0",
+    "@comark/html": "^0.10.0",
     "@tiptap/core": "^3.31.0",
     "@tiptap/extension-image": "^3.31.0",
     "@tiptap/extension-list": "^3.31.0",
@@ -149,7 +149,7 @@
     "@tiptap/pm": "^3.31.0",
     "@tiptap/starter-kit": "^3.31.0",
     "@tiptap/vue-3": "^3.31.0",
-    "comark": "^0.9.0",
+    "comark": "^0.10.0",
     "react": ">=18",
     "shiki": "^3.0.0 || ^4.0.0",
     "svelte": ">=5.20",

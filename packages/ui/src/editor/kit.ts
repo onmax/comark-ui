@@ -265,7 +265,20 @@ export const CriticComment = Node.create({
 export const ComarkKit = Extension.create<ComarkKitOptions>({
   name: "comarkKit",
   addOptions: () => ({ starterKit: {}, componentView: undefined }),
-  addGlobalAttributes: () => [{ types: typesWithProps, attributes: { props } }],
+  addGlobalAttributes: () => [
+    { types: typesWithProps, attributes: { props } },
+    {
+      types: ["bulletList", "orderedList", "taskList"],
+      attributes: {
+        loose: {
+          default: false,
+          parseHTML: (element: HTMLElement) => element.hasAttribute("data-comark-loose"),
+          renderHTML: (attrs: Record<string, unknown>) =>
+            attrs.loose ? { "data-comark-loose": "" } : {},
+        },
+      },
+    },
+  ],
   addExtensions() {
     const view = this.options.componentView;
     const drawn = (node: Node) => (view ? node.extend({ addNodeView: () => view }) : node);

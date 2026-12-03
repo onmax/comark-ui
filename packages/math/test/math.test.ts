@@ -247,7 +247,7 @@ describe("comark-mathml", () => {
   });
 
   it("takes the place of Comark's math plugin", async () => {
-    const { default: core } = await import("comark/plugins/math");
+    const { default: core } = await import("@comark/plugin-katex");
     expect(math().name).toBe(core().name);
     const html = await createHtmlRenderer({ plugins: [math(), core()], components })("$x$");
     expect(html).toContain('<span class="cmh"><math>');

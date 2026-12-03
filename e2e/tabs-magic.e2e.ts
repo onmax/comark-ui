@@ -1,6 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { expect, type Page, test } from "@playwright/test";
-import shiki from "comark/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import code, { components as codeComponents } from "../packages/code/src/html.ts";
 import tabs, { components } from "../packages/tabs/src/html.ts";
 

@@ -1,4 +1,5 @@
-import { parseFrontmatter, type ComarkPlugin } from "comark";
+import type { ComarkPlugin } from "comark";
+import { parseFrontmatter } from "comark/plugins/frontmatter";
 
 // `---` YAML (possibly empty), a fence with a language such as Eleventy's `---js`, or `+++` TOML.
 const BLOCK =

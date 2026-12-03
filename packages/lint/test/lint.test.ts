@@ -530,6 +530,28 @@ describe("comark/missing-alt", () => {
       expect.objectContaining({ rule: "comark/missing-alt", line: 3 }),
     ]);
   });
+
+  it("distinguishes empty image labels from explicit alt in each destination form", async () => {
+    const markdown = [
+      "![](<pond.png>)",
+      "![][pond]",
+      '![](pond.png){data-alt=""}',
+      '![](pond.png "A title (full)"){alt=""}',
+      '<img src="pond.png" alt=""> ![](pond.png)',
+      "<img src='pond.png'>",
+      "",
+      "[pond]: pond.png",
+    ].join("\n");
+    expect(
+      (await check(markdown)).map(({ rule, line, column }) => ({ rule, line, column })),
+    ).toEqual([
+      { rule: "comark/missing-alt", line: 1, column: 3 },
+      { rule: "comark/missing-alt", line: 2, column: 3 },
+      { rule: "comark/missing-alt", line: 3, column: 3 },
+      { rule: "comark/missing-alt", line: 5, column: 31 },
+      { rule: "comark/missing-alt", line: 6, column: 6 },
+    ]);
+  });
 });
 
 describe("comark/empty-link", () => {
@@ -619,7 +641,6 @@ describe("lint()", () => {
       crashed("comark/broken-anchor"),
       crashed("comark/unsafe-url"),
       crashed("comark/duplicate-id"),
-      crashed("comark/missing-alt"),
       crashed("comark/empty-link"),
       crashed("comark/broken-link"),
       ["comark/unclosed-block", "`::compare` opened on line 1 is never closed."],

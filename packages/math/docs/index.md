@@ -93,7 +93,7 @@ comarkUi({ math: { macros: { "\\R": "\\mathbb{R}" } } });
 
 ### From Comark's math plugin
 
-Remove `comark/plugins/math`, KaTeX's stylesheet, and its `Math` component when you add `comark-mathml`. Comark's plugin leaves the TeX in the tree for a component to typeset with KaTeX in the reader's browser. This one typesets while parsing, so the page loads no KaTeX.
+Remove `@comark/plugin-katex`, KaTeX's stylesheet, and its `Math` component when you add `comark-mathml`. Comark's plugin leaves the TeX in the tree for a component to typeset with KaTeX in the reader's browser. This one typesets while parsing, so the page loads no KaTeX.
 
 ### KaTeX's HTML
 
@@ -143,7 +143,7 @@ Each has its own rule in [Doctor](/doctor).
 
 ### Package
 
-comark-ui installs and registers `comark-mathml`. To use it alone, install it with Comark and a renderer, and register it instead of `comark/plugins/math`:
+comark-ui installs and registers `comark-mathml`. To use it alone, install it with Comark and a renderer, and register it instead of `@comark/plugin-katex`:
 
 ```sh
 pnpm add comark @comark/html comark-mathml

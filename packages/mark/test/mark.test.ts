@@ -1,7 +1,7 @@
 import { createHtmlRenderer } from "@comark/html";
 import { createMarkdownParser, parseMarkdown, type ParserOptions } from "comark";
 import footnotes from "comark/plugins/footnotes";
-import highlight from "comark/plugins/highlight";
+import shiki from "@comark/plugin-shiki";
 import { textContent } from "comark/utils";
 import { describe, expect, it } from "vite-plus/test";
 import mark from "../src/index.ts";
@@ -51,7 +51,7 @@ describe("comark-mark", () => {
     // highlights before its own plugins run.
     const source = "Pigeons[^1].\n\n[^1]: On the roof.";
     const { nodes } = await parseMarkdown(`\`\`\`md\n${source}\n\`\`\``, {
-      plugins: [highlight(), mark()],
+      plugins: [shiki(), mark()],
     });
     expect(textContent(nodes[0]!)).toBe(source);
   });

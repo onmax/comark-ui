@@ -196,7 +196,8 @@ export interface ContentSetup {
 function contentProfile(setups: Setup[], code = "") {
   const names = setups.flatMap((setup) => setup.plugins.map((plugin) => plugin.name));
   // Code `rewrite` already moved to Comark still says what the Markdown holds: its plugins replace remark's.
-  if (/["'](?:@comark\/html|comark)\/plugins\/math["']/.test(code)) names.push("remark-math");
+  if (/["'](?:@comark\/plugin-katex|(?:@comark\/html|comark)\/plugins\/math)["']/.test(code))
+    names.push("remark-math");
   // Astro, Docusaurus, Gatsby, and Nuxt Content read GFM on their own; a bare unified chain or react-markdown doesn't.
   const gfmByDefault = setups.some((setup) =>
     ["astro", "docusaurus", "gatsby", "nuxt"].includes(setup.host),

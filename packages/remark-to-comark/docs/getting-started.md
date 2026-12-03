@@ -52,6 +52,8 @@ A chain like `unified().use(remarkParse).use(remarkRehype).use(rehypeStringify).
 pnpm add comark @comark/html remark-to-comark
 ```
 
+In the package that owns the rewritten code, also install any plugins it imports: `@comark/plugin-shiki` for highlighting, `@comark/plugin-katex` for math, or `@comark/plugin-beautiful-mermaid` for diagrams.
+
 ## Check again
 
 ```sh

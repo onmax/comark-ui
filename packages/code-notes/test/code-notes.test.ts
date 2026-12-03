@@ -1,6 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
-import shiki from "comark/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import { describe, expect, it } from "vite-plus/test";
 import code, { components as codeComponents } from "../../code/src/html.ts";
 import notes, { components } from "../src/html.ts";
@@ -58,18 +58,18 @@ describe("comark-code-notes", () => {
     expect(html).toContain('class="cn-notes"');
   });
 
-  it("works on Shiki's lines when it runs first, and inside comark-code's block", async () => {
-    const html = flat(
-      await createHtmlRenderer({
-        plugins: [shiki(), code(), notes()],
-        components: { ...codeComponents, ...components },
-      })(fence),
-    );
-    expect(html).toContain('<div class="ck" data-comark-frame>');
-    expect(html).toMatch(
-      /<span class="line"[^>]*>(?:<span[^>]*>[^<]*<\/span>)+<a class="cn-marker"/,
-    );
-    expect(html).not.toContain("&lt;1&gt;");
+  it.each([
+    ["Shiki and Code Notes", () => [shiki(), notes()]],
+    ["Code Notes before Code", () => [shiki(), notes(), code()]],
+    ["Code before Code Notes", () => [shiki(), code(), notes()]],
+  ] as const)("keeps markers before a single line break with %s", async (_, plugins) => {
+    const html = await createHtmlRenderer({
+      plugins: plugins(),
+      components: { ...codeComponents, ...components },
+    })(fence.replace("```ts", "```ts showLineNumbers"));
+    const codeHtml = /<code[^>]*>([\s\S]*?)<\/code>/.exec(html)?.[1];
+    expect(codeHtml).toMatch(/<\/span><a class="cn-marker"[^>]*><\/a>\n<\/span><span/);
+    expect(codeHtml?.replace(/<[^>]*>/g, "")).toBe("const a = 1\nconst b = 2 // keep this");
   });
 
   it("reports Shiki after it, and still draws the markers", async () => {

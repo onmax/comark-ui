@@ -8,12 +8,12 @@
 Numbered notes on lines of code, as in Quarto and AsciiDoc: a `// <1>` comment at the end of a line becomes a marker, and the numbered list after the fence becomes its notes, each linked to its marker and back. A [Comark](https://comark.dev) plugin for HTML, Vue, React, and Svelte.
 
 ```sh
-pnpm add comark comark-code-notes
+pnpm add comark @comark/html @comark/plugin-shiki comark-code-notes
 ```
 
 ```ts
 import { createHtmlRenderer } from "@comark/html";
-import shiki from "@comark/html/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import codeNotes, { components } from "comark-code-notes/html";
 
 const render = createHtmlRenderer({ plugins: [shiki(), codeNotes()], components });

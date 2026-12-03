@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import type { ComarkPlugin, ElementNode, HeadingIdsOption, MarkdownDocument, Node } from "comark";
 import { parseMarkdown } from "comark";
+import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { isHtmlVoidElement } from "comark/utils";
 import { htmlTags } from "./html-tags.ts";
 import {
@@ -94,6 +95,7 @@ type Token = {
   map: [number, number] | null;
   content: string;
   children: Token[] | null;
+  attrs: [string, string][] | null;
 };
 
 type Block = { name: string; line: number; column: number };
@@ -265,7 +267,7 @@ function checkDocument({ source, found, parsed }: Document, options: LintOptions
     check("comark/broken-anchor", () => brokenAnchors(document.nodes, source));
     check("comark/unsafe-url", () => unsafeUrls(document.nodes, source));
     check("comark/duplicate-id", () => duplicateIds(document.nodes, source, options.headingIds));
-    check("comark/missing-alt", () => missingAlts(document.nodes, source));
+    check("comark/missing-alt", () => missingAlts(document.nodes, source, tokens, offset));
     check("comark/empty-link", () => emptyLinks(document.nodes, source));
     check("comark/plugin-issue", () =>
       pluginIssues(
@@ -292,11 +294,16 @@ async function parse(
       tokens = state.tokens as Token[];
     },
   };
-  const run = async (markdown: string, offset: number) => ({
-    document: await parseMarkdown(markdown, { plugins: [...plugins, probe], headingIds }),
-    tokens,
-    offset,
-  });
+  // Comark's frontmatter plugin now drops invalid YAML with a console warning, so the linter parses it first to report
+  // it. Its security plugin would strip the unsafe URLs this linter reports, so a plugin of the same name replaces it.
+  const run = async (markdown: string, offset: number) => {
+    parseFrontmatter(markdown);
+    const document = await parseMarkdown(markdown, {
+      plugins: [{ name: "security" }, ...plugins, probe],
+      headingIds,
+    });
+    return { document, tokens, offset };
+  };
   try {
     // Comark strips the frontmatter up to the closing `---`, so token line 0 is that line.
     // Its own `parsedLines` miscounts when the YAML starts on the first line.
@@ -993,18 +1000,10 @@ function duplicateIds(nodes: Node[], source: Source, headingIds?: HeadingIdsOpti
   return found;
 }
 
-function missingAlts(nodes: Node[], source: Source): Finding[] {
+function missingAlts(nodes: Node[], source: Source, tokens: Token[], offset: number): Finding[] {
   const locate = locator(source);
   const found: Finding[] = [];
-  const occurrences = new Map<string, number>();
-  for (const [tag, attributes] of elements(nodes)) {
-    const src = rawText(attributes.src);
-    const nth = occurrences.get(src) ?? 0;
-    if (src) occurrences.set(src, nth + 1);
-    // An empty `alt`, written `{alt=""}` or in HTML, marks an image as decoration on purpose.
-    if (tag !== "img" || !src || attributes.alt !== undefined) continue;
-    const at = findAny(source, [`](${src}`, `src="${src}"`, `src='${src}'`, `src=${src}`], { nth });
-    const { line, column } = at ?? locate(`](${src}`, src);
+  const report = (src: string, { line, column }: { line: number; column?: number }) => {
     found.push({
       rule: "comark/missing-alt",
       line,
@@ -1012,6 +1011,40 @@ function missingAlts(nodes: Node[], source: Source): Finding[] {
       message: `The image \`${src}\` on line ${line} has no alt text, so screen readers skip it or read its file name.`,
       fix: `Describe what it shows between the brackets, as in \`![Pigeons on the roof](${src})\`, or add \`{alt=""}\` after it if it's only decoration.`,
     });
+  };
+  let range: [number, number] | null = null;
+  for (const token of tokens) {
+    range = token.map ?? range;
+    if (token.type !== "inline" || !range) continue;
+    const from = range[0] + offset;
+    const to = range[1] + offset;
+    let nth = 0;
+    for (const [index, child] of (token.children ?? []).entries()) {
+      if (child.type !== "image" || child.content !== "") continue;
+      const at = find(source, "![]", { from, to, nth: nth++ });
+      const props = token.children?.[index + 1];
+      if (
+        props?.type === "mdc_inline_props" &&
+        props.attrs?.some(([key]) => key === "alt" || key === ":alt")
+      )
+        continue;
+      const src = child.attrs?.find(([key]) => key === "src")?.[1];
+      if (src)
+        report(src, at ? { line: at.line, column: at.column + 2 } : { line: from + 1, column: 1 });
+    }
+  }
+  const occurrences = new Map<string, number>();
+  for (const [tag, attributes] of elements(nodes)) {
+    if (tag !== "img") continue;
+    const src = rawText(attributes.src);
+    if (!src) continue;
+    const nth = occurrences.get(src) ?? 0;
+    if (attributes.$?.html) occurrences.set(src, nth + 1);
+    if (attributes.alt === undefined)
+      report(
+        src,
+        findAny(source, [`src="${src}"`, `src='${src}'`, `src=${src}`], { nth }) ?? locate(src),
+      );
   }
   return found;
 }

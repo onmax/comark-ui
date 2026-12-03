@@ -1,6 +1,6 @@
 // The plugins an example renders with, shared by docs/build.ts and the component gallery's editor, so an example
 // edited in the browser renders as its page does.
-import shiki from "@comark/html/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import type { IconOptions } from "comark-icon";
 import dark from "shiki/themes/github-dark-default.mjs";
 import light from "shiki/themes/github-light-high-contrast.mjs";

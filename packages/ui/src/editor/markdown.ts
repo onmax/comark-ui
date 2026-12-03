@@ -5,7 +5,7 @@ import attributes from "comark/plugins/attributes";
 import components from "comark/plugins/components";
 import frontmatterPlugin from "comark/plugins/frontmatter";
 import taskList from "comark/plugins/task-list";
-import { parseFrontmatter } from "comark/parse";
+import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { renderFrontmatter, renderMarkdown } from "comark/render";
 import {
   between,
@@ -138,6 +138,7 @@ const node = (
 /** Set when the document holds something the schema can't keep, so writing it back would change it. */
 interface Reading {
   lossy: boolean;
+  looseLists: Set<Props>;
 }
 
 function readBlocks(children: AstNode[], reading: Reading): JSONContent[] {
@@ -282,12 +283,14 @@ function readList(
   reading: Reading,
 ): JSONContent {
   const items = children.filter(isElement);
+  const loose = reading.looseLists.has(props);
+  const spacing = loose ? { loose } : {};
   // Tiptap's task list is a bullet list, so an ordered one would come back as `::ol{.contains-task-list}`.
   if (tag === "ol" && items.some(isTaskItem)) reading.lossy = true;
   if (tag === "ul" && items.length && items.every(isTaskItem))
     return node(
       "taskList",
-      withProps({}, rest(withoutClass(props, "contains-task-list"))),
+      withProps(spacing, rest(withoutClass(props, "contains-task-list"))),
       items.map((item) => readTaskItem(item, reading)),
     );
   const listItems = items.map((item) => {
@@ -296,11 +299,11 @@ function readList(
     if (blocks[0]?.type !== "paragraph") blocks.unshift({ type: "paragraph" });
     return node("listItem", withProps({}, rest(item[1])), blocks);
   });
-  if (tag === "ul") return node("bulletList", withProps({}, rest(props)), listItems);
+  if (tag === "ul") return node("bulletList", withProps(spacing, rest(props)), listItems);
   const start = Number(props.start ?? 1);
   return node(
     "orderedList",
-    withProps(start === 1 ? {} : { start }, rest(props, "start")),
+    withProps(start === 1 ? spacing : { ...spacing, start }, rest(props, "start")),
     listItems,
   );
 }
@@ -455,6 +458,27 @@ function writeBlocks(content: JSONContent[] = []): AstNode[] {
   return content.flatMap(writeBlock);
 }
 
+/** A list item's blocks, its first paragraph unwrapped the way Comark reads a tight list, which it writes tight. */
+function itemBlocks(content: JSONContent[] = [], loose = false): AstNode[] {
+  const blocks = writeBlocks(content);
+  const [first, ...after] = blocks;
+  if (!loose && isElement(first) && first[0] === "p" && !Object.keys(first[1]).length)
+    return [...childrenOf(first), ...after];
+  return blocks;
+}
+
+function writeItems(content: JSONContent[] = [], loose = false): AstNode[] {
+  return content.map((item, index) => {
+    const li: ElementNode = ["li", propsOf(item.attrs), ...itemBlocks(item.content, loose)];
+    const handler = item.type === "taskItem" ? task(Boolean(item.attrs?.checked)) : undefined;
+    if (!handler && !loose) return li;
+    return own(li, async (node, state, parent) => {
+      const written = await (handler ?? state.handlers.li)(node, state, parent);
+      return loose && index < content.length - 1 ? `${written}\n` : written;
+    });
+  });
+}
+
 function writeBlock(json: JSONContent): AstNode[] {
   const props = propsOf(json.attrs);
   const attrs = json.attrs ?? {};
@@ -479,20 +503,37 @@ function writeBlock(json: JSONContent): AstNode[] {
       return [code.trimEnd() === code ? pre : own(pre, trailingLines)];
     }
     case "bulletList":
-      return [["ul", props, ...writeBlocks(json.content)]];
+      return [["ul", props, ...writeItems(json.content, attrs.loose === true)]];
     case "orderedList": {
       const start = Number(attrs.start ?? 1);
-      return [["ol", start === 1 ? props : { ...props, start }, ...writeBlocks(json.content)]];
+      return [
+        [
+          "ol",
+          start === 1 ? props : { ...props, start },
+          ...writeItems(json.content, attrs.loose === true),
+        ],
+      ];
     }
     case "listItem":
-      return [["li", props, ...writeBlocks(json.content)]];
+      return [["li", props, ...itemBlocks(json.content)]];
     case "taskList":
-      return [["ul", withClass(props, "contains-task-list"), ...writeBlocks(json.content)]];
+      return [
+        [
+          "ul",
+          withClass(props, "contains-task-list"),
+          ...writeItems(json.content, attrs.loose === true),
+        ],
+      ];
     case "taskItem":
-      return [own(["li", props, ...writeBlocks(json.content)], task(Boolean(attrs.checked)))];
+      return [own(["li", props, ...itemBlocks(json.content)], task(Boolean(attrs.checked)))];
     case "table":
       return [writeTable(json, props)];
     case "comarkBlock": {
+      const [only, ...more] = json.content ?? [];
+      // The reader wraps raw HTML's inline content, such as the text after a `<summary>`, in a paragraph. Comark
+      // writes a paragraph in HTML between blank lines, which would read back as one.
+      if (isHtml(props) && only?.type === "paragraph" && !more.length && !only.attrs)
+        return [[String(attrs.name), props, ...writeInline(only.content)]];
       const component: ElementNode = [
         String(attrs.name),
         props,
@@ -696,13 +737,37 @@ export interface EditorDocument {
   lossy: boolean;
 }
 
+function* lists(nodes: AstNode[]): Generator<ElementNode> {
+  for (const node of nodes) {
+    if (!isElement(node)) continue;
+    if (node[0] === "ul" || node[0] === "ol") yield node;
+    yield* lists(childrenOf(node));
+  }
+}
+
 /** Reads Markdown into the editor's document, as a page that parses it with `page` reads it. */
 export async function fromMarkdown(
   markdown: string,
   page: PageParser = {},
 ): Promise<EditorDocument> {
-  const tree = await parseMarkdown(markdown, readOptionsFor(page));
-  const reading: Reading = { lossy: false };
+  const options = readOptionsFor(page);
+  const tree = await parseMarkdown(markdown, options);
+  const reading: Reading = { lossy: false, looseLists: new Set() };
+  const wrapped = lists(tree.nodes);
+  let list = wrapped.next();
+  if (!list.done) {
+    const rendered = await parseMarkdown(markdown, { ...options, autoUnwrap: true });
+    for (const renderedList of lists(rendered.nodes)) {
+      if (list.done) break;
+      if (
+        childrenOf(renderedList).some(
+          (item) => isElement(item) && isElement(item[2]) && item[2][0] === "p",
+        )
+      )
+        reading.looseLists.add(list.value[1]);
+      list = wrapped.next();
+    }
+  }
   const content = readBlocks(tree.nodes, reading);
   return {
     doc: { type: "doc", content: content.length ? content : [{ type: "paragraph" }] },

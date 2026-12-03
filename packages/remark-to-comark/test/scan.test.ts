@@ -108,7 +108,7 @@ describe("rewriteSource", () => {
     const { code, rewrites } = rewriteSource(source, "a.ts");
     expect(rewrites).toEqual([{ file: "a.ts", line: 6, rewritten: true }]);
     expect(code).toBe(
-      `import math, { Math } from "@comark/html/plugins/math";\nimport { renderHtml } from "@comark/html";\nimport { comarkOptions } from "remark-to-comark/setup";\n\nexport async function toHtml(markdown: string) {\n  const result = await renderHtml(markdown, { ...comarkOptions({ plugins: [math()], html: false, gfm: false, frontmatter: false }), components: { Math } });\n  return result.toString();\n}\n`,
+      `import math from "@comark/plugin-katex";\nimport { Math } from "@comark/plugin-katex/html";\nimport { renderHtml } from "@comark/html";\nimport { comarkOptions } from "remark-to-comark/setup";\n\nexport async function toHtml(markdown: string) {\n  const result = await renderHtml(markdown, { ...comarkOptions({ plugins: [math()], html: false, gfm: false, frontmatter: false }), components: { Math } });\n  return result.toString();\n}\n`,
     );
   });
 

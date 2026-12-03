@@ -20,7 +20,7 @@ const panes = [
   { file: themeFile, label: "Theme", slot: "theme" },
 ];
 const languages = [
-  () => import("comark/plugins/shiki/language-comark").then((module) => module.comarkLanguages),
+  () => import("@comark/plugin-shiki/language-comark").then((module) => module.comarkLanguages),
   () => import("shiki/langs/json.mjs"),
 ];
 

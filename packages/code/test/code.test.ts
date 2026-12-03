@@ -1,5 +1,5 @@
 import { createHtmlRenderer } from "@comark/html";
-import shiki from "@comark/html/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import { parseMarkdown } from "comark";
 import tabs, { components as tabsComponents } from "comark-tabs/html";
 import { describe, expect, it } from "vite-plus/test";

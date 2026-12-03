@@ -1,6 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { expect, type Page, test } from "@playwright/test";
-import shiki from "comark/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import magicMove, { components } from "../packages/magic-move/src/html.ts";
 
 const render = createHtmlRenderer({ plugins: [magicMove(), shiki()], components });

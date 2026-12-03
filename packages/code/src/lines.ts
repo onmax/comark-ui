@@ -282,10 +282,13 @@ export function lines(pre: ElementNode, split: boolean, issues: Issue[]): boolea
     for (const key of markers) if (covers(marks[key], number)) classes.push(`ck-${key}`);
     // Comark's inline `display` on each line would beat the stylesheet that makes lines blocks.
     const { style: _, class: __, ...rest } = line[1];
+    const own = childrenOf(line);
+    // Shiki ends each line but the last with its newline; it goes back once below, after any fold moves the line.
+    if (own.at(-1) === "\n") own.pop();
     return [
       "span",
       { ...rest, class: classes.join(" "), ...(numbers && { "data-line": `${start + at}` }) },
-      ...childrenOf(line),
+      ...own,
       ...(number < count ? ["\n"] : []),
     ];
   });

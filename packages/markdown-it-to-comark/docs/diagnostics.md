@@ -47,7 +47,7 @@ The same code covers a function of yours that configures an instance it's given 
 
 ## mic0107
 
-**An option that doesn't carry over as written.** A `highlight` function runs in markdown-it's fence renderer: register it as a plugin, `markdownItPlugin((md) => md.set({ highlight }))`, or use Comark's Shiki `highlight()` from `comark/plugins/highlight`. `langPrefix` and `xhtmlOut` change only markdown-it's HTML strings. An option held in a variable can't be read; write it as a literal.
+**An option that doesn't carry over as written.** A `highlight` function runs in markdown-it's fence renderer: register it as a plugin, `markdownItPlugin((md) => md.set({ highlight }))`, or use Comark's `shiki()` from `@comark/plugin-shiki`. `langPrefix` and `xhtmlOut` change only markdown-it's HTML strings. An option held in a variable can't be read; write it as a literal.
 
 ## mic0201
 

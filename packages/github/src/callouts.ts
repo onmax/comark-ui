@@ -158,8 +158,14 @@ function fromBlock(node: ElementNode, walk: Walk): ElementNode {
   }
   const children = childrenOf(node);
   const slot = children.find((child) => isSlot(child, "title"));
+  // Comark unwraps a slot's one paragraph, so empty boundaries keep its text out of the paragraph before it.
+  const boundary: ElementNode = [BLOCK_BOUNDARY, {}];
   const body = children.flatMap((child) =>
-    child === slot ? [] : isSlot(child, "default") ? childrenOf(child) : [child],
+    child === slot
+      ? []
+      : isSlot(child, "default")
+        ? [boundary, ...childrenOf(child), boundary]
+        : [child],
   );
   const title = (slot && textContent(slot).trim()) || text(attrs.title) || walk.titles[type];
   const normalized: Node[] = [];

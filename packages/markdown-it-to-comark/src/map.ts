@@ -109,8 +109,8 @@ const plugins = {
   ),
   "@shikijs/markdown-it": {
     kind: "plugin",
-    use: { name: "highlight", from: "comark/plugins/highlight" },
-    call: "highlight()",
+    use: { name: "shiki", from: "@comark/plugin-shiki" },
+    call: "shiki()",
     note: "Shiki highlighting. Theme options differ: pass Shiki theme registrations as `themes: { light, dark }`.",
   },
   "markdown-it-include": unsupported(

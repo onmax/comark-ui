@@ -1,6 +1,6 @@
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
-import shiki from "comark/plugins/shiki";
+import shiki from "@comark/plugin-shiki";
 import { describe, expect, it } from "vite-plus/test";
 import diffPlugin, { components } from "../src/html.ts";
 
