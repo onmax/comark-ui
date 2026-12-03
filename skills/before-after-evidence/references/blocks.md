@@ -55,7 +55,7 @@ Two fenced blocks inside, the file before and after, starting at the same line.
 
 ## `::pull`
 
-The pull request's whole diff, closed until the reader opens it. Paste `git diff --default-prefix origin/main...HEAD` into the fence as it is; wrap it in more backticks than any fence inside the diff.
+The pull request's whole diff, closed until the reader opens it. Paste `git diff --src-prefix=a/ --dst-prefix=b/ origin/main...HEAD` into the fence as it is; wrap it in more backticks than any fence inside the diff.
 
 `````md
 ::pull{title="Code changes" href="https://github.com/acme/app/pull/218"}

@@ -1,4 +1,4 @@
-Only a `::pull` draws its scopes. A `:::scope` anywhere else renders nothing.
+Only a `::pull` draws its scopes, and only the ones directly inside it. A `:::scope` anywhere else, even inside another scope of the same `::pull`, renders nothing.
 
 ::incorrect
 ````md

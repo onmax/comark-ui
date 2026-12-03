@@ -57,7 +57,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 
 ## Features
 
-- Paste `git diff` output as it is: every file, hunk, rename, new and deleted file comes out of it.
+- Paste `git diff` output as it is: every file, hunk, rename, new and deleted file comes out of it, and a line git marks with `\ No newline at end of file` ends in a marker that says so.
 - Each file is highlighted in its own language, with the words that changed between a removed and an added line a shade deeper, as in [Diff](/diff).
 - The block starts closed, a one-line card with the title and the counts, so a long change doesn't push the rest of the page down.
 - Open, it reads like a review guide: `:::scope` groups files by what they do together, and each scope opens with a line on why, then shows a tree of its files beside the changes. The tree sizes each file from XS to XL by the lines it changes, so the heavy ones stand out.
@@ -85,7 +85,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 ::
 
 > [!NOTE]
-> For a pull request, take the diff against the branch it merges into: `git diff --default-prefix origin/main...HEAD`. Wrap the fence in four backticks when the diff itself holds a fence.
+> For a pull request, take the diff against the branch it merges into: `git diff --src-prefix=a/ --dst-prefix=b/ origin/main...HEAD`. The prefixes keep git's `a/` and `b/` even where a config such as `diff.noprefix` changes them, in any version of git. Wrap the fence in four backticks when the diff itself holds a fence.
 
 ### Title
 
@@ -168,8 +168,8 @@ The block is a native `<details>`, and so is each file, so a keyboard opens them
 The plugin adds every problem to `meta.issues`, as [Validation](/guide/validation) describes:
 
 - A `::pull` with no git diff inside.
-- A code block inside a `::pull` that isn't a git diff.
-- A `:::scope` with no title, or one outside a `::pull`.
+- A code block inside a `::pull` that isn't a git diff, or a git diff with a line git doesn't print, such as a note pasted between its files.
+- A `:::scope` with no title, or one that isn't directly inside a `::pull`, such as a scope inside another scope.
 - A prop `::pull` or `:::scope` doesn't read.
 
 Each kind has its own rule in [Doctor](/doctor).
@@ -196,6 +196,7 @@ The block uses the same tokens and variables as a [Diff](/diff#theme), set on `.
 | `.cd-status` | A file's letter in its head, A, M, D, or R, with the status in `data-status` |
 | `details.cd-pull-file` | A file, with its path in `data-path` |
 | `.cd-pull-file-head` | A file's summary: its `.cd-path` with `.cd-dir` and `.cd-name`, its counts, and its `.cd-status` |
-| `tr.cd-hunk` | Where a hunk starts, with the function git names |
+| `tr.cd-hunk` | Where a hunk starts, with the function git names and its first line numbers in `data-old` and `data-new` |
 | `tr.cd-del`, `tr.cd-add`, `tr.cd-same` | A line, with its line numbers in `data-old` and `data-new`; `.cd-num` shows the old one on a removed line and the new one otherwise |
+| `.cd-eof` | The marker after a line git says ends its file without a newline |
 | `.cd-chevron` | The chevron a block or file turns |
