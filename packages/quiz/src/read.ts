@@ -201,11 +201,17 @@ const isBlank = (node: Node) => {
   return line !== undefined ? !line.trim() : isElement(node) && node[0] === "br";
 };
 
+function leadingPicture(label: Node[]) {
+  const at = label.findIndex((node) => !isBlank(node));
+  const image = label[at];
+  if (isElement(image) && image[0] === "img") return { at, image };
+}
+
 // An option that starts with an image is a picture card: the image leaves the label, which becomes the caption.
 function pictureOf(option: Omit<Option, "key">) {
-  const at = option.label.findIndex((node) => !isBlank(node));
-  const image = option.label[at];
-  if (!isElement(image) || image[0] !== "img") return;
+  const picture = leadingPicture(option.label);
+  if (!picture) return;
+  const { at, image } = picture;
   const [, props] = image;
   // A card's whole surface picks the option, so its picture can't open a zoom of its own. `zoom` is for a zoom plugin
   // that runs after this one; the rest undoes one that ran before.
@@ -219,6 +225,17 @@ function pictureOf(option: Omit<Option, "key">) {
   option.picture = image;
   option.label = caption;
   if (!option.text) option.text = text(props.alt) || text(props.src);
+}
+
+function generatedId(kind: Kind, prompt: Node[], options: Option[]) {
+  const labels = [words(prompt), ...options.map((option) => option.text)];
+  const imageSources = options.map((option) =>
+    option.text ? "" : text(leadingPicture(option.label)?.image[1].src),
+  );
+  const seed = imageSources.some(Boolean)
+    ? JSON.stringify([labels, imageSources])
+    : labels.join("\n");
+  return `${kind}-${hash(seed)}`;
 }
 
 /** `columns`: how many cards a row holds, 2 to 6, and `true` for the default. */
@@ -407,9 +424,7 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
     keyCounts.set(baseKey, count);
     options.push({ ...read, key: count === 1 ? baseKey : `${baseKey}-${count}` });
   }
-  const id =
-    written ||
-    `${kind}-${hash([words(prompt), ...options.map((option) => option.text)].join("\n"))}`;
+  const id = written || generatedId(kind, prompt, options);
   if (columns) {
     for (const option of options) {
       const baseKey = hash(option.text);

@@ -573,6 +573,28 @@ describe("columns", () => {
     expect(identity(grid)).toEqual(identity(row));
   });
 
+  it("gives image-only polls distinct generated IDs that do not depend on columns", async () => {
+    const polls = (props: string) =>
+      [
+        ["temple.jpg", "beach.jpg"],
+        ["forest.jpg", "mountain.jpg"],
+      ]
+        .map(
+          ([first, second]) =>
+            `::poll${props}\nWhich photo should we use?\n\n- [ ] ![Photo 1](${first})\n- [ ] ![Photo 2](${second})\n::`,
+        )
+        .join("\n\n");
+    const ids = async (props: string) =>
+      Array.from(
+        (await run(polls(props))).html.matchAll(/data-quiz-id="([^"]+)"/g),
+        ([, id]) => id,
+      );
+    const cards = await ids("{columns=2}");
+    expect(cards).toHaveLength(2);
+    expect(new Set(cards).size).toBe(2);
+    expect(await ids("")).toEqual(cards);
+  });
+
   it("keeps each picture's key when options with the same caption are reordered", async () => {
     const front = "- [ ] ![Front view](front.jpg) Proposal";
     const side = "- [ ] ![Side view](side.jpg) Proposal";
