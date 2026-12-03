@@ -1,5 +1,5 @@
 import { createHtmlRenderer } from "@comark/html";
-import { createMarkdownParser, parseMarkdown, type ComarkPlugin, type ParserOptions } from "comark";
+import { createMarkdownParser, parseMarkdown, type ParserOptions } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import zoom from "../../zoom/src/index.ts";
 import { html } from "../../github/src/raw-html.ts";
@@ -12,7 +12,7 @@ const render = async (
   markdown: string,
   options: FigureOptions = {},
   parser: ParserOptions = {},
-  plugins: ComarkPlugin[] = [figure(options)],
+  plugins: ParserOptions["plugins"] = [figure(options)],
 ) => flat(await createHtmlRenderer({ ...parser, plugins })(markdown));
 const captioned = (caption: string, image = '<img src="duck.png" alt="A duck">') =>
   `<figure>${image}<figcaption>${caption}</figcaption></figure>`;

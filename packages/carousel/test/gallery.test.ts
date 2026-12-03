@@ -106,6 +106,24 @@ describe("::gallery", () => {
     expect(html).toBe(gallery(cell('<img src="a.jpg" alt="A">', "", "", "https://example.com/a")));
   });
 
+  it("keeps plain and linked pictures with figure unwrapping in either plugin order", async () => {
+    const source = "::gallery\n![Duck](duck.png)\n\n[![Goose](goose.png)](/goose)\n::";
+    const unwrap = figure({ unwrap: true });
+    for (const plugins of [
+      [unwrap, carousel()],
+      [carousel(), unwrap],
+    ]) {
+      expect((await parseMarkdown(source, { plugins })).meta.issues).toEqual([]);
+      const html = flat(await createHtmlRenderer({ plugins, components })(source));
+      expect(html).toContain(
+        gallery(
+          cell('<img src="duck.png" alt="Duck">') +
+            cell('<img src="goose.png" alt="Goose">', "", "", "/goose"),
+        ),
+      );
+    }
+  });
+
   it("defaults to three columns and accepts 2 to 6, plain or bound", async () => {
     expect(await body("::gallery\n![A](a.jpg)\n::")).toContain('data-gallery-columns="3"');
     expect(await body("::gallery{columns=5}\n![A](a.jpg)\n::")).toContain(

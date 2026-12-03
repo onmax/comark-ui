@@ -72,7 +72,8 @@ export function gallery(node: ElementNode, walk: Walk) {
           picture,
           isElement(caption) && caption[0] === "figcaption" ? childrenOf(caption) : [],
         );
-    } else drop(describe(child), WHY);
+    } else if (isPicture(child)) cellOf(child, []);
+    else drop(describe(child), WHY);
   }
   if (!cells.length)
     add(
