@@ -45,6 +45,7 @@ export interface Pull {
 
 /** The word a file fence carries its hunks in, so the renderer can put each line back in its hunk. */
 const META = "cd-pull";
+const SUBMODULE = "cd-pull-submodule";
 /**
  * The word on the fence after a file's, holding the code before the change. Shiki reads each side on its own, so a
  * removed line that opens a string or a comment doesn't color the added lines after it.
@@ -126,8 +127,8 @@ export function splitFences(tokens: Token[]) {
     else if (token.type === "mdc_block_close" && token.tag === "pull") depth--;
     if (!depth || token.type !== "fence" || !/^(?:diff|patch)(?:\s|$)/i.test(token.info.trim()))
       continue;
-    const files = readUnified(token.content);
-    if (!files.length) continue;
+    const { files, submodules } = readUnified(token.content);
+    if (!files.length && !submodules.size) continue;
     // SAFETY: a copy of a markdown-it token, made from its own prototype, is a token with the same fields.
     const fence = (info: string, code: string[]) =>
       Object.assign(Object.create(Object.getPrototypeOf(token)) as Token, token, {
@@ -144,6 +145,8 @@ export function splitFences(tokens: Token[]) {
       const side = (skip: string) => file.code.filter((_, at) => kinds[at] !== skip);
       return [fence(info, side("d")), fence(`${language} ${OLD}`, side("a"))];
     });
+    for (const path of submodules)
+      fences.push(fence(`text ${SUBMODULE}="${encodeURIComponent(path)}"`, []));
     tokens.splice(at, 1, ...fences);
     at += fences.length - 1;
   }
@@ -152,6 +155,17 @@ export function splitFences(tokens: Token[]) {
 function decode(pre: ElementNode) {
   const match = new RegExp(`(?:^|\\s)${META}="([^"]*)"`).exec(text(pre[1].meta));
   return match ? decodeText(match[1]!) : undefined;
+}
+
+function submoduleOf(node: Node) {
+  if (!isElement(node) || node[0] !== "pre") return;
+  const match = new RegExp(`(?:^|\\s)${SUBMODULE}="([^"]+)"`).exec(text(node[1].meta));
+  if (!match) return;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    return undefined;
+  }
 }
 
 // A code block that isn't a diff's file is reported and left out, rather than shown as the scope's summary.
@@ -298,8 +312,14 @@ export function checkPulls(nodes: Node[], issues: Issue[]) {
     const files = filesIn(nodes);
     for (const pre of nodes) {
       if (!isElement(pre) || pre[0] !== "pre") continue;
+      const submodule = submoduleOf(pre);
       const unread = files.has(pre) && decode(pre)!.unread;
-      if (unread)
+      if (submodule)
+        issues.push({
+          rule: "comark/diff/pull-unreadable-diff",
+          message: `${block}: it can't draw the submodule summary for \`${submodule}\`. Regenerate the diff with \`git diff --submodule=short\`.`,
+        });
+      else if (unread)
         issues.push({
           rule: "comark/diff/pull-unreadable-diff",
           message: `${block}: the diff of \`${decode(pre)!.path}\` holds a line git doesn't print, ${JSON.stringify(unread)}. Paste \`git diff\` output as it is, with nothing added between its lines.`,
@@ -320,11 +340,12 @@ export function checkPulls(nodes: Node[], issues: Issue[]) {
         const block = `\`::pull\` ${++pulls}`;
         unknown(node, PULL_PROPS, block, issues);
         checkFences(children, block);
+        const hasDiff = (child: Node) => fileOf(child) || submoduleOf(child);
         if (
           !children.some(
             (child) =>
-              fileOf(child) ||
-              (isElement(child) && child[0] === "scope" && childrenOf(child).some(fileOf)),
+              hasDiff(child) ||
+              (isElement(child) && child[0] === "scope" && childrenOf(child).some(hasDiff)),
           )
         )
           issues.push({

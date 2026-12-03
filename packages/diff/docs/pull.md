@@ -85,7 +85,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 ::
 
 > [!NOTE]
-> For a pull request, take the diff against the branch it merges into: `git diff --src-prefix=a/ --dst-prefix=b/ origin/main...HEAD`. The prefixes keep git's `a/` and `b/` even where a config such as `diff.noprefix` changes them, in any version of git. Wrap the fence in four backticks when the diff itself holds a fence.
+> For a pull request, take the diff against the branch it merges into: `LC_ALL=C git diff --src-prefix=a/ --dst-prefix=b/ --submodule=short origin/main...HEAD`. The prefixes keep git's `a/` and `b/` even when `diff.noprefix` is set, and `--submodule=short` keeps submodule changes in the same patch format even when `diff.submodule` is set. `LC_ALL=C` keeps the no-newline marker in English. Wrap the fence in four backticks when the diff itself holds a fence.
 
 ### Title
 

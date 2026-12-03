@@ -250,6 +250,9 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
     ]);
     const after = await run(pull("", `${fence}diff\n${patch("Looks good to me\n")}${fence}`));
     expect(Object.values(after.rules ?? {})).toEqual(["comark/diff/pull-unreadable-diff"]);
+    const note = await run(pull("", `${fence}diff\n${patch("\\ Reviewer note\n")}${fence}`));
+    expect(Object.values(note.rules ?? {})).toEqual(["comark/diff/pull-unreadable-diff"]);
+    expect(note.html).not.toContain('class="cd-eof"');
     const signed = await run(pull("", `${fence}diff\n${patch("-- \n2.43.0\n\n")}${fence}`));
     expect(signed.issues).toEqual([]);
     const binary = await run(
@@ -332,5 +335,20 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
       "comark/diff/scope-missing-title",
       "comark/diff/scope-outside-pull",
     ]);
+  });
+
+  it("reports a submodule summary separately, even in a diff with no regular files", async () => {
+    const summary = "Submodule deps/my lib 5e4f3ad..9719442:\n  > Update dependency\n";
+    for (const patch of [summary, `${gitDiff}${summary}${gitDiff.replaceAll("src/", "later/")}`]) {
+      const { rules, issues, html } = await run(pull("", `${fence}diff\n${patch}${fence}`));
+      expect(Object.values(rules ?? {})).toEqual(["comark/diff/pull-unreadable-diff"]);
+      expect(issues?.[0]).toContain("submodule summary for `deps/my lib`");
+      expect(issues?.[0]).toContain("--submodule=short");
+      expect(html).not.toContain("Update dependency");
+      if (patch !== summary) {
+        expect(html).toContain("src/upload.ts");
+        expect(html).toContain("later/upload.ts");
+      }
+    }
   });
 });

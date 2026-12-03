@@ -26,6 +26,8 @@ export interface UnifiedFile {
 }
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
+const SUBMODULE =
+  /^Submodule (.+) (?:[\da-f]+\.{2,3}[\da-f]+(?=[: ]|$)|contains (?:untracked|modified) content$)/;
 const GIT_PATHS = /^diff --git (?:"(?:[^"\\]|\\.)*"|.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/;
 const ESCAPES = {
   a: "\x07",
@@ -64,8 +66,9 @@ const headerPath = (path: string) => unquote(path.replace(/\t.*$/, "")).replace(
  * The files of a unified diff. Lines before the first file header and anything it can't read are skipped; the first
  * one under a `diff --git` stays in the file's `unread`, for the linter.
  */
-export function readUnified(source: string): UnifiedFile[] {
+export function readUnified(source: string) {
   const files: UnifiedFile[] = [];
+  const submodules = new Set<string>();
   let file: UnifiedFile | undefined;
   let hunk: Hunk | undefined;
   let oldLeft = 0;
@@ -96,7 +99,13 @@ export function readUnified(source: string): UnifiedFile[] {
       git = true;
       continue;
     }
-    if (line.startsWith("\\ ") && previous) {
+    const submodule = SUBMODULE.exec(line);
+    if (submodule) {
+      submodules.add(submodule[1]!);
+      file = hunk = undefined;
+      continue;
+    }
+    if (line === "\\ No newline at end of file" && previous) {
       previous.kinds = previous.kinds.slice(0, -1) + previous.kinds.slice(-1).toUpperCase();
       continue;
     }
@@ -160,7 +169,7 @@ export function readUnified(source: string): UnifiedFile[] {
       unread(line);
     }
   }
-  return files.filter((each) => each.path);
+  return { files: files.filter((each) => each.path), submodules };
 }
 
 // Files a review skims rather than reads: their diffs start closed and aren't highlighted.
