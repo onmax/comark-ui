@@ -4,6 +4,11 @@ const id = {
   type: "string",
   description: "The id a host saves answers by, such as event-loop-order.",
 } as const;
+const columns = {
+  type: "number",
+  description:
+    "Lays the options out as a grid of cards, 2 to 6 across. An option that starts with an image is a picture card. Columns drop on a narrow block. Bare `columns` means 3.",
+} as const;
 const number = {
   type: "boolean",
   default: true,
@@ -26,6 +31,7 @@ export const componentInfo = {
         default: true,
         description: "false keeps the options in the order written.",
       },
+      columns,
     },
     slots: {
       hint: "A hint, behind a Hint button.",
@@ -46,6 +52,7 @@ export const componentInfo = {
         description:
           "Adds a note field, sent with the vote or on its own. A value replaces the field's placeholder.",
       },
+      columns,
     },
   },
   recall: {

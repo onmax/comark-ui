@@ -70,4 +70,12 @@ export default {
     code: "COMARK4017",
     title: "Mark a question's right option `[x]`, not `{recommended}`",
   },
+  "comark/quiz/invalid-columns": {
+    code: "COMARK4018",
+    title: "Write `columns` as a whole number from 2 to 6",
+  },
+  "comark/quiz/picture-alt": {
+    code: "COMARK4019",
+    title: "Give a picture option alt text",
+  },
 } satisfies Record<`comark/quiz/${string}`, RuleInfo>;
