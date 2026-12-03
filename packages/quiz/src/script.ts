@@ -261,7 +261,12 @@ export function script(config: ScriptConfig): void {
       result === "revealed"
         ? model.options.flatMap((option, at) => {
             const label = model.correct.has(model.keys[at] ?? "") && $(option, ".cqz-label");
-            return label ? [labelText(label).replace(/\s+/g, " ").trim()] : [];
+            // A picture card with no caption is named by its picture.
+            const name = label
+              ? labelText(label).replace(/\s+/g, " ").trim() ||
+                $<HTMLImageElement>(option, ".cqz-picture img")?.alt
+              : "";
+            return name ? [name] : [];
           })
         : [];
     const said =

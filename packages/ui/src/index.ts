@@ -296,7 +296,7 @@ const TAGS: [keyof PresetOptions, string[]][] = [
   [
     "quiz",
     words(
-      "div quiz-after quiz-answer quiz-explain quiz-hint quiz-label quiz-option quiz-options quiz-prompt quiz-rationale",
+      "div quiz-after quiz-answer quiz-explain quiz-hint quiz-label quiz-option quiz-options quiz-picture quiz-prompt quiz-rationale",
     ),
   ],
   ["sources", words("ol sup")],

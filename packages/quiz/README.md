@@ -53,6 +53,19 @@ Promise callbacks are microtasks, and a timer's callback is a task.
 
 A question's options are shuffled the same way for every reader, and saved answers survive reordering them. Questions and recall cards are numbered down the page. With no host, answers stay in `localStorage`. A host such as [Drop](https://drop.vitehub.dev) listens for `comark-quiz:answer`, sends `comark-quiz:state` back with saved answers, results, and whether voting is open, and reads `data-quiz-id`, `data-key`, and `data-correct` from the server's HTML. The plugin adds every problem to `meta.issues`, one sentence each naming the block and the fix, such as a question with no right option, a wrong option with no reason, or "All of the above", which the shuffle breaks.
 
+Add `columns` to a question or poll to lay its options out as a grid of cards, and start an option with an image to make it a picture card:
+
+```md
+::poll{#album multiple columns=3}
+Which photos go in the album?
+
+- [ ] ![Two people in front of a temple by a river](a.jpg) Wat Arun
+- [ ] ![A selfie by a stove](b.jpg) Cooking class {recommended}
+  > The only one with both of us.
+- [ ] ![A beach at dusk](c.jpg) Railay
+::
+```
+
 Only the HTML renderer exists, since the blocks need its script.
 
 ## Customize

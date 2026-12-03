@@ -16,6 +16,26 @@ const right = "[data-state='correct'],[data-state='revealed']";
 const graded = `:is(${right})`;
 const ring = "0 0 0 3px color-mix(in oklab,var(--_comark-ring) 50%,transparent)";
 
+// A card never gets narrower than this many rem, so `columns` drops a column when the block can't give each one that.
+const CARD_MIN = 8;
+const GAP = 0.75;
+const MIN_COLUMNS = 2;
+const MAX_COLUMNS = 6;
+const counts = Array.from({ length: MAX_COLUMNS - MIN_COLUMNS + 1 }, (_, at) => MIN_COLUMNS + at);
+const columnsOf = (n: number) => `grid-template-columns:repeat(${n},minmax(0,1fr))`;
+// The block is its own container, so the grid answers to its width, not the window's. Each query takes the columns
+// that no longer fit down by one, widest first, so a narrower query wins.
+const cards = [
+  ...counts.map((n) => `.cqz-options[data-columns='${n}']{${columnsOf(n)}}`),
+  ...counts.toReversed().map((n) => {
+    const these = counts.filter((count) => count >= n).map((count) => `[data-columns='${count}']`);
+    return `@container (width<${n * CARD_MIN + (n - 1) * GAP}rem){.cqz-options:is(${these.join(",")}){${columnsOf(n - 1)}}}`;
+  }),
+];
+const picked = ":is([data-state='selected'],[data-state='voted'])";
+const lit = (color: string) =>
+  `inset 0 0 0 1px color-mix(in oklab,${color} 50%,var(--_comark-border))`;
+
 /**
  * A question, poll, or recall card in the style of shadcn/ui's Card and RadioGroup, on the shared `--comark-*` tokens:
  * hairline borders, neutral surfaces, and color only where a state needs it. Override `--cqz-primary`,
@@ -95,6 +115,34 @@ export const css = `@layer comark{${[
   ".cqz-option[data-state='incorrect'] .cqz-bar{background:color-mix(in oklab,var(--_cqz-incorrect) 14%,transparent)}",
   ".cqz[data-results] .cqz-percent{display:block}",
   ".cqz[data-results][data-quiz-kind='poll'] .cqz-option{background:var(--_comark-background)}",
+
+  // Cards, with `columns`: a grid of options, each a column of picture, caption, and description. The whole card is
+  // its label's area, so a click anywhere picks it, and the selected card wears a thicker border and the filled mark,
+  // never a color alone. The picture is cropped to one shape, and its sizes are `!important` because a page's own
+  // `img{height:auto}` would otherwise let a tall photo stretch its card.
+  ...cards,
+  ".cqz-option[data-card]{display:flex;flex-direction:column}",
+  ".cqz-option[data-card]>.cqz-choice{flex:1;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'indicator label percent' '. verdict verdict';row-gap:.125rem}",
+  ".cqz-option[data-card]>.cqz-choice::after{content:'';position:absolute;inset:0}",
+  ".cqz-option[data-card] .cqz-verdict{justify-self:start}",
+  ".cqz-option[data-picture]>.cqz-choice{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'picture picture' 'label percent' 'verdict verdict';align-content:start;padding:0;row-gap:0}",
+  ".cqz-picture{grid-area:picture;display:block;aspect-ratio:var(--cqz-picture-ratio,4/3);overflow:hidden;background:var(--_cqz-bar)}",
+  ".cqz-picture img{display:block;width:100%!important;height:100%!important;max-width:none!important;margin:0;object-fit:cover}",
+  ".cqz-option[data-picture] .cqz-indicator{position:absolute;inset-block-start:.5rem;inset-inline-start:.5rem;z-index:1;margin:0}",
+  ".cqz-option[data-picture] .cqz-input{box-shadow:0 0 0 2px var(--_comark-background)}",
+  ".cqz-option[data-picture] .cqz-indicator .cqz-icon{border-radius:9999px;background:var(--_comark-background);box-shadow:0 0 0 2px var(--_comark-background)}",
+  ".cqz-option[data-picture] .cqz-label{padding:.625rem .75rem}",
+  ".cqz-option[data-picture] .cqz-percent{align-self:start;padding:.625rem .75rem .625rem 0}",
+  ".cqz-option[data-picture] .cqz-verdict{padding:0 .75rem .625rem}",
+  ".cqz-option[data-card]>.cqz-rationale{margin:0;padding:0 .75rem .75rem;color:var(--_comark-muted);font-size:.8125rem;line-height:1.25rem}",
+  ".cqz-option[data-card]:not([data-picture])>.cqz-rationale{padding-inline-start:2.5rem}",
+  ".cqz-rationale a{position:relative}",
+  `.cqz-option[data-card]${picked}{box-shadow:inset 0 0 0 1px var(--_cqz-primary)}`,
+  `.cqz-option[data-card]${graded}{box-shadow:${lit("var(--_cqz-correct)")}}`,
+  `.cqz-option[data-card][data-state='incorrect']{box-shadow:${lit("var(--_cqz-incorrect)")}}`,
+  `.cqz-option[data-card]:has(.cqz-input:focus-visible){box-shadow:${ring}}`,
+  `.cqz-option[data-card]${picked}:has(.cqz-input:focus-visible){box-shadow:inset 0 0 0 1px var(--_cqz-primary),${ring}}`,
+  ".cqz-key-label img{display:block;max-width:8rem;height:auto;margin-bottom:.25rem}",
 
   // Buttons follow shadcn/ui's: default, outline, ghost, and link, 32px tall with a 40px target.
   ".cqz-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:1rem}",
@@ -183,5 +231,5 @@ export const css = `@layer comark{${[
   ".cqz[data-instant],.cqz[data-instant] *{transition:none}",
   "@container (max-width:30rem){.cqz-choice{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'indicator label percent' 'indicator verdict percent'}.cqz-verdict{justify-self:start}}",
   "@media (max-width:40rem){.cqz{padding:1rem}}",
-  "@media print{.cqz{break-inside:avoid}}",
+  "@media print{.cqz,.cqz-option[data-card]{break-inside:avoid}}",
 ].join("")}}`;

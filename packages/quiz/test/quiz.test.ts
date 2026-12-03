@@ -1,6 +1,8 @@
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
+import zoom from "comark-zoom";
 import quiz, { components, DEFAULT_LABELS, type QuizOptions } from "../src/html.ts";
 
 async function run(markdown: string, options?: QuizOptions) {
@@ -521,5 +523,156 @@ describe("issues", () => {
     );
     expect(html.match(/data-quiz-id=/g)).toHaveLength(1);
     expect(html).toContain("Pick.");
+  });
+});
+
+describe("columns", () => {
+  const album = (props = "{#album multiple columns=3}") =>
+    `::poll${props}\nWhich photos go in the album?\n\n- [ ] ![Two people in front of a temple by a river](a.jpg) Wat Arun\n- [ ] ![A selfie by a stove](b.jpg) Cooking class {recommended}\n  > The only one with both of us.\n- [ ] ![A beach at dusk](c.jpg) Railay\n- [ ] Just words\n::\n`;
+  const card = (html: string, text: string) =>
+    new RegExp(
+      `<div class="cqz-option"[^>]*>(?:(?!<div class="cqz-option").)*?${text}.*?<span class="cqz-bar"`,
+      "s",
+    ).exec(html)?.[0] ?? "";
+
+  it("renders a poll's options as cards in a grid, a picture above its caption", async () => {
+    const { html, issues } = await run(album());
+    expect(issues).toEqual([]);
+    expect(html).toContain('<fieldset class="cqz-options" data-slot="options" data-columns="3"');
+    const wat = card(html, "Wat Arun");
+    expect(wat).toContain(" data-card");
+    expect(wat).toContain(" data-picture");
+    expect(wat).toMatch(
+      /<span class="cqz-picture" data-slot="picture"><img src="a\.jpg" alt="Two people in front of a temple by a river"[^>]*><\/span><span class="cqz-label" data-slot="label">Wat Arun<\/span>/,
+    );
+    // The indicator is a real checkbox, before the picture, inside the one label that makes the card clickable.
+    expect(wat).toMatch(
+      /<label class="cqz-choice"><span class="cqz-indicator"[^>]*><input class="cqz-input" type="checkbox"/,
+    );
+    expect(wat.indexOf("cqz-indicator")).toBeLessThan(wat.indexOf("cqz-picture"));
+  });
+
+  it("makes a text-only option a card with no picture", async () => {
+    const { html } = await run(album());
+    const words = card(html, "Just words");
+    expect(words).toContain(" data-card");
+    expect(words).not.toContain("data-picture");
+    expect(words).not.toContain("cqz-picture");
+  });
+
+  it("keeps {recommended} first with its pill, and shows a poll card's detail", async () => {
+    const { html } = await run(album());
+    expect(rows(html)[0]!.label).toBe("Cooking class");
+    const cooking = card(html, "Cooking class");
+    expect(cooking).toContain('data-recommended="Recommended"');
+    expect(cooking).toContain('<span class="cqz-pill" data-slot="recommended">Recommended</span>');
+    expect(cooking).toMatch(
+      /<div class="cqz-rationale" data-slot="rationale">.*The only one with both of us\./s,
+    );
+    expect(html.match(/data-slot="rationale"/g)).toHaveLength(1);
+  });
+
+  it("uses radios without multiple, and keeps a question's rationales for checking", async () => {
+    const { html, issues } = await run(
+      "::question{#q columns}\nWhich shows the temple?\n\n- [x] ![A temple](a.jpg) Wat Arun\n  > Yes.\n- [ ] ![A beach](c.jpg) Railay\n  > No.\n::",
+    );
+    expect(issues).toEqual([]);
+    expect(html).toContain('data-columns="3"');
+    expect(html).toContain('type="radio"');
+    expect(html).toContain("cqz-key-item");
+    expect(html.match(/data-picture/g)).toHaveLength(2);
+    expect(html.match(/data-correct/g)).toHaveLength(1);
+  });
+
+  it("takes any columns from 2 to 6, and a bare columns means 3", async () => {
+    for (const [value, written] of [
+      ["2", "columns=2"],
+      ["6", 'columns="6"'],
+      ["3", "columns"],
+    ] as const) {
+      const { html, issues } = await run(album(`{#album ${written}}`));
+      expect(issues).toEqual([]);
+      expect(html).toContain(`data-columns="${value}"`);
+    }
+    const off = await run(album('{#album columns="false"}'));
+    expect(off.issues).toEqual([]);
+    expect(off.html).not.toContain("data-columns");
+    expect(off.html).not.toContain("data-card");
+  });
+
+  it("reports a columns outside 2 to 6 and uses the nearest one, and never throws", async () => {
+    for (const [written, used] of [
+      ["columns=1", "2"],
+      ["columns=9", "6"],
+      ["columns=2.5", "3"],
+      ["columns=wide", "3"],
+    ] as const) {
+      const result = await run(album(`{#album ${written}}`));
+      expect(result.issues).toHaveLength(1);
+      expect(result.issues[0]).toContain("`::poll` 1 (`#album`)");
+      expect(result.issues[0]).toContain("`columns`");
+      expect(result.rules[result.issues[0]!]).toBe("comark/quiz/invalid-columns");
+      expect(result.html).toContain(`data-columns="${used}"`);
+    }
+  });
+
+  it("reports a picture with no alt text, once per option", async () => {
+    const { issues, rules, html } = await run(
+      "::poll{#p columns=2}\nPick.\n\n- [ ] ![](a.jpg) Wat Arun\n- [ ] ![Fine](b.jpg) Railay\n- [ ] ![](c.jpg)\n::",
+    );
+    expect(issues).toHaveLength(2);
+    expect(issues[0]).toContain('"Wat Arun" has no alt text');
+    expect(issues[1]).toContain('"c.jpg" has no alt text');
+    expect(issues.map((issue) => rules[issue])).toEqual([
+      "comark/quiz/picture-alt",
+      "comark/quiz/picture-alt",
+    ]);
+    expect(html.match(/data-picture/g)).toHaveLength(3);
+  });
+
+  it("keys an image-only option by its alt text, so each keeps its own saved vote", async () => {
+    const { html } = await run(
+      "::poll{#p columns=2}\nPick.\n\n- [ ] ![Temple](a.jpg)\n- [ ] ![Beach](b.jpg)\n::",
+    );
+    const keys = [...html.matchAll(/data-key="([\w-]+)"/g)].map((m) => m[1]);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it("doesn't treat a picture after the words as a picture card", async () => {
+    const { html, issues } = await run(
+      "::poll{#p columns=2}\nPick.\n\n- [ ] Wat Arun ![temple](a.jpg)\n- [ ] Railay\n::",
+    );
+    expect(issues).toEqual([]);
+    expect(html).not.toContain("data-picture");
+    expect(html.match(/data-card/g)).toHaveLength(2);
+  });
+
+  it("is a prop of ::question and ::poll only", async () => {
+    const { issues, rules } = await run("::recall{#r columns=2}\nWhy?\n\n#answer\nBecause.\n::");
+    expect(issues).toHaveLength(1);
+    expect(rules[issues[0]!]).toBe("comark/quiz/unknown-prop");
+  });
+
+  it("keeps a card's picture out of the zoom, whichever plugin runs first", async () => {
+    for (const plugins of [
+      [quiz(), zoom()],
+      [zoom(), quiz()],
+    ]) {
+      const document = await parseMarkdown(album(), { plugins });
+      const html = await renderHtmlFromDocument(document, { components });
+      const rows = await parseMarkdown(album("{#album multiple}"), { plugins });
+      const plain = await renderHtmlFromDocument(rows, { components });
+      expect(html).not.toMatch(/<img[^>]*data-zoom/);
+      expect(plain).toMatch(/<img[^>]*data-zoom/);
+    }
+  });
+
+  it("renders every block without columns exactly as before", async () => {
+    const source = readFileSync(new URL("./fixtures/rows.md", import.meta.url), "utf8");
+    const golden = readFileSync(new URL("./fixtures/rows.golden", import.meta.url), "utf8");
+    const { html, issues } = await run(source);
+    expect(issues).toEqual([]);
+    expect(html).toBe(golden);
+    expect(html).not.toMatch(/data-columns|data-card|data-picture|cqz-picture/);
   });
 });
