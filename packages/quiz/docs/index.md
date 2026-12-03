@@ -288,6 +288,30 @@ Use the `closes` prop to close voting on an ISO date. After it, the poll shows a
 > [!NOTE]
 > A `closes` that isn't a date never closes the poll, and adds an issue.
 
+### Cards
+
+Use `columns` on a poll or a question to lay the options out as a grid of cards instead of rows, 2 to 6 across. A bare `columns` means 3. An option that starts with an image is a picture card: the image on top, every card cropped to one shape, the label under it, and the checkbox or radio in a corner. The rest of the option is its caption. Options without an image are cards of text.
+
+::example
+```md
+::poll{#album multiple columns=3}
+Which screenshots go in the album?
+
+- [ ] ![A page before the change](/before.png) Before
+- [ ] ![The same page after the change](/after.png) After {recommended}
+  > The only one that shows the fix.
+- [ ] ![A dashboard of charts](/dashboard.png) Dashboard
+::
+```
+::
+
+The whole card is the label of a real checkbox or radio, so a click anywhere on it picks the option, and the keyboard works as it does for rows. The picked card has a thicker border and a filled mark, not just a color. Columns drop as the block narrows, by the block's own width rather than the window's, so a card never gets smaller than about 8rem, and a phone shows two or one.
+
+Everything else works in cards: `multiple`, `{recommended}`, `shuffle`, `number`, `closes`, `note`, and the results and the right-answer states. A `>` line under an option is the card's description in a poll, where rows don't show one, and the reason revealed after checking in a question. A picture needs alt text, since it names the option for a screen reader; the plugin adds an issue for one without.
+
+> [!NOTE]
+> A `columns` outside 2 to 6, or one that isn't a number, adds an issue, and the nearest valid number is used. A picture in a card doesn't zoom, since a click picks the card.
+
 ### Recall
 
 Use `::recall` to have the reader answer from memory. The `#answer` stays blurred until Show answer. Then I knew it and Not yet record how it went. It takes `#id` and `number` like a question.
@@ -417,6 +441,7 @@ In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 | `multiple` | `true` with several right options, else `false` | Shows checkboxes, even with one right option. |
 | `number` | `true` | `number="false"` leaves the block out of the count. |
 | `shuffle` | `true` | `shuffle="false"` keeps the order you wrote. |
+| `columns` | — | Lays the options out as a grid of cards, 2 to 6 across; bare `columns` is 3. See [Cards](#cards). |
 
 #### `::poll`
 
@@ -426,6 +451,7 @@ In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 | `multiple` | `false` | Shows checkboxes, with percentages over voters. |
 | `closes` | — | An ISO date. After it, the poll shows as closed. |
 | `note` | — | Adds a note field, sent with the vote or on its own. A value, as in `note="Why?"`, is the field's placeholder and name. |
+| `columns` | — | Lays the options out as a grid of cards, 2 to 6 across; bare `columns` is 3. See [Cards](#cards). |
 
 #### `::recall`
 
@@ -565,6 +591,7 @@ The plugin adds each problem to `meta.issues`, as [Validation](/guide/validation
 - a wrong option with no reason that runs onto a second line, usually a reason missing its `>`
 - a `#explain` or `#hint` swallowed by the text above it, when the blank line before it is missing
 - more than six options
+- a `columns` that isn't a whole number from 2 to 6, and a picture option with no alt text
 - a poll's `closes` that isn't a date
 - `{recommended}` on a question's option, which gives the answer away
 - a prop or slot the block doesn't have, and a block inside another
@@ -620,6 +647,7 @@ Set these on `.cqz` or any ancestor, such as `:root`:
 | `--cqz-bar` | `--comark-foreground` at 6% | Each option's share of the results |
 | `--cqz-bar-strong` | The primary color at 14% | A poll's leading option and the reader's vote |
 | `--cqz-surface` | `--comark-foreground` at 2% over `--comark-background` | The card |
+| `--cqz-picture-ratio` | `4 / 3` | The shape every picture card is cropped to, such as `1` or `16 / 9` |
 
 A state's tint is 8% of its color.
 
@@ -634,7 +662,8 @@ Every part has a `data-slot`, and the block and each option a `data-state`:
 | `[data-slot="options"]` | The `fieldset` of options |
 | `[data-slot="option"]` | Each option, with `data-key`, `data-state`, `data-correct` on a question's right ones, `data-recommended` on a poll's recommended ones, and `data-leading` on a poll's most chosen |
 | `[data-slot="indicator"]` | The radio or checkbox, and the icon that replaces it once answered |
-| `[data-slot="label"]`, `[data-slot="rationale"]` | An option's text and its reason |
+| `[data-slot="label"]`, `[data-slot="rationale"]` | An option's text and its reason, or a card's caption and description |
+| `[data-columns]`, `[data-card]`, `[data-picture]`, `[data-slot="picture"]` | With `columns`: the `fieldset` with the column count, each option as a card (`data-picture` when it starts with an image), and the picture's box, `.cqz-picture`, in which the image is cropped |
 | `[data-slot="recommended"]` | The pill at the end of a recommended option's text |
 | `[data-slot="verdict"]`, `[data-slot="percent"]`, `[data-slot="bar"]` | An option's label ("Your answer" or "Correct answer"), percent, and fill |
 | `[data-slot="actions"]`, `[data-slot="status"]` | The buttons, and the status line with the verdict and count of answers, read out after each check |

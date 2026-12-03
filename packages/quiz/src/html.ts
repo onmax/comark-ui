@@ -77,6 +77,8 @@ async function render(node: ElementNode, state: State) {
   const closes = attrs.closes === undefined ? "" : String(attrs.closes as string);
   const closed = kind === "poll" && closes !== "" && Date.parse(closes) <= Date.now();
   const options = optionsOf(node);
+  // SAFETY: the parse plugin writes `columns` only as the digits 2 to 6, on a block with options.
+  const columns = attrs.columns === undefined ? "" : String(attrs.columns as string);
   const root = [
     `class="cqz${attrs.class ? ` ${attr(attrs.class)}` : ""}"`,
     "data-comark-frame",
@@ -111,17 +113,28 @@ async function render(node: ElementNode, state: State) {
     const label = parts.find(
       (part): part is ElementNode => isElement(part) && part[0] === "quiz-label",
     );
+    const named = (tag: string) =>
+      parts.find((part): part is ElementNode => isElement(part) && part[0] === tag);
+    const picture = named("quiz-picture");
+    // A question's rationale waits for the answer, in the key; a poll has none, so a card's is its description.
+    const detail = columns && kind === "poll" ? named("quiz-rationale") : undefined;
     // SAFETY: the parse plugin writes `recommended` only as a string, on a poll's options.
     const recommended = option.recommended as string | undefined;
     const pill = recommended === undefined ? "" : recommended || labels.recommended;
     return (
-      `<div class="cqz-option" data-slot="option" data-key="${key}" data-state="idle"${option.correct === "true" ? " data-correct" : ""}${pill ? ` data-recommended="${attr(pill)}"` : ""}>` +
+      `<div class="cqz-option" data-slot="option" data-key="${key}" data-state="idle"${option.correct === "true" ? " data-correct" : ""}${pill ? ` data-recommended="${attr(pill)}"` : ""}${columns ? ` data-card${picture ? " data-picture" : ""}` : ""}>` +
       `<label class="cqz-choice"><span class="cqz-indicator" data-slot="indicator"><input class="cqz-input" type="${type}" name="${uid}" value="${key}"${kind === "poll" ? " disabled" : ""}>${marks[type]}</span>` +
+      (picture
+        ? `<span class="cqz-picture" data-slot="picture">${await flow(picture)}</span>`
+        : "") +
       `<span class="cqz-label" data-slot="label">${await flow(label)}${pill ? `<span class="cqz-pill" data-slot="recommended">${escapeHtml(pill)}</span>` : ""}</span><span class="cqz-verdict" data-slot="verdict"></span><span class="cqz-percent" data-slot="percent"></span></label>` +
+      (detail
+        ? `<div class="cqz-rationale" data-slot="rationale">${await flow(detail)}</div>`
+        : "") +
       `<span class="cqz-bar" data-slot="bar" aria-hidden="true"></span></div>`
     );
   });
-  const list = `<fieldset class="cqz-options" data-slot="options" aria-labelledby="${labelledBy}">${rows}</fieldset>`;
+  const list = `<fieldset class="cqz-options" data-slot="options"${columns ? ` data-columns="${attr(columns)}"` : ""} aria-labelledby="${labelledBy}">${rows}</fieldset>`;
   const after = partOf(node, "quiz-after");
   const tail = after ? `<div class="cqz-after" data-slot="after">${await flow(after)}</div>` : "";
 
@@ -160,6 +173,9 @@ async function render(node: ElementNode, state: State) {
     const label = parts.find(
       (part): part is ElementNode => isElement(part) && part[0] === "quiz-label",
     );
+    const picture = parts.find(
+      (part): part is ElementNode => isElement(part) && part[0] === "quiz-picture",
+    );
     const why = parts.find(
       (part): part is ElementNode => isElement(part) && part[0] === "quiz-rationale",
     );
@@ -167,7 +183,7 @@ async function render(node: ElementNode, state: State) {
     return (
       `<div class="cqz-key-item" data-for="${attr(option.key)}">` +
       (right ? `<span class="cqz-key-verdict">${icons.yes}${text("correctAnswer")}</span>` : "") +
-      `<div class="cqz-key-label">${await flow(label)}</div>` +
+      `<div class="cqz-key-label">${picture ? await flow(picture) : ""}${await flow(label)}</div>` +
       (why
         ? `<div class="cqz-rationale" data-slot="rationale" data-for="${attr(option.key)}" id="${uid}-${attr(option.key)}">${await flow(why)}</div>`
         : "") +

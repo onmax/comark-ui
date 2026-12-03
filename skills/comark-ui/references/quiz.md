@@ -37,10 +37,11 @@ Promise callbacks are microtasks, and a timer's callback is a task.
 
 | Block | Props and slots |
 | --- | --- |
-| `::question` | `#id`, `multiple`, `shuffle="false"`, `number="false"`, slots `#hint` and `#explain`. |
-| `::poll` | `#id`, `multiple`, `closes` (an ISO date; after it the poll shows as closed), `note` (a field for a note with or without a vote; `note="Why?"` sets its placeholder). Options are never shuffled. `- [ ] Option {recommended}` (or `{recommended="Our pick"}`) puts that option first with a pill. |
+| `::question` | `#id`, `multiple`, `shuffle="false"`, `number="false"`, `columns`, slots `#hint` and `#explain`. |
+| `::poll` | `#id`, `multiple`, `closes` (an ISO date; after it the poll shows as closed), `note` (a field for a note with or without a vote; `note="Why?"` sets its placeholder), `columns`. Options are never shuffled. `- [ ] Option {recommended}` (or `{recommended="Our pick"}`) puts that option first with a pill. |
 | `::recall` | `#id`, `number="false"`, and the required slot `#answer`. |
 
+- Use `columns` (2 to 6, bare means 3) when the options are pictures or short names to compare at a glance, such as photos, screenshots, or designs to pick from: `::poll{#album multiple columns=3}` with options like `- [ ] ![A beach at dusk](c.jpg) Railay`. An option that starts with an image becomes a picture card, with that image cropped on top and the rest as its caption; options without one are text cards, and a `>` line under a poll's card is its description. Give every picture alt text, since the plugin reports one without, and keep the number of options small enough to fill rows. Leave `columns` off for sentences, since long options read better in rows. The grid drops columns on a narrow block by itself.
 - Use `note` on a poll when the reader's reason matters, instead of a "My own words" option. Only the reader and the host see it. A host can store and restore a note with `choice: []` when there is no vote. An omitted `note` leaves the note alone; `note: ""` clears it.
 - Use `{recommended}` only in a poll, to show your pick: on a question's option it gives the answer away, so the plugin reports it and drops it.
 - Mark a right option `[x]` and a wrong one `[ ]`. One right option makes radios and several make checkboxes; `multiple` forces checkboxes even with one. Mark no option in a poll.

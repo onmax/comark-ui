@@ -15,8 +15,8 @@ export type Data = Parameters<typeof resolveAttributes>[1];
 
 const KINDS: readonly string[] = ["question", "poll", "recall"];
 const PROPS: Record<Kind, readonly string[]> = {
-  question: ["id", "multiple", "number", "shuffle"],
-  poll: ["id", "multiple", "closes", "note"],
+  question: ["id", "multiple", "number", "shuffle", "columns"],
+  poll: ["id", "multiple", "closes", "note", "columns"],
   recall: ["id", "number"],
 };
 const SLOTS: Record<Kind, readonly string[]> = {
@@ -33,6 +33,7 @@ const PROP_HINTS = new Map([
   ["closes-at", "Did you mean `closes`?"],
   ["deadline", "Did you mean `closes`?"],
   ["numbered", "Did you mean `number`?"],
+  ["cols", "Did you mean `columns`?"],
 ]);
 // Slots an author is likely to guess, and the ones they may have meant; the first a block has is suggested.
 const SLOT_GUESSES = new Map([
@@ -44,6 +45,10 @@ const SLOT_GUESSES = new Map([
   ["back", ["answer"]],
   ["hints", ["hint"]],
 ]);
+// Cards in a row: below two it is the row layout, and past six a card is too narrow to show a picture.
+const MIN_COLUMNS = 2;
+const MAX_COLUMNS = 6;
+const DEFAULT_COLUMNS = 3;
 // Six is about as many options as a reader holds in mind at once.
 const MAX_OPTIONS = 6;
 // A slot marker that a missing blank line left inside a rationale or an option, where it's only text.
@@ -93,6 +98,8 @@ type Option = {
   recommended?: string;
   label: Node[];
   rationale: Node[];
+  /** With `columns`, the image an option starts with, which the card shows above its caption. */
+  picture?: ElementNode;
 };
 
 const INLINE = new Set([
@@ -187,6 +194,67 @@ function readOption(item: ElementNode): Omit<Option, "key"> | undefined {
     label: breakLines(label),
     rationale: quotes.flatMap((node) => (isElement(node) ? childrenOf(node) : [])),
   };
+}
+
+const isBlank = (node: Node) => {
+  const line = scalar(node);
+  return line !== undefined ? !line.trim() : isElement(node) && node[0] === "br";
+};
+
+function leadingPicture(label: Node[]) {
+  const at = label.findIndex((node) => !isBlank(node));
+  const image = label[at];
+  if (isElement(image) && image[0] === "img") return { at, image };
+}
+
+// An option that starts with an image is a picture card: the image leaves the label, which becomes the caption.
+function pictureOf(option: Omit<Option, "key">) {
+  const picture = leadingPicture(option.label);
+  if (!picture) return;
+  const { at, image } = picture;
+  const [, props] = image;
+  // A card's whole surface picks the option, so its picture can't open a zoom of its own. `zoom` is for a zoom plugin
+  // that runs after this one; the rest undoes one that ran before.
+  for (const name of ["data-zoom", "data-zoom-href", "data-zoom-thumb", "tabindex"])
+    delete props[name];
+  props.zoom = "false";
+  const caption = option.label.slice(at + 1);
+  while (caption.length && isBlank(caption[0]!)) caption.shift();
+  const [lead] = caption;
+  if (lead !== undefined && !Array.isArray(lead)) caption[0] = lead.trimStart();
+  option.picture = image;
+  option.label = caption;
+  if (!option.text) option.text = text(props.alt) || text(props.src);
+}
+
+function generatedId(kind: Kind, prompt: Node[], options: Option[], cards: boolean) {
+  const labels = [words(prompt), ...options.map((option) => option.text)];
+  const imageSources = cards
+    ? options.map((option) => (option.text ? "" : text(leadingPicture(option.label)?.image[1].src)))
+    : undefined;
+  const seed = imageSources?.some(Boolean)
+    ? JSON.stringify([labels, imageSources])
+    : labels.join("\n");
+  return `${kind}-${hash(seed)}`;
+}
+
+/** `columns`: how many cards a row holds, 2 to 6, and `true` for the default. */
+function readColumns(value: unknown, name: string, walk: Walk): number | undefined {
+  if (value === undefined || isOff(value)) return undefined;
+  if (isOn(value)) return DEFAULT_COLUMNS;
+  const written = text(value);
+  const number = Number(written);
+  const valid = Number.isInteger(number) && number >= MIN_COLUMNS && number <= MAX_COLUMNS;
+  if (valid) return number;
+  const used =
+    Number.isFinite(number) && written
+      ? Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.round(number)))
+      : DEFAULT_COLUMNS;
+  walk.issues.push({
+    rule: "comark/quiz/invalid-columns",
+    message: `${name}: \`columns\` ${quote(written)} isn't a whole number from ${MIN_COLUMNS} to ${MAX_COLUMNS}, so it uses ${used}. Write \`columns=${DEFAULT_COLUMNS}\`.`,
+  });
+  return used;
 }
 
 interface Walk {
@@ -345,15 +413,28 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   const prompt = at === -1 ? content : content.slice(0, at);
   const after = at === -1 ? [] : content.slice(at + 1);
   const options: Option[] = [];
-  const seen = new Set<string>();
+  const keyCounts = new Map<string, number>();
+  const columns = kind === "recall" ? undefined : readColumns(attrs.columns, name, walk);
   for (const item of isElement(list) ? childrenOf(list) : []) {
     if (!isElement(item) || item[0] !== "li") continue;
     const read = readOption(item);
     if (!read) continue;
-    let key = hash(read.text);
-    for (let n = 2; seen.has(key); n++) key = `${hash(read.text)}-${n}`;
-    seen.add(key);
-    options.push({ ...read, key });
+    const baseKey = hash(read.text);
+    const count = (keyCounts.get(baseKey) ?? 0) + 1;
+    keyCounts.set(baseKey, count);
+    options.push({ ...read, key: count === 1 ? baseKey : `${baseKey}-${count}` });
+  }
+  const id = written || generatedId(kind, prompt, options, columns !== undefined);
+  if (columns) {
+    for (const option of options) {
+      const baseKey = hash(option.text);
+      pictureOf(option);
+      if (!option.picture || keyCounts.get(baseKey) === 1) continue;
+      const pictureKey = `picture-${hash(JSON.stringify([text(option.picture[1].src), option.text]))}`;
+      const count = (keyCounts.get(pictureKey) ?? 0) + 1;
+      keyCounts.set(pictureKey, count);
+      option.key = count === 1 ? pictureKey : `${pictureKey}-${count}`;
+    }
   }
   if (kind !== "recall" && !options.length)
     walk.issues.push({
@@ -361,6 +442,13 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       message: `${name} has no options. Write each one as a task-list item, ${kind === "question" ? "`- [ ]` for a wrong one and `- [x]` for the right one" : "`- [ ] ...`"}, after the prompt.${content.some(isList) ? " A plain list isn't read as options." : ""}`,
     });
   if (kind !== "recall" && options.length) checkOptions(kind, name, options, walk);
+  for (const option of options) {
+    if (option.picture && !text(option.picture[1].alt))
+      walk.issues.push({
+        rule: "comark/quiz/picture-alt",
+        message: `${name}: the picture in the option ${quote(option.text)} has no alt text, so a screen reader hears only its caption. Write it as \`![what it shows](${text(option.picture[1].src) || "photo.jpg"})\`.`,
+      });
+  }
   checkText(kind, name, options, [...prompt, ...after], walk);
   if (kind === "recall" && !slots.get("answer")?.length)
     walk.issues.push({
@@ -368,9 +456,6 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       message: `${name} has no \`#answer\`, so Show answer reveals nothing. Add an \`#answer\` slot after the prompt.`,
     });
 
-  const id =
-    written ||
-    `${kind}-${hash([words(prompt), ...options.map((option) => option.text)].join("\n"))}`;
   if (!written) {
     walk.issues.push({
       rule: "comark/quiz/missing-id",
@@ -413,6 +498,7 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   const root: ElementNode[1] = { "quiz-id": id, uid: `${walk.prefix}-${++walk.blocks}` };
   if (kind !== "poll" && !isOff(attrs.number)) root.number = String(++walk.number);
   if (multiple) root.multiple = "true";
+  if (columns) root.columns = String(columns);
   if (kind === "poll" && closes && !Number.isNaN(Date.parse(closes))) root.closes = closes;
   // `{note}` asks for the default label, and `note="Why?"` for its own.
   if (kind === "poll" && attrs.note !== undefined && !isOff(attrs.note))
@@ -427,7 +513,8 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       wrap(
         "quiz-options",
         order.map((option) => {
-          const parts = [wrap("quiz-label", option.label)];
+          const parts = option.picture ? [wrap("quiz-picture", [option.picture])] : [];
+          parts.push(wrap("quiz-label", option.label));
           if (option.rationale.length) parts.push(wrap("quiz-rationale", option.rationale));
           const row = wrap("quiz-option", parts, { key: option.key });
           if (kind === "question" && option.correct) row[1].correct = "true";
