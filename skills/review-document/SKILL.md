@@ -54,10 +54,11 @@ Follow [references/example.md](references/example.md):
 1. Lint it, and fix until it reports no problems:
 
    ```sh
-   vp dlx --package comark-linter@<version> --package comark-ui@<version> comark-lint review.md
+   version=$(npm view comark-linter version) &&
+     vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark review.md
    ```
 
-   Use the version of the installed Comark UI packages, or the one `npm view comark-ui version` prints when none are installed. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
+   If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
 
    These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.
 

@@ -46,13 +46,14 @@ Keep the folder whole, since `SKILL.md` links each reference by its path. An app
 
 ## Check the result
 
-comark-linter lists every problem in a document, each with its line. Outside a project that installs it, fetch it with comark-ui so it knows every block, both at the project's Comark UI version, or the one `npm view comark-ui version` prints:
+comark-linter lists every problem in a document, each with its line. Fetch it with comark-ui so it knows every block. Pin both packages to the same release, using the linter's published version by default:
 
 ```sh
-vp dlx --package comark-linter@<version> --package comark-ui@<version> comark-lint duck-audit.md
+version=$(npm view comark-linter version) &&
+  vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark duck-audit.md
 ```
 
-Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
+If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
 
 Marks need a look too, since a box can sit inside the image and still miss its target. [Install the CLI directly](/annotate#cli) at the same version as the project's Comark UI packages. `comark-annotate render` writes a standalone page next to the file, and the agent screenshots it in a browser to confirm each mark sits on its target:
 
