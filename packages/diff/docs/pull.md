@@ -85,7 +85,7 @@ diff --git a/src/limits.ts b/src/limits.ts
 ::
 
 > [!NOTE]
-> For a pull request, take the diff against the branch it merges into: `git diff origin/main...HEAD`. Wrap the fence in four backticks when the diff itself holds a fence.
+> For a pull request, take the diff against the branch it merges into: `git diff --default-prefix origin/main...HEAD`. Wrap the fence in four backticks when the diff itself holds a fence.
 
 ### Title
 
