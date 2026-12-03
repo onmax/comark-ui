@@ -5,6 +5,7 @@ import { start } from "./client.ts";
 import { css } from "./styles.ts";
 import { scalar } from "../../../shared/text.ts";
 import { attr, inlineScript } from "../../../shared/html.ts";
+import { galleryColumns } from "./columns.ts";
 
 export { default } from "./index.ts";
 export type { CarouselMeta } from "./index.ts";
@@ -91,5 +92,14 @@ const slide: NodeHandler = async ([, attrs, ...children], state) => {
   return `<div class="cc-slide" role="group" aria-roledescription="slide" aria-label="${attr(`${scalar(index) ?? ""} of ${scalar(count) ?? ""}`)}"${zoomable ? ` data-zoom tabindex="0"${name === undefined ? "" : ` data-zoom-title="${attr(name)}"`}` : ""}>${await state.flow(["div", {}, ...children], state)}</div>`;
 };
 
-/** HTML renderers for `::carousel` and `:::slide`. Pass them as `components`. */
-export const components: Record<"carousel" | "slide", NodeHandler> = { carousel, slide };
+const gallery: NodeHandler = async ([, attrs, ...children], state) => {
+  const { columns } = props(attrs, state);
+  return `<div class="cc-gallery" data-gallery-columns="${attr(galleryColumns(columns))}" data-zoom-gallery role="group" aria-label="Gallery">${await state.flow(["div", {}, ...children], state)}</div>${zoomRuntime(state)}${runtime(state)}`;
+};
+
+/** HTML renderers for `::carousel`, `:::slide`, and `::gallery`. Pass them as `components`. */
+export const components: Record<"carousel" | "slide" | "gallery", NodeHandler> = {
+  carousel,
+  slide,
+  gallery,
+};

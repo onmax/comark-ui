@@ -63,8 +63,25 @@ describe("comark-carousel renderers", () => {
     }
   });
 
+  it("renders the same gallery in every renderer", async () => {
+    const value = await parseMarkdown(
+      '::gallery{:columns="4"}\n![A duck](a.jpg "Gerald")\n\n![A goose](b.jpg)\n**Honk.**\n::',
+      { plugins: [carousel()] },
+    );
+    for (const [name, render] of Object.entries(renderers)) {
+      const [html = ""] = (await render(value)).split("<style");
+      const flat = html.replace(/\s*\n\s*/g, "");
+      expect(html, name).toMatch(
+        /<div class="cc-gallery"( data-comark-mounts(="")?)? data-gallery-columns="4" data-zoom-gallery(="")? role="group" aria-label="Gallery">/,
+      );
+      expect(flat.match(/<figure class="cc-cell"/g), name).toHaveLength(2);
+      expect(flat, name).toContain("<figcaption>Gerald</figcaption>");
+      expect(flat, name).toContain("<figcaption><strong>Honk.</strong></figcaption>");
+    }
+  });
+
   it("ships Svelte components that compile", async () => {
-    for (const name of ["Carousel", "Slide"]) {
+    for (const name of ["Carousel", "Slide", "Gallery"]) {
       const source = await readFile(
         new URL(`../src/svelte/${name}.svelte`, import.meta.url),
         "utf8",

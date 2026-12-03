@@ -38,7 +38,7 @@ include "./ducks.md": file not found. It resolved to "guide/ducks.md" under the 
 | --- | --- |
 | [charts](/charts#issues) | Invalid chart tables and marks |
 | [annotate](/annotate#issues) | Missing or unknown props, marks outside the image, overlapping side notes, compares whose viewports differ, and diffs that are too long, mix files, or change nothing |
-| [carousel](/carousel#issues) | Content outside every `:::slide`, empty carousels, bad `columns`, stray slides, and props bound to render-time data |
+| [carousel](/carousel#issues) | Content outside every `:::slide`, empty carousels, bad `columns`, stray slides, props bound to render-time data, and a `::gallery`'s stray content, missing alt text, and bad `columns` |
 | [embed](/embed) | Missing, non-https, or unreadable links, cards without a `title`, and a bad `start` |
 | [tabs](/tabs#issues) | Missing or repeated labels, content outside every tab, anything but code blocks in a code group, empty blocks, and stray `:::tabs-item` |
 | [include](/include#issues) | Missing files, paths that leave the root, cycles, and bad `lines` or `region` |

@@ -7,12 +7,14 @@ import { checkExample, doctorRules, examplesOf } from "../docs/doctor.ts";
 const repo = new URL("../", import.meta.url);
 // These pages show code instead: nothing in this repo still reports an issue without its own rule, so plugin-issue's
 // shows a plugin of your own; downloads, dead URLs, and diagrams depend on the network; a label used twice is an id
-// used twice, which comark/duplicate-id reports too; and a bad `repo`, a value too long for a QR code, the order of
+// used twice, which comark/duplicate-id reports too; a gallery image with no alt text, which comark/missing-alt
+// reports too; and a bad `repo`, a value too long for a QR code, the order of
 // Shiki against comark-code and comark-code-notes, a bad critic `mode`, a bad table `base`, math's `output` without
 // KaTeX, a bad properties `locale`, Mermaid and Shiki limits, and a `read` or an embed `player` that fails are plugin
 // options, not Markdown.
 const withoutExamples = new Set([
   "comark/plugin-issue",
+  "comark/carousel/gallery-missing-alt",
   "comark/dead-url",
   "comark/code/listed-before-shiki",
   "comark/icon/download-failed",

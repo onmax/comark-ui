@@ -1,6 +1,7 @@
 import { css as zoomCss, start as startZoom } from "comark-zoom/client";
 import { defineComponent, h, onBeforeUnmount, onMounted } from "vue";
 import { css, start } from "./client.ts";
+import { galleryColumns } from "./columns.ts";
 
 export { default } from "./index.ts";
 
@@ -121,5 +122,30 @@ export const Slide = /* @__PURE__ */ defineComponent({
   },
 });
 
+/** `::gallery` for `@comark/vue`. */
+export const Gallery = /* @__PURE__ */ defineComponent({
+  name: "Gallery",
+  inheritAttrs: false,
+  props: { columns: [String, Number] },
+  setup(props, { slots }) {
+    let stops: (() => void)[] = [];
+    onMounted(() => (stops = [start(css), startZoom(zoomCss)]));
+    onBeforeUnmount(() => stops.forEach((stop) => stop()));
+    return () =>
+      h(
+        "div",
+        {
+          class: "cc-gallery",
+          "data-comark-mounts": "",
+          "data-gallery-columns": galleryColumns(props.columns),
+          "data-zoom-gallery": "",
+          role: "group",
+          "aria-label": "Gallery",
+        },
+        slots.default?.(),
+      );
+  },
+});
+
 /** Pass these as `components` to `@comark/vue`. */
-export const components = { Carousel, Slide };
+export const components = { Carousel, Slide, Gallery };

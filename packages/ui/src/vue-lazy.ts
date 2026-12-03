@@ -24,7 +24,7 @@ const lazy = (load: () => Promise<Renderer>, tags: string[]): Record<string, Com
  * page downloads only the blocks it renders. Vue's server renderer waits for them, so a server render arrives drawn.
  */
 export const components = {
-  ...lazy(() => import("comark-carousel/vue"), ["Carousel", "Slide"]),
+  ...lazy(() => import("comark-carousel/vue"), ["Carousel", "Slide", "Gallery"]),
   ...lazy(() => import("comark-cast/vue"), ["Cast"]),
   ...lazy(() => import("comark-charts/vue"), ["Chart"]),
   ...lazy(() => import("comark-chips/vue"), ["Chip"]),
