@@ -120,6 +120,14 @@ describe("::pull", () => {
     expect(other.html).toContain('title="https://example.com/review/7">example.com/review/7</a>');
   });
 
+  it("draws a lockfile that adds more lines than a function takes arguments", async () => {
+    const count = 200_000;
+    const added = Array.from({ length: count }, (_, at) => `+line ${at}`).join("\n");
+    const lockfile = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml\n--- a/pnpm-lock.yaml\n+++ b/pnpm-lock.yaml\n@@ -0,0 +1,${count} @@\n${added}\n`;
+    const { html } = await run(pull("", `${fence}diff\n${lockfile}${fence}`));
+    expect(html).toContain(`data-new="${count}"`);
+  });
+
   it("only shortens PR numbers from the URL pathname", async () => {
     const other = await run(pull('{href="https://review.example.com/open?next=/pull/42"}'));
     expect(other.html).toContain(">review.example.com/open?next=/pull/42</a>");
