@@ -396,20 +396,30 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   const prompt = at === -1 ? content : content.slice(0, at);
   const after = at === -1 ? [] : content.slice(at + 1);
   const options: Option[] = [];
-  const seen = new Set<string>();
+  const keyCounts = new Map<string, number>();
   const columns = kind === "recall" ? undefined : readColumns(attrs.columns, name, walk);
   for (const item of isElement(list) ? childrenOf(list) : []) {
     if (!isElement(item) || item[0] !== "li") continue;
     const read = readOption(item);
     if (!read) continue;
-    if (columns) pictureOf(read);
-    const baseKey = read.picture
-      ? `picture-${hash(JSON.stringify([text(read.picture[1].src), read.text]))}`
-      : hash(read.text);
-    let key = baseKey;
-    for (let n = 2; seen.has(key); n++) key = `${baseKey}-${n}`;
-    seen.add(key);
-    options.push({ ...read, key });
+    const baseKey = hash(read.text);
+    const count = (keyCounts.get(baseKey) ?? 0) + 1;
+    keyCounts.set(baseKey, count);
+    options.push({ ...read, key: count === 1 ? baseKey : `${baseKey}-${count}` });
+  }
+  const id =
+    written ||
+    `${kind}-${hash([words(prompt), ...options.map((option) => option.text)].join("\n"))}`;
+  if (columns) {
+    for (const option of options) {
+      const baseKey = hash(option.text);
+      pictureOf(option);
+      if (!option.picture || keyCounts.get(baseKey) === 1) continue;
+      const pictureKey = `picture-${hash(JSON.stringify([text(option.picture[1].src), option.text]))}`;
+      const count = (keyCounts.get(pictureKey) ?? 0) + 1;
+      keyCounts.set(pictureKey, count);
+      option.key = count === 1 ? pictureKey : `${pictureKey}-${count}`;
+    }
   }
   if (kind !== "recall" && !options.length)
     walk.issues.push({
@@ -431,9 +441,6 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       message: `${name} has no \`#answer\`, so Show answer reveals nothing. Add an \`#answer\` slot after the prompt.`,
     });
 
-  const id =
-    written ||
-    `${kind}-${hash([words(prompt), ...options.map((option) => option.text)].join("\n"))}`;
   if (!written) {
     walk.issues.push({
       rule: "comark/quiz/missing-id",

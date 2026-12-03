@@ -560,6 +560,19 @@ describe("columns", () => {
     expect(words).not.toContain("cqz-picture");
   });
 
+  it.each(["#album", ""])("keeps vote identity when only the layout changes (%s)", async (id) => {
+    const poll = (columns: string) => {
+      const props = [id, columns].filter(Boolean).join(" ");
+      return `::poll${props ? `{${props}}` : ""}\nWhich views?\n\n- [ ] ![Front view](front.jpg) Front\n- [ ] ![Side view](side.jpg) Side\n- [ ] ![Rear view](rear.jpg)\n- [ ] None of these\n::`;
+    };
+    const row = (await run(poll(""))).html;
+    const grid = (await run(poll("columns=2"))).html;
+    const identity = (html: string) => html.match(/data-(?:quiz-id|key)="[^"]+"/g);
+    expect(grid).toContain('data-columns="2"');
+    expect(identity(row)).toHaveLength(5);
+    expect(identity(grid)).toEqual(identity(row));
+  });
+
   it("keeps each picture's key when options with the same caption are reordered", async () => {
     const front = "- [ ] ![Front view](front.jpg) Proposal";
     const side = "- [ ] ![Side view](side.jpg) Proposal";
@@ -650,7 +663,7 @@ describe("columns", () => {
     expect(html.match(/data-picture/g)).toHaveLength(3);
   });
 
-  it("keys an image-only option by its alt text, so each keeps its own saved vote", async () => {
+  it("gives different image-only cards different keys", async () => {
     const { html } = await run(
       "::poll{#p columns=2}\nPick.\n\n- [ ] ![Temple](a.jpg)\n- [ ] ![Beach](b.jpg)\n::",
     );
