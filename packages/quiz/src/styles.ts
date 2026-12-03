@@ -193,6 +193,9 @@ export const css = `@layer comark{${[
   ".cqz-note>.cqz-mine{margin:.5rem 0 0;padding:0}",
   ".cqz-footer{display:flex;flex-wrap:wrap;align-items:center;column-gap:.75rem;row-gap:.25rem;margin-top:.75rem;color:var(--_comark-muted);font-variant-numeric:tabular-nums}",
   ".cqz-footer:not(:has(>:not(:empty,[hidden]))){display:none}",
+  // A host fills it with what it keeps per poll, such as a thread of replies; empty, it takes no room.
+  ".cqz-host{margin-top:.75rem}",
+  ".cqz-host:empty{display:none}",
   ".cqz-total{color:var(--_comark-foreground);font-weight:500}",
   // An empty status keeps its place in the accessibility tree without taking a gap in the row.
   ".cqz-total:empty{position:absolute}",

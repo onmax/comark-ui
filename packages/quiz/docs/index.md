@@ -510,6 +510,8 @@ A host such as [Drop](https://drop.vitehub.dev) keeps the answers instead and se
 
 The server's HTML has what a host needs to check a posted answer: `data-quiz-id` and `data-quiz-kind` on each block, `data-key` on each option, and `data-correct` on a question's right options. A poll's option marked `{recommended}` has `data-recommended`, with its pill's text as the value.
 
+Each poll ends with an empty part, `data-slot="host"`, after its footer. A host fills it with what it keeps for the poll, such as a thread of replies; the blocks never write to it, and it takes no room while empty.
+
 ### Events
 
 | Event | Sent by | Detail |
