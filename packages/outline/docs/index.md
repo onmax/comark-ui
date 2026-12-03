@@ -166,7 +166,9 @@ main {
 }
 ```
 
-When keeping the column would narrow a diagram, the outline hides instead, since the labels matter more. A before/after comparison fills whatever room it gets, so it makes room for the outline.
+When keeping the column would narrow a diagram, or a table too wide for both, the outline stays beside the text and fades out only while that block passes behind it, then comes back. The block keeps its size and the text stays put. A before/after comparison fills whatever room it gets, so it makes room for the outline instead.
+
+The outline fades in and out at once for readers who ask for reduced motion, and stays while a link in it has keyboard focus.
 
 A block whose part runs past the text counts as wide too, such as a carousel whose slides run into the room beside it. Give it the same room, as `--cc-bleed: var(--comark-wide-end)`, and the slides stop where the outline's column starts.
 
@@ -264,6 +266,7 @@ The list reads these [shared tokens](/guide/theming):
 | `.cto-title` | Its title |
 | `.cto-rail` | The side outline's `nav`, beside `.cto`. Skip it in tools that read the page's text. |
 | `.cto-rail[data-fits]` | The side outline once the script finds it room |
+| `.cto-rail[data-covered]` | The side outline while a wide block it has no column beside passes behind it, when it fades out |
 | `.cto-rail > ul` | The side outline's list, which scrolls under the title |
 | `.cto-rail > ul[data-more]` | The list while more links sit below what shows, when it fades out at the bottom |
 | `.cto-rail a[aria-current]` | The link to the section being read |
