@@ -1,4 +1,6 @@
-Inside a `::pull`, every code block must be `git diff` output, with its `diff --git` or `---` and `+++` lines and its `@@` hunks. Any other block is dropped. For a change written as before and after, use a `::diff` outside the `::pull`.
+Inside a `::pull`, every code block must be `git diff` output, with its `diff --git` or `---` and `+++` lines and its `@@` hunks. Any other block is dropped, and so is a line git doesn't print, such as a note pasted between a diff's files. For a change written as before and after, use a `::diff` outside the `::pull`.
+
+If the diff contains a submodule summary, run the diff again with `--submodule=short` to get a patch `::pull` can draw.
 
 ::incorrect
 ````md

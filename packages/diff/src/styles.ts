@@ -136,6 +136,7 @@ export const css = `@layer comark{${[
   ".cd-hunk{color:var(--_comark-muted)}",
   ".cd-hunk td{padding-top:.25rem;padding-bottom:.25rem;background:color-mix(in srgb,var(--_comark-accent) 60%,transparent)}",
   ".cd-hunk .cd-num::before{content:'⋯'}",
+  ".cd-eof{display:inline-block;width:1em;height:1em;margin-left:.5ch;vertical-align:-.125em;color:var(--_comark-muted);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
   "@media print{.cd-chevron{display:none}}",
   shikiDark,
 ].join("")}}`;

@@ -8,7 +8,7 @@ export interface Hunk {
   new: number;
   /** What git prints after the second `@@`, usually the enclosing function. */
   context: string;
-  /** One letter per line: `s` unchanged, `d` removed, `a` added. */
+  /** One letter per line: `s` unchanged, `d` removed, `a` added; upper case when git says the line ends its file without a newline. */
   kinds: string;
 }
 
@@ -21,9 +21,13 @@ export interface UnifiedFile {
   hunks: Hunk[];
   /** The code of every hunk in order, without the `+`, `-`, or space git puts before each line. */
   code: string[];
+  /** The first line under a `diff --git` that git doesn't print, such as text pasted into the diff. */
+  unread?: string;
 }
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
+const SUBMODULE =
+  /^Submodule (.+) (?:[\da-f]+\.{2,3}[\da-f]+(?=[: ]|$)|contains (?:untracked|modified) content$)/;
 const GIT_PATHS = /^diff --git (?:"(?:[^"\\]|\\.)*"|.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/;
 const ESCAPES = {
   a: "\x07",
@@ -51,32 +55,71 @@ function unquote(path: string) {
           : ESCAPES[char],
     );
 }
+// Every line git prints between a `diff --git` and its first hunk, or after its last one.
+const GIT_HEADER =
+  /^(?:index |old mode |new mode |new file mode |deleted file mode |similarity index |dissimilarity index |copy from |copy to |rename from |rename to |--- |\+\+\+ |Binary files |GIT binary patch$)/;
+
 // `a/` and `b/` are git's prefixes; `--no-prefix` and `/dev/null` have none.
 const headerPath = (path: string) => unquote(path.replace(/\t.*$/, "")).replace(/^[ab]\//, "");
 
-/** The files of a unified diff. Lines before the first file header and anything it can't read are skipped. */
-export function readUnified(source: string): UnifiedFile[] {
+/**
+ * The files of a unified diff. Lines before the first file header and anything it can't read are skipped; the first
+ * one under a `diff --git` stays in the file's `unread`, for the linter.
+ */
+export function readUnified(source: string) {
   const files: UnifiedFile[] = [];
+  const submodules = new Set<string>();
   let file: UnifiedFile | undefined;
   let hunk: Hunk | undefined;
   let oldLeft = 0;
   let newLeft = 0;
   let sawOldHeader = false;
+  // Whether `diff --git` opened the file, so every line under it is one git prints.
+  let git = false;
+  // A `GIT binary patch` runs to the next file in lines of base85.
+  let binaryPatch = false;
+  // The hunk the last line went to, which a `\ No newline at end of file` after it marks.
+  let last: Hunk | undefined;
   const open = (path = "") => {
     file = { path, status: "modified", binary: false, hunks: [], code: [] };
     hunk = undefined;
     sawOldHeader = false;
+    binaryPatch = false;
     files.push(file);
   };
+  const unread = (line: string) => {
+    if (file && git && !binaryPatch && line.trim()) file.unread ??= line;
+  };
   for (const line of source.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")) {
-    const git = GIT_PATHS.exec(line);
-    if (git) {
-      open(headerPath(git[1]!));
+    const paths = GIT_PATHS.exec(line);
+    const previous = last;
+    last = undefined;
+    if (paths) {
+      open(headerPath(paths[1]!));
+      git = true;
+      continue;
+    }
+    const submodule = SUBMODULE.exec(line);
+    if (submodule) {
+      submodules.add(submodule[1]!);
+      file = hunk = undefined;
+      continue;
+    }
+    if (line === "\\ No newline at end of file" && previous) {
+      previous.kinds = previous.kinds.slice(0, -1) + previous.kinds.slice(-1).toUpperCase();
       continue;
     }
     if (hunk && oldLeft === 0 && newLeft === 0) hunk = undefined;
+    // `git format-patch` signs the last file off with `-- ` and git's version.
+    if (!hunk && git && line === "-- ") {
+      file = undefined;
+      continue;
+    }
     // A diff that isn't git's starts each file at its `---` line.
-    if (!hunk && line.startsWith("--- ") && (!file || sawOldHeader)) open();
+    if (!hunk && line.startsWith("--- ") && (!file || sawOldHeader)) {
+      open();
+      git = false;
+    }
     if (!file) continue;
     const header = HUNK.exec(line);
     if (header) {
@@ -92,6 +135,8 @@ export function readUnified(source: string): UnifiedFile[] {
       continue;
     }
     if (!hunk) {
+      if (binaryPatch) continue;
+      if (!GIT_HEADER.test(line)) unread(line);
       if (line.startsWith("--- ")) {
         sawOldHeader = true;
         const path = headerPath(line.slice(4));
@@ -107,19 +152,24 @@ export function readUnified(source: string): UnifiedFile[] {
         file.status = "renamed";
         file.from = unquote(line.slice(12));
       } else if (line.startsWith("rename to ")) file.path = unquote(line.slice(10));
-      else if (line.startsWith("Binary files ") || line === "GIT binary patch") file.binary = true;
+      else if (line.startsWith("Binary files ")) file.binary = true;
+      else if (line === "GIT binary patch") file.binary = binaryPatch = true;
       continue;
     }
     const sign = line[0];
-    if (sign === "\\") continue;
     if (sign === "+" || sign === "-" || sign === " " || line === "") {
       hunk.kinds += sign === "+" ? "a" : sign === "-" ? "d" : "s";
       file.code.push(line.slice(1));
       if (sign !== "+") oldLeft--;
       if (sign !== "-") newLeft--;
-    } else hunk = undefined;
+      last = hunk;
+    } else {
+      // A hunk git cut short; its line counts said more was coming.
+      hunk = undefined;
+      unread(line);
+    }
   }
-  return files.filter((each) => each.path);
+  return { files: files.filter((each) => each.path), submodules };
 }
 
 // Files a review skims rather than reads: their diffs start closed and aren't highlighted.

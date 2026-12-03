@@ -2,7 +2,7 @@ import diff from "comark-diff";
 import { expect, it } from "vite-plus/test";
 import { lint } from "../src/index.ts";
 
-it("locates pull and scope diagnostics after valid blocks, including duplicate mistakes", async () => {
+it("locates pull and scope diagnostics after valid blocks, including duplicate mistakes and nested scopes", async () => {
   const markdown = [
     "---",
     "title: A review",
@@ -37,6 +37,18 @@ it("locates pull and scope diagnostics after valid blocks, including duplicate m
     ":::scope{title=Outside}",
     "Content",
     ":::",
+    "",
+    "::pull",
+    "```diff",
+    "diff --git a/b.ts b/b.ts",
+    "not a diff",
+    "```",
+    ":::scope{title=Outer}",
+    "::::scope{title=Inner}",
+    "Content",
+    "::::",
+    ":::",
+    "::",
   ].join("\n");
   const diagnostics = (await lint(markdown, { plugins: [diff()] }))
     .filter(({ rule }) => rule.startsWith("comark/diff/"))
@@ -51,5 +63,7 @@ it("locates pull and scope diagnostics after valid blocks, including duplicate m
     "25:pull-unknown-prop",
     "25:pull-unreadable-diff",
     "31:scope-outside-pull",
+    "35:pull-unreadable-diff",
+    "41:scope-outside-pull",
   ]);
 });

@@ -106,16 +106,20 @@ const pathHtml = (path: string) => {
   return `<span class="cd-path">${at ? `<span class="cd-dir">${escapeHtml(path.slice(0, at))}</span>` : ""}<span class="cd-name">${escapeHtml(path.slice(at))}</span></span>`;
 };
 
+// Lucide's circle-minus (ISC), after a line git says ends its file without a newline. It holds no text, so a copied
+// selection doesn't take it.
+const NO_NEWLINE = `<svg class="cd-eof" viewBox="0 0 24 24" role="img" aria-label="No newline at end of file"><title>No newline at end of file</title><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>`;
+
 // One column of line numbers, as a review shows them: a removed line's old number, any other line's new one. Both
 // stay in `data-old` and `data-new`, so a host can pin a comment to either side.
 async function rowHtml(row: PullRow, state: State) {
   if (row.kind === "hunk")
-    return `<tr class="cd-hunk"><td class="cd-num"></td><td class="cd-line">${row.context ? escapeHtml(row.context) : ""}</td></tr>`;
+    return `<tr class="cd-hunk" data-old="${row.old}" data-new="${row.new}"><td class="cd-num"></td><td class="cd-line">${row.context ? escapeHtml(row.context) : ""}</td></tr>`;
   const line = row.kind === "del" ? row.old : row.new;
   const change = row.kind === "del" ? "Removed" : row.kind === "add" ? "Added" : "";
   const label = change ? ` aria-label="${change} line ${line}"` : "";
   const sign = `<span class="cd-sign" aria-hidden="true">${row.kind === "del" ? "−" : row.kind === "add" ? "+" : ""}</span>`;
-  return `<tr class="cd-${row.kind}"${row.old === undefined ? "" : ` data-old="${row.old}"`}${row.new === undefined ? "" : ` data-new="${row.new}"`}><td class="cd-num"${line === undefined ? "" : ` data-line="${line}"`}${label}>${sign}</td><td class="cd-line">${await state.flow(["p", {}, ...row.nodes], state)}</td></tr>`;
+  return `<tr class="cd-${row.kind}"${row.old === undefined ? "" : ` data-old="${row.old}"`}${row.new === undefined ? "" : ` data-new="${row.new}"`}><td class="cd-num"${line === undefined ? "" : ` data-line="${line}"`}${label}>${sign}</td><td class="cd-line">${await state.flow(["p", {}, ...row.nodes], state)}${row.eof ? NO_NEWLINE : ""}</td></tr>`;
 }
 
 // Each file folds on its own, open unless it's generated, with its rows in the table `::diff` draws.

@@ -56,7 +56,10 @@ const rows = (html: string) =>
     const old = /data-old="(\d+)"/.exec(attrs!)?.[1] ?? "";
     const next = /data-new="(\d+)"/.exec(attrs!)?.[1] ?? "";
     const shown = /<td class="cd-num"(?: data-line="(\d+)")?[^>]*>/.exec(cells!)![1] ?? "";
-    const code = /<td class="cd-line">(.*)<\/td>/.exec(cells!)![1]!.replaceAll(/<[^>]+>/g, "");
+    const code = /<td class="cd-line">(.*)<\/td>/
+      .exec(cells!)![1]!
+      .replace(/<svg class="cd-eof".*?<\/svg>/, "")
+      .replaceAll(/<[^>]+>/g, "");
     return [kind, old, next, shown, code].join(" ").replaceAll("&gt;", ">");
   });
 
@@ -89,7 +92,7 @@ describe("::pull", () => {
         'aria-label="Added line 12"><span class="cd-sign" aria-hidden="true">+</span>',
       );
       expect(rows(html).slice(0, 8)).toEqual([
-        "hunk    export async function upload(file: File) {",
+        "hunk 10 10  export async function upload(file: File) {",
         "same 10 10 10   const body = new FormData();",
         'same 11 11 11   body.append("file", file);',
         'del 12  12   const response = await fetch(url, { method: "POST", body });',
@@ -165,7 +168,7 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
     ]);
     expect(html).toContain('class="cd-path cd-from">a\tb.txt →');
     expect(rows(html)).toEqual([
-      "hunk    ",
+      "hunk 1 1  ",
       "del 1  1 -- old comment",
       "add  1 1 ++ new comment",
       "same 2 2 2 select 1;",
@@ -189,11 +192,89 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
       "added.sql",
     ]);
     expect(rows(html)).toEqual([
-      "hunk    ",
+      "hunk 1 0  ",
       "del 1  1 -- deleted comment",
-      "hunk    ",
+      "hunk 0 1  ",
       "add  1 1 ++ added comment",
     ]);
+  });
+
+  it("marks a line git says ends its file without a newline", async () => {
+    const patch = String.raw`diff --git a/a.txt b/a.txt
+--- a/a.txt
++++ b/a.txt
+@@ -1,2 +1,2 @@
+ keep
+-old
+\ No newline at end of file
++new
+\ No newline at end of file
+`;
+    const { issues, html } = await run(pull("", `${fence}diff\n${patch}${fence}`));
+    expect(issues).toEqual([]);
+    expect(rows(html)).toEqual(["hunk 1 1  ", "same 1 1 1 keep", "del 2  2 old", "add  2 2 new"]);
+    const marked = [...html.matchAll(/<tr class="cd-(\w+)"(?:(?!<\/tr>).)*?<\/tr>/g)]
+      .filter(([row]) => row.includes('aria-label="No newline at end of file"'))
+      .map(([, kind]) => kind);
+    expect(marked).toEqual(["del", "add"]);
+  });
+
+  it("highlights the old and new code apart, so a removed line's open string doesn't color the added ones", async () => {
+    const patch = `diff --git a/a.ts b/a.ts
+--- a/a.ts
++++ b/a.ts
+@@ -1,2 +1,2 @@
+-const a = \`open
++const a = 1;
++const b = 2;
+`;
+    const { issues, html } = await run(pull("", `${fence}diff\n${patch}${fence}`), true);
+    expect(issues).toEqual([]);
+    const colors = (kind: string) =>
+      [...html.matchAll(new RegExp(`<tr class="cd-${kind}"(?:(?!</tr>).)*?</tr>`, "g"))].map(
+        ([row]) => /<span style="color:([^;"]+)[^>]*>const</.exec(row)?.[1],
+      );
+    const [keyword] = colors("del");
+    expect(keyword).toBeDefined();
+    expect(colors("add")).toEqual([keyword, keyword]);
+  });
+
+  it("reports a git diff holding a line git doesn't print, and a scope nested where the pull can't draw it", async () => {
+    const patch = (extra: string) =>
+      `diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n${extra}`;
+    const garbage = await run(
+      pull("", `${fence}diff\ndiff --git a/src/a.ts b/src/a.ts\nnot a diff at all\n${fence}`),
+    );
+    expect(garbage.issues).toEqual([
+      '`::pull` 1: the diff of `src/a.ts` holds a line git doesn\'t print, "not a diff at all". Paste `git diff` output as it is, with nothing added between its lines.',
+    ]);
+    const after = await run(pull("", `${fence}diff\n${patch("Looks good to me\n")}${fence}`));
+    expect(Object.values(after.rules ?? {})).toEqual(["comark/diff/pull-unreadable-diff"]);
+    const note = await run(pull("", `${fence}diff\n${patch("\\ Reviewer note\n")}${fence}`));
+    expect(Object.values(note.rules ?? {})).toEqual(["comark/diff/pull-unreadable-diff"]);
+    expect(note.html).not.toContain('class="cd-eof"');
+    const signed = await run(pull("", `${fence}diff\n${patch("-- \n2.43.0\n\n")}${fence}`));
+    expect(signed.issues).toEqual([]);
+    const binary = await run(
+      pull(
+        "",
+        `${fence}diff\ndiff --git a/a.png b/a.png\nindex 1..2 100644\nGIT binary patch\nliteral 3\nKcmZ?wbNK)Q2LJ#7\n\nliteral 0\nHcmV?d00001\n\n${fence}`,
+      ),
+    );
+    expect(binary.issues).toEqual([]);
+    const nested = await run(
+      pull(
+        "",
+        `:::scope{title=Outer}\n::::scope{title=Inner}\n${fence}diff\n${patch("")}${fence}\n::::\n:::`,
+      ),
+    );
+    expect(Object.values(nested.rules ?? {}).sort()).toEqual([
+      "comark/diff/pull-missing-diff",
+      "comark/diff/scope-outside-pull",
+    ]);
+    expect(nested.issues).toContain(
+      "`:::scope` 2 sits inside a `scope` block, so its `::pull` doesn't draw it. Move it up to sit directly inside the `::pull`, beside the other scopes.",
+    );
   });
 
   it("keeps unscoped runs in place and gives every scope and file its own fragment", async () => {
@@ -254,5 +335,20 @@ Binary files "a/na\303\257ve.bin" and "b/na\303\257ve.bin" differ
       "comark/diff/scope-missing-title",
       "comark/diff/scope-outside-pull",
     ]);
+  });
+
+  it("reports a submodule summary separately, even in a diff with no regular files", async () => {
+    const summary = "Submodule deps/my lib 5e4f3ad..9719442:\n  > Update dependency\n";
+    for (const patch of [summary, `${gitDiff}${summary}${gitDiff.replaceAll("src/", "later/")}`]) {
+      const { rules, issues, html } = await run(pull("", `${fence}diff\n${patch}${fence}`));
+      expect(Object.values(rules ?? {})).toEqual(["comark/diff/pull-unreadable-diff"]);
+      expect(issues?.[0]).toContain("submodule summary for `deps/my lib`");
+      expect(issues?.[0]).toContain("--submodule=short");
+      expect(html).not.toContain("Update dependency");
+      if (patch !== summary) {
+        expect(html).toContain("src/upload.ts");
+        expect(html).toContain("later/upload.ts");
+      }
+    }
   });
 });
