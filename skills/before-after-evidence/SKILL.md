@@ -59,8 +59,11 @@ Image `src` must be a URL the renderer can reach: a path next to the document, o
 1. Lint it, and fix until it reports no problems:
 
    ```sh
-   vp dlx --package comark-linter --package comark-ui comark-lint evidence.md
+   version=$(npm view comark-linter version) &&
+     vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark evidence.md
    ```
+
+   If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
 
    These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.
 
