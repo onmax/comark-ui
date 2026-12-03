@@ -1,57 +1,22 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
-import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { isContent, isPicture, only } from "../../../shared/picture.ts";
+import { gallery } from "./gallery.ts";
+import { describe, unknownProps, type Walk } from "./walk.ts";
 
 export type CarouselMeta = {
-  /** One readable sentence per problem with a `::carousel` or `:::slide`. Empty when the document has none. */
+  /** One readable sentence per problem with a `::carousel`, `:::slide`, or `::gallery`. Empty when the document has none. */
   issues: string[];
   /** The comark-linter rule of each issue, by its sentence, so the linter reports it under its own code. */
   issueRules: Record<string, string>;
 };
 
-type Issue = { rule: `comark/carousel/${string}`; message: string };
-
-type Data = Parameters<typeof resolveAttributes>[1];
-
-// Comments are arrays with a null tag and render nothing, so they aren't slides either.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const isSlide = (node: Node): node is ElementNode => isElement(node) && node[0] === "slide";
 const hasImage = (nodes: Node[]): boolean =>
   nodes.some((node) => isElement(node) && (node[0] === "img" || hasImage(childrenOf(node))));
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
-const KINDS = new Map([
-  ["p", "paragraph"],
-  ["pre", "code block"],
-  ["img", "image"],
-  ["blockquote", "quote"],
-  ["ul", "list"],
-  ["ol", "list"],
-  ["table", "table"],
-]);
-
-function describe(node: Node) {
-  if (!Array.isArray(node)) return `the text "${clip(node)}"`;
-  if (!isElement(node)) return "a comment";
-  const [tag, attrs] = node;
-  const kind = KINDS.get(tag) ?? (/^h[1-6]$/.test(tag) ? "heading" : `::${tag} block`);
-  const words = clip(tag === "img" ? text(attrs.alt) : textContent(node));
-  return `the ${kind}${words ? ` "${words}"` : ""}`;
-}
-
-const only = (node: ElementNode) => {
-  const content = childrenOf(node).filter(isContent);
-  return content.length === 1 ? content[0] : undefined;
-};
-// An image, or a link around nothing but an image.
-const isPicture = (node: Node | undefined): node is ElementNode =>
-  isElement(node) &&
-  (node[0] === "img" || (node[0] === "a" && isElement(only(node)) && only(node)?.[0] === "img"));
 
 // The styles center a picture that is a direct child of a slide, so only one that stands alone may be one: a picture
 // alone in its paragraph leaves it, and a picture in a sentence gets back the paragraph Comark drops around a slide
@@ -70,18 +35,6 @@ function standalone(nodes: Node[]): Node[] {
 const COLUMNS = new Set<unknown>([1, 2, 3, "1", "2", "3"]);
 const CAROUSEL_PROPS = ["title", "columns", "zoom", "id", "class"];
 const SLIDE_PROPS = ["title", "id", "class"];
-
-const unknownProps = (attrs: ElementNode[1], props: string[]) =>
-  Object.keys(attrs)
-    .map((key) => key.replace(/^:/, ""))
-    .filter((prop) => !props.includes(prop));
-
-interface Walk {
-  data: Data;
-  issues: Issue[];
-  carousels: number;
-  strays: number;
-}
 
 function carousel(node: ElementNode, walk: Walk) {
   const attrs = resolveAttributes(node[1], walk.data, { parseJson: true });
@@ -159,23 +112,40 @@ function normalize(nodes: Node[], walk: Walk, inCarousel = false) {
       node[1] = {};
     }
     if (node[0] === "carousel") carousel(node, walk);
+    if (node[0] === "gallery") gallery(node, walk);
     normalize(childrenOf(node), walk, node[0] === "carousel");
   }
 }
 
 /**
- * Turns `::carousel` into slides: every block inside it, or every `:::slide` when there are any. Slides scroll and
+ * Turns each image of a `::gallery` into a captioned `figure` cell, and `::carousel` into slides: every block inside it, or every `:::slide` when there are any. Slides scroll and
  * snap without a script; the script adds arrows, a counter, and keys, and zooms a slide with the others in a strip.
  * Problems, such as content outside every `:::slide`, are added to `meta.issues`.
  */
 export default defineComarkPlugin<void, CarouselMeta>(() => ({
   name: "comark-carousel",
+  markdownItPost(state) {
+    state.tokens = state.tokens.flatMap((token) => {
+      if (token.type !== "mdc_block_open" || token.tag !== "gallery") return [token];
+      // SAFETY: Markdown-it supplies these Token instances; their constructor takes type, tag, and nesting.
+      const Token = token.constructor as new (
+        type: string,
+        tag: string,
+        nesting: 0,
+      ) => typeof token;
+      const preventAutoUnwrap = new Token("html_inline", "", 0);
+      preventAutoUnwrap.content = "<!-- -->";
+      preventAutoUnwrap.level = token.level + 1;
+      return [token, preventAutoUnwrap];
+    });
+  },
   post(state) {
     const { tree } = state;
     const walk: Walk = {
       data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
       issues: [],
       carousels: 0,
+      galleries: 0,
       strays: 0,
     };
     normalize(tree.nodes, walk);

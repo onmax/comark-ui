@@ -27,6 +27,7 @@ export const RUNTIME_TAG = "zoom-runtime";
 const WHOLE = {
   carousel: "comark-carousel",
   slide: "comark-carousel",
+  gallery: "comark-carousel",
   screenshot: "comark-annotate",
   compare: "comark-annotate",
 };

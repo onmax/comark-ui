@@ -8,7 +8,7 @@ import { theme } from "./theme.ts";
 export const css = `@layer comark{${[
   theme(".cz-dialog,[data-zoom],.cz-item>img"),
   "[data-zoom]{cursor:zoom-in}",
-  "img[data-zoom],.cz-item>img{border-radius:var(--_comark-radius)}",
+  "img[data-zoom],.cz-item>img{border-radius:calc(var(--_comark-radius) / var(--_cz-image-scale,1))}",
   // A thumbnail, an image in a table cell, fits a box of --comark-thumb-height by --comark-thumb-width at its own ratio,
   // which the plugin writes as --cz-ratio; a fixed height with an automatic width then takes the ratio of its `width`
   // and `height` attributes before the file loads. --cz-height keeps a small
@@ -29,6 +29,7 @@ export const css = `@layer comark{${[
   ".cz-backdrop{position:absolute;inset:0;background:var(--cz-backdrop,color-mix(in srgb,var(--_comark-background) var(--cz-backdrop-opacity,96%),transparent))}",
   ".cz-header{position:relative;display:flex;gap:.75rem;align-items:center;min-height:2.75rem;padding:0 .5rem 0 1rem}",
   ".cz-title{overflow:hidden;font-weight:500;white-space:nowrap;text-overflow:ellipsis}",
+  ".cz-title[data-zoom-caption]{min-width:0;max-height:30dvh;margin-block:.5rem;overflow:auto;white-space:normal;overflow-wrap:anywhere;overscroll-behavior:contain}",
   // The page an image shows, from `data-zoom-href`. It keeps to one line beside the title, which gives way first.
   ".cz-link{display:inline-flex;flex-shrink:0;gap:.25rem;align-items:center;min-height:2.75rem;max-width:50%;color:var(--_comark-muted);text-decoration:none;white-space:nowrap}",
   ".cz-link>span{overflow:hidden;text-overflow:ellipsis}",

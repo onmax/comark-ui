@@ -2,6 +2,11 @@
   "extends": ["auto", "vite-doctor/typescript/strict"],
   "suppressions": [
     {
+      "ruleId": "typescript/strict/no-runtime-typeof",
+      "file": "src/columns.ts",
+      "reason": "parseGalleryColumns validates both the input representation and the integer range. Rejecting nonprimitive inputs before Number() prevents object coercion from accepting arrays or throwing."
+    },
+    {
       "ruleId": "vue/lifecycle/require-cleanup",
       "file": "src/client.ts",
       "reason": "client.ts is not a Vue component. start() returns a stop function that aborts every listener, and the Vue components call it in onBeforeUnmount."

@@ -16,4 +16,12 @@ export declare const Slide: Component<{
   zoom?: boolean | string;
   children?: Snippet;
 }>;
-export declare const components: { Carousel: typeof Carousel; Slide: typeof Slide };
+export declare const Gallery: Component<{
+  columns?: string | number;
+  children?: Snippet;
+}>;
+export declare const components: {
+  Carousel: typeof Carousel;
+  Slide: typeof Slide;
+  Gallery: typeof Gallery;
+};

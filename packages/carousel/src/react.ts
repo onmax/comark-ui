@@ -1,6 +1,7 @@
 import { css as zoomCss, start as startZoom } from "comark-zoom/client";
 import { createElement, type ReactNode, useEffect } from "react";
 import { css, start } from "./client.ts";
+import { galleryColumns } from "./columns.ts";
 
 export { default } from "./index.ts";
 
@@ -121,5 +122,31 @@ export function Slide({ index, count, title, zoom, children }: SlideProps) {
   );
 }
 
+/** `::gallery` for `@comark/react`. */
+export function Gallery({
+  columns,
+  children,
+}: {
+  columns?: string | number;
+  children?: ReactNode;
+}) {
+  useEffect(() => {
+    const stops = [start(css), startZoom(zoomCss)];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  return createElement(
+    "div",
+    {
+      className: "cc-gallery",
+      "data-comark-mounts": "",
+      "data-gallery-columns": galleryColumns(columns),
+      "data-zoom-gallery": "",
+      role: "group",
+      "aria-label": "Gallery",
+    },
+    children,
+  );
+}
+
 /** Pass these as `components` to `@comark/react`. */
-export const components = { Carousel, Slide };
+export const components = { Carousel, Slide, Gallery };
