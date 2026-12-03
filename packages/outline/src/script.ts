@@ -113,6 +113,13 @@ export function start(): () => void {
         : null;
       if (!spot) reserve(false);
     }
+    // Where no column fits, the outline still sits beside the text, and steps aside only while a wide block passes
+    // through its band, so one wide table near the end doesn't take it away from the whole document.
+    covering = [];
+    if (!spot && wide.length) {
+      spot = beside([], WIDTH);
+      if (spot) covering = wide;
+    }
     // Placement can change the visible height or wrap links, even if the current heading stays the same.
     marked = null;
     nav.toggleAttribute("data-fits", !!spot);
@@ -164,6 +171,23 @@ export function start(): () => void {
     });
   }
 
+  // Hides the outline while a wide block it can't sit beside overlaps it on screen.
+  function clear(nav: HTMLElement) {
+    const band = nav.getBoundingClientRect();
+    nav.toggleAttribute(
+      "data-covered",
+      covering.some((block) => {
+        const box = block.getBoundingClientRect();
+        return (
+          box.top < band.bottom &&
+          box.bottom > band.top &&
+          box.left < band.right &&
+          box.right > band.left
+        );
+      }),
+    );
+  }
+
   // Fades the list out at the bottom while more links sit below what shows.
   function fade(nav: HTMLElement) {
     const scroll = list(nav);
@@ -175,6 +199,8 @@ export function start(): () => void {
 
   // The element whose scroll moved the text last, when the page scrolls it in a container of its own.
   let scroller: Element | null = null;
+  // The wide blocks the outline sits over, when it has no column beside them.
+  let covering: Element[] = [];
   // The link the list last followed.
   let marked: HTMLElement | null = null;
   let frame = 0;
@@ -187,7 +213,10 @@ export function start(): () => void {
       if (placing) watch();
       else {
         const nav = rail();
-        if (nav) mark(nav);
+        if (nav) {
+          mark(nav);
+          clear(nav);
+        }
       }
       placing = false;
     });
@@ -207,6 +236,7 @@ export function start(): () => void {
     place(nav);
     mark(nav);
     fade(nav);
+    clear(nav);
   }
 
   addEventListener("resize", () => update(true), { signal });
@@ -277,6 +307,7 @@ export function start(): () => void {
       cancelAnimationFrame(frame);
       reserve(false);
       rail()?.removeAttribute("data-fits");
+      rail()?.removeAttribute("data-covered");
       delete window.__comarkOutline;
     },
   };

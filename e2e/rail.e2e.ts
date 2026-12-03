@@ -404,3 +404,93 @@ test("keyboard focus remains visible at the fade boundary", async ({ page }) => 
   await expect(list(page)).toHaveAttribute("data-more");
   expect(await list(page).evaluate((ul) => getComputedStyle(ul).maskImage)).toBe("none");
 });
+
+// The shape of a long paper: numbered sections, an appendix with one wide table of estimates, and more sections and the
+// references after it, long enough that the table is off screen at the top, the middle, and the last heading.
+const estimates = [
+  "| Outcome | Baseline mean | Short-run effect | Long-run effect | Lofts in the sample | Observations | Specification |",
+  "| --- | --- | --- | --- | --- | --- | --- |",
+  ...Array.from(
+    { length: 14 },
+    (_, i) =>
+      `| Flights logged per loft per week, ring group ${i + 1} | 0.${412 + i} | 0.0${31 + i}*** (0.008) | 0.0${52 + i}*** (0.011) | 1,2${10 + i} | 48,${100 + i * 7} | Loft and week fixed effects, clustered by loft and release season |`,
+  ),
+].join("\n");
+const paragraph = () =>
+  `Pigeons home from far away. ${"Each leg is logged at the loft. ".repeat(14)}`;
+const chapter = (title: string, parts: string[]) =>
+  [
+    `## ${title}`,
+    paragraph(),
+    ...parts.flatMap((part) => [`### ${part}`, paragraph(), paragraph()]),
+  ].join("\n\n");
+const paper = [
+  "# Homing in the loft",
+  chapter("1 Introduction", ["1.1 Motivation", "1.2 Related work"]),
+  chapter("2 Data", ["2.1 Sources", "2.2 Sample", "2.3 Rings"]),
+  chapter("3 Model", ["3.1 Setup", "3.2 The loft's problem", "3.3 Effects"]),
+  chapter("4 Results", ["4.1 Flights", "4.2 Robustness", "4.3 Returns"]),
+  chapter("5 Conclusion", ["5.1 Summary"]),
+  chapter("A Appendix tables", ["A.1 Estimation"]),
+  estimates,
+  chapter("B Projections", ["B.1 Long run", "B.2 Paths", "B.3 Output"]),
+  "## References",
+  paragraph(),
+].join("\n\n");
+
+// Drop's room for wide blocks, so the table grows into the room right of the text where the outline sits.
+async function openPaper(page: Page) {
+  await page.setViewportSize({ width: 1743, height: 1034 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setContent(
+    `<!doctype html><meta charset="utf-8"><style>body{margin:0}main{width:46rem;margin:auto;--comark-wide-start:calc((100vw - 100%) / 2 - 1.5rem);--comark-wide-end:calc((100vw - 100%) / 2 - 1.5rem - var(--comark-rail-width, 0px))}</style><main>${await render(paper)}</main>`,
+  );
+}
+
+const overlaps = (page: Page) =>
+  page.evaluate(() => {
+    const nav = document.querySelector(".cto-rail")!.getBoundingClientRect();
+    const table = document.querySelector("main > [data-wide]")!.getBoundingClientRect();
+    return (
+      table.top < nav.bottom &&
+      table.bottom > nav.top &&
+      table.right > nav.left &&
+      table.left < nav.right
+    );
+  });
+
+test("a wide table near the end hides the outline only while it passes beside it", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const rail = page.locator(".cto-rail");
+  const current = rail.locator("a[aria-current]");
+  const main = await box(page, "main");
+  // The table grows past the text into the outline's room.
+  expect((await box(page, "main > [data-wide]")).right).toBeGreaterThan(main.right + 64);
+
+  const at = async (title: string) => {
+    const id = await rail
+      .getByRole("link", { name: title, exact: true, includeHidden: true })
+      .getAttribute("href");
+    await page.locator(id!).evaluate((heading) => heading.scrollIntoView());
+    await expect.poll(() => overlaps(page)).toBe(false);
+    await expect(rail).toBeVisible();
+    expect((await box(page, ".cto-rail")).left - main.right).toBeGreaterThanOrEqual(40);
+  };
+  await at("1 Introduction");
+  await expect(current).toHaveText("1 Introduction");
+  await at("3.2 The loft's problem");
+  await expect(current).toHaveText("3.2 The loft's problem");
+
+  await page.locator("main > [data-wide]").evaluate((table) => table.scrollIntoView());
+  expect(await overlaps(page)).toBe(true);
+  await expect(rail).toBeHidden();
+  // The text never moves for it.
+  const now = await box(page, "main");
+  expect([now.left, now.width]).toEqual([main.left, main.width]);
+  expect(await reserved(page)).toBe(false);
+
+  await at("References");
+  await expect(current).toHaveText("References");
+});
