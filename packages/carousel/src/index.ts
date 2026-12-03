@@ -127,6 +127,7 @@ export default defineComarkPlugin<void, CarouselMeta>(() => ({
   markdownItPost(state) {
     state.tokens = state.tokens.flatMap((token) => {
       if (token.type !== "mdc_block_open" || token.tag !== "gallery") return [token];
+      // SAFETY: Markdown-it supplies these Token instances; their constructor takes type, tag, and nesting.
       const Token = token.constructor as new (
         type: string,
         tag: string,
