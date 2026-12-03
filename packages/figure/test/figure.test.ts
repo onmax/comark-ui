@@ -3,6 +3,7 @@ import { createMarkdownParser, parseMarkdown, type ComarkPlugin, type ParserOpti
 import { describe, expect, it } from "vite-plus/test";
 import zoom from "../../zoom/src/index.ts";
 import { html } from "../../github/src/raw-html.ts";
+import xref from "../../xref/src/index.ts";
 import figure, { type FigureOptions } from "../src/index.ts";
 
 // The renderer indents blocks; the tests compare the markup alone.
@@ -142,8 +143,29 @@ describe("comark-figure", () => {
         "Intro\n![A duck](duck.png)\nOn call.",
         "![A duck](duck.png) on call.",
         "![A duck](duck.png)\nOn ![B](b.png) call.",
+        "![A duck](duck.png)\nOn *[![B](b.png)](/bird)* call.",
       ])
         expect(await render(source, on), source).toMatch(/^<p>/);
+    });
+
+    it("keeps spaces between inline elements in paragraphs, lists, and quotes", async () => {
+      for (const prefix of ["", "- ", "> "]) {
+        const source = `${prefix}![A duck](duck.png)\n${prefix === "- " ? "  " : prefix}**A** **duck**.`;
+        expect(await render(source, on)).toContain(
+          captioned("<strong>A</strong> <strong>duck</strong>."),
+        );
+      }
+    });
+
+    it("numbers line-captioned figures when figure runs before xref", async () => {
+      const source = "See :ref{#fig-duck}.\n\n![A duck](duck.png){#fig-duck}\n**On call.** A duck.";
+      const plugins = [figure(on), xref()];
+      expect((await parseMarkdown(source, { plugins })).meta.issues).toEqual([]);
+      const html = await render(source, {}, {}, plugins);
+      expect(html).toContain('<a href="#fig-duck" class="cxr-ref">Figure 1</a>');
+      expect(html).toContain(
+        '<figure id="fig-duck" class="cxr"><img src="duck.png" alt="A duck"><figcaption><span class="cxr-label">Figure 1:</span> <strong>On call.</strong> A duck.</figcaption></figure>',
+      );
     });
 
     it("captions in lists and quotes, and keeps unwrap for the rest", async () => {

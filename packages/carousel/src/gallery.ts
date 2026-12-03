@@ -4,15 +4,10 @@ import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { imageOf, isContent, isPicture, readCaptions } from "../../../shared/picture.ts";
-import { GALLERY_COLUMNS, galleryColumns } from "./columns.ts";
+import { GALLERY_COLUMNS, parseGalleryColumns } from "./columns.ts";
 import { clip, describe, unknownProps, type Walk } from "./walk.ts";
 
 const GALLERY_PROPS = ["columns", "id", "class"];
-const INLINE = new Set(
-  "a abbr b br cite code del em i img ins kbd mark q s samp small span strong sub sup time u var".split(
-    " ",
-  ),
-);
 const WHY =
   "it holds only images and their captions; caption an image with its title or the line under it.";
 
@@ -30,8 +25,8 @@ export function gallery(node: ElementNode, walk: Walk) {
       "comark/carousel/unknown-prop",
       `${name}: \`${prop}\` isn't a prop of ::gallery, so it's ignored. Use \`columns\`.`,
     );
-  const columns = galleryColumns(attrs.columns);
-  if (attrs.columns !== undefined && Number(attrs.columns) !== Number(columns))
+  const columns = parseGalleryColumns(attrs.columns);
+  if (attrs.columns !== undefined && columns === undefined)
     add(
       "comark/carousel/gallery-invalid-columns",
       `${name} has columns=${text(attrs.columns)}; use ${GALLERY_COLUMNS.min} to ${GALLERY_COLUMNS.max}.`,
@@ -56,30 +51,14 @@ export function gallery(node: ElementNode, walk: Walk) {
     // caption inside the zoomed copy would grow with the photo.
     Object.assign(image[1], { "data-zoom": "", tabindex: "0" });
     const heading = textContent(["p", {}, ...lines]).trim();
-    if (heading) image[1]["data-zoom-title"] = heading;
+    if (heading) Object.assign(image[1], { "data-zoom-title": heading, "data-zoom-caption": "" });
     if (link) image[1]["data-zoom-href"] = link;
     const cell: ElementNode = ["figure", { class: "cc-cell" }, image];
     if (lines.length) cell.push(["figcaption", {}, ...lines]);
     cells.push(cell);
   };
 
-  // Comark drops the paragraph around a component's only paragraph, so its inline content arrives bare.
-  const blocks: Node[] = [];
-  let run: Node[] = [];
-  const flush = () => {
-    if (run.some(isContent)) blocks.push(["p", {}, ...run]);
-    run = [];
-  };
-  for (const child of childrenOf(node)) {
-    if (!isElement(child) || INLINE.has(child[0])) run.push(child);
-    else {
-      flush();
-      blocks.push(child);
-    }
-  }
-  flush();
-
-  for (const child of blocks.filter(isContent)) {
+  for (const child of childrenOf(node).filter(isContent)) {
     if (isElement(child) && child[0] === "p") {
       const { pictures, stray } = readCaptions(childrenOf(child));
       // A line that belongs to no picture is named by its text, which is all the author sees of it.
@@ -100,6 +79,6 @@ export function gallery(node: ElementNode, walk: Walk) {
       "comark/carousel/gallery-empty",
       `${name} has no images; put images inside it, or remove it.`,
     );
-  node[1] = { columns };
+  node[1] = { columns: String(columns ?? GALLERY_COLUMNS.default) };
   node.splice(2, node.length - 2, ...cells);
 }

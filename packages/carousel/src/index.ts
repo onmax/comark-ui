@@ -124,6 +124,20 @@ function normalize(nodes: Node[], walk: Walk, inCarousel = false) {
  */
 export default defineComarkPlugin<void, CarouselMeta>(() => ({
   name: "comark-carousel",
+  markdownItPost(state) {
+    state.tokens = state.tokens.flatMap((token) => {
+      if (token.type !== "mdc_block_open" || token.tag !== "gallery") return [token];
+      const Token = token.constructor as new (
+        type: string,
+        tag: string,
+        nesting: 0,
+      ) => typeof token;
+      const preventAutoUnwrap = new Token("html_inline", "", 0);
+      preventAutoUnwrap.content = "<!-- -->";
+      preventAutoUnwrap.level = token.level + 1;
+      return [token, preventAutoUnwrap];
+    });
+  },
   post(state) {
     const { tree } = state;
     const walk: Walk = {

@@ -56,13 +56,16 @@ const PHRASING = new Set(
   ),
 );
 
+const containsImage = (node: Node): boolean =>
+  isElement(node) && (node[0] === "img" || childrenOf(node).some(containsImage));
+
 /** The children as a figure, when they are one image on a line and a caption on the lines after it. */
 function lineFigure(children: Node[]): ElementNode | undefined {
   const { pictures, stray } = readCaptions(children);
   const [only] = pictures;
   if (pictures.length !== 1 || stray.length || !only?.caption.length) return;
   const image = pictureImage(only.picture);
-  if (isRaw(image) || only.caption.some((node) => isElement(node) && node[0] === "img")) return;
+  if (isRaw(image) || only.caption.some(containsImage)) return;
   return ["figure", {}, only.picture, ["figcaption", {}, ...only.caption]];
 }
 
@@ -86,7 +89,7 @@ function walk(nodes: Node[], start: number, unwrap: boolean, lines: boolean) {
     }
     if (INLINE.has(tag) || tag === "figure") continue;
     if (UNWRAPPED.has(tag)) {
-      const content = childrenOf(node).filter(isContent);
+      const content = childrenOf(node);
       const inline = content.every((child) => !isElement(child) || PHRASING.has(child[0]));
       const lined = lines && inline ? lineFigure(content) : undefined;
       if (lined) {

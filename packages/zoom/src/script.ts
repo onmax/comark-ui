@@ -449,7 +449,7 @@ export function script(css: string): () => void {
     const scale = Math.max(0.1, Math.min(across, tall ? Infinity : down, most));
     current.scale = scale;
     // An image can grow many times over, such as a thumbnail or a gallery's cell, and its corners would grow with it.
-    if (picture) image.style.borderRadius = `calc(var(--_comark-radius) / ${scale})`;
+    if (picture) image.style.setProperty("--_cz-image-scale", String(scale));
     current.stage.toggleAttribute("data-scroll", tall);
     // The stage centers the item's box; the shift centers what is drawn.
     const x = (width / 2 - (ink.left + ink.right) / 2) * scale;
@@ -528,6 +528,11 @@ export function script(css: string): () => void {
       enlarge(current, image);
     }
     current.title.textContent = titleOf(item);
+    const caption = item.hasAttribute("data-zoom-caption");
+    current.title.toggleAttribute("data-zoom-caption", caption);
+    if (caption) current.title.tabIndex = 0;
+    else current.title.removeAttribute("tabindex");
+    current.title.scrollTop = 0;
     const href = linkOf(item);
     current.link.hidden = !href;
     if (href) {
@@ -898,6 +903,12 @@ export function script(css: string): () => void {
             "[role=slider],[role=separator],input,textarea,select,[contenteditable]",
           ));
       if (own && event.key.startsWith("Arrow")) return;
+      if (
+        event.target === view.title &&
+        view.title.scrollHeight > view.title.clientHeight &&
+        (event.key === "ArrowUp" || event.key === "ArrowDown")
+      )
+        return;
       if (event.key === "ArrowLeft" && view.items.length > 1) go(view.index - 1);
       else if (event.key === "ArrowRight" && view.items.length > 1) go(view.index + 1);
       else if (event.key === "ArrowUp" || event.key === "ArrowDown") {

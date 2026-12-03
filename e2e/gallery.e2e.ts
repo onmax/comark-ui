@@ -95,6 +95,40 @@ test("a cell opens from the keyboard", async ({ page }) => {
   await expect(page.locator(".cz-dialog")).toBeVisible();
 });
 
+test("a long caption wraps in the zoom header on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const caption =
+    "The filter toolbar wraps onto two rows when the search field is open. The action buttons remain visible on the right.";
+  await open(page, `::gallery\n![Before](/before.png)\n${caption}\n\n![After](/after.png)\n::`, {
+    width: "300px",
+  });
+  await page.locator(".cc-cell img").first().click();
+  const dialog = page.locator(".cz-dialog");
+  const title = dialog.locator(".cz-title");
+  await expect(title).toHaveText(caption);
+  expect(
+    await title.evaluate((node) => ({
+      wraps: node.clientHeight > parseFloat(getComputedStyle(node).lineHeight),
+      fits: node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight,
+    })),
+  ).toEqual({ wraps: true, fits: true });
+  await expect(dialog.locator(".cz-stage figcaption")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(title).not.toHaveAttribute("data-zoom-caption");
+});
+
+test("host CSS overrides a zoomed image's radius", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await fixture(
+    page,
+    await render("![Before](/before.png)"),
+    "main{width:300px}.cz-item > img{border-radius:0}",
+  );
+  await page.locator("main img").click();
+  await expect(page.locator(".cz-item > img")).toHaveCSS("border-radius", "0px");
+});
+
 test("a gallery reads without the script, and prints its cells whole", async ({ page }) => {
   await open(page, gallery, { width: "735px", script: false });
   expect(await columnsOf(page)).toBe(3);

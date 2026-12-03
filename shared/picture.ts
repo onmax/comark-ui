@@ -34,11 +34,14 @@ function lines(nodes: Node[]): Node[][] {
   }
   return result
     .map((line) => {
-      const first = line[0];
-      if (typeof first === "string") line[0] = first.trimStart();
-      const last = line.at(-1);
-      if (typeof last === "string") line[line.length - 1] = last.trimEnd();
-      return line.filter(isContent);
+      const start = line.findIndex(isContent);
+      if (start < 0) return [];
+      const content = line.slice(start, line.findLastIndex(isContent) + 1);
+      const first = content[0];
+      if (typeof first === "string") content[0] = first.trimStart();
+      const last = content.at(-1);
+      if (typeof last === "string") content[content.length - 1] = last.trimEnd();
+      return content;
     })
     .filter((line) => line.length);
 }

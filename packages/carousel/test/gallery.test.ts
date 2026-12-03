@@ -15,13 +15,32 @@ const parse = (markdown: string) => parseMarkdown(markdown, { plugins: [carousel
 const issues = async (markdown: string) => (await parse(markdown)).meta.issues;
 // The image is the zoom item, named in the zoomed view by its caption's text.
 const zooms = (title = "", href = "") =>
-  ` data-zoom="" tabindex="0"${title && ` data-zoom-title="${title}"`}${href && ` data-zoom-href="${href}"`}>`;
+  ` data-zoom="" tabindex="0"${title && ` data-zoom-title="${title}" data-zoom-caption=""`}${href && ` data-zoom-href="${href}"`}>`;
 const cell = (image: string, caption = "", title = caption, href = "") =>
   `<figure class="cc-cell">${image.replace(/>$/, zooms(title, href))}${caption && `<figcaption>${caption}</figcaption>`}</figure>`;
 const gallery = (cells: string, columns = 3) =>
   `<div class="cc-gallery" data-gallery-columns="${columns}" data-zoom-gallery role="group" aria-label="Gallery">${cells}</div>`;
 
 describe("::gallery", () => {
+  it("keeps inline components and their spacing even with only one paragraph", async () => {
+    const photo = '![Duck](duck.png)\n:icon{name="lucide:bird"} **A** **duck**.';
+    for (const tail of ["", "\n\n![Goose](goose.png)", "\n\n:::icon\nNot a caption.\n:::"]) {
+      const source = `::gallery\n${photo}${tail}\n::`;
+      const { meta, nodes } = await parse(source);
+      expect(nodes[0]?.[2]?.[3]).toEqual([
+        "figcaption",
+        {},
+        ["icon", { name: "lucide:bird" }],
+        " ",
+        ["strong", {}, "A"],
+        " ",
+        ["strong", {}, "duck"],
+        ".",
+      ]);
+      expect(await body(source)).toContain("<strong>A</strong> <strong>duck</strong>.");
+      expect(meta.issues).toHaveLength(tail.includes(":::icon") ? 1 : 0);
+    }
+  });
   it("makes every image a figure cell, captioned by its title", async () => {
     expect(
       await body(
@@ -114,7 +133,7 @@ describe("::gallery", () => {
     ]) {
       const html = flat(await render("::gallery\n![A](a.jpg)\nBee\n::", plugins));
       expect(html).toContain(
-        '<figure class="cc-cell"><img src="a.jpg" alt="A" data-zoom="" tabindex="0" data-zoom-title="Bee"><figcaption>Bee</figcaption></figure>',
+        '<figure class="cc-cell"><img src="a.jpg" alt="A" data-zoom="" tabindex="0" data-zoom-title="Bee" data-zoom-caption=""><figcaption>Bee</figcaption></figure>',
       );
       expect(html.match(/ data-zoom=""/g)).toHaveLength(1);
     }
@@ -191,6 +210,15 @@ describe("::gallery", () => {
         "comark/carousel/gallery-missing-alt",
         "comark/carousel/gallery-empty",
       ]);
+    });
+
+    it("diagnoses bound column values that are not numbers or numeric strings", async () => {
+      for (const value of ["[4]", '{"toString":null,"valueOf":null}']) {
+        const source = `::gallery{:columns='${value}'}\n![A](a.jpg)\n::`;
+        const { meta } = await parse(source);
+        expect(Object.values(meta.issueRules)).toEqual(["comark/carousel/gallery-invalid-columns"]);
+        expect(await body(source)).toContain('data-gallery-columns="3"');
+      }
     });
 
     it("never throws on odd content", async () => {

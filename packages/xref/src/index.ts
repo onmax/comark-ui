@@ -4,6 +4,7 @@ import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { imageOf, isPicture } from "../../../shared/picture.ts";
 
 export interface XrefOptions {
   /** What a figure's number reads as. Default `"Figure"`. */
@@ -69,6 +70,24 @@ export default defineComarkPlugin<XrefOptions, XrefMeta>((options = {}) => ({
         const [tag, attrs] = node;
         const id = text(attrs.id);
         const kind = kindOf(id);
+        if (tag === "figure" && !id && !attrs.$?.html) {
+          const [picture, figcaption] = childrenOf(node).filter(isContent);
+          if (isPicture(picture) && isElement(figcaption) && figcaption[0] === "figcaption") {
+            const image = imageOf(picture);
+            const imageId = text(image[1].id);
+            if (!image[1].$?.html && kindOf(imageId) === "fig") {
+              delete image[1].id;
+              attrs.id = imageId;
+              attrs.class = [text(attrs.class), "cxr"].filter(Boolean).join(" ");
+              figcaption.splice(
+                2,
+                0,
+                ["span", { class: "cxr-label" }, `${label(imageId, "fig")}:`],
+                " ",
+              );
+            }
+          }
+        }
         // An image alone in its paragraph becomes a figure with its alt text as the caption.
         if (tag === "p" && childrenOf(node).filter(isContent).length === 1) {
           const [image] = childrenOf(node).filter(isContent);

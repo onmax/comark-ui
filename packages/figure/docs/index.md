@@ -98,7 +98,7 @@ figure({ lineCaptions: true });
 
 The caption keeps its bold, links, and code, and several lines join into one. The paragraph must be the image, or a linked image, and its caption lines only. Text before the image, a second image, or an image in the caption leaves it a paragraph.
 
-When the image also has a title, the line is the caption and the title stays on the image as its tooltip. Figure numbering and `:ref` from [comark-xref](/xref) keep working. For a grid of images, write [`::gallery`](/carousel#gallery), which needs no option.
+When the image also has a title, the line is the caption and the title stays on the image as its tooltip. For figure numbering and `:ref` from [comark-xref](/xref), register `figure` before `xref`, as the comark-ui preset does. For a grid of images, write [`::gallery`](/carousel#gallery), which needs no option.
 
 ### Unwrap
 
