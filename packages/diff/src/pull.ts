@@ -160,7 +160,8 @@ function readFile(pre: ElementNode, budget: { cells: number }, index: number): P
     let adds: DiffRow[] = [];
     const flush = () => {
       for (let k = 0; k < Math.min(dels.length, adds.length); k++) pair(dels[k]!, adds[k]!, budget);
-      rows.push(...dels, ...adds);
+      // One push per row: spreading a lockfile's thousands of lines passes more arguments than the engine allows.
+      for (const row of [dels, adds].flat()) rows.push(row);
       dels = [];
       adds = [];
     };
