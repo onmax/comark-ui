@@ -159,7 +159,7 @@ async function render(node: ElementNode, state: State) {
           `<p class="cqz-mine" data-slot="mine" id="${uid}-mine" hidden></p></div>`;
     return (
       `<div ${root}>${head}${list}${note}${tail}` +
-      `<div class="cqz-footer" data-slot="footer"><span class="cqz-total" data-slot="total" role="status"></span>${button("change", "link", text("changeVote"), " hidden")}<span class="cqz-notice" data-slot="notice">${notice}</span></div>${END}</div>`
+      `<div class="cqz-footer" data-slot="footer"><span class="cqz-total" data-slot="total" role="status"></span>${button("change", "link", text("changeVote"), " hidden")}<span class="cqz-notice" data-slot="notice">${notice}</span></div><div class="cqz-host" data-slot="host"></div>${END}</div>`
     );
   }
 

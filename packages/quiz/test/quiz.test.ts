@@ -283,6 +283,15 @@ describe("::poll", () => {
     expect(/data-quiz-id="([^"]+)"/.exec(marked.html)![1]).toBe("db");
   });
 
+  it("ends with an empty host part that a host fills, after the footer", async () => {
+    const { html } = await run(poll("{#next-topic note}"));
+    expect(html).toMatch(
+      /<\/div><div class="cqz-host" data-slot="host"><\/div><template class="cqz-end"><\/template><\/div>$/,
+    );
+    expect(html.indexOf("cqz-host")).toBeGreaterThan(html.indexOf("cqz-footer"));
+    expect((await run(question())).html).not.toContain("cqz-host");
+  });
+
   it("adds a note field, hidden until the script shows it, with {note}", async () => {
     const { html, issues } = await run(poll("{#next-topic note}"));
     expect(issues).toEqual([]);
