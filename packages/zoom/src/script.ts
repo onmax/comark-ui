@@ -448,8 +448,8 @@ export function script(css: string): () => void {
     const most = file ? natural : Math.min(natural, 4);
     const scale = Math.max(0.1, Math.min(across, tall ? Infinity : down, most));
     current.scale = scale;
-    // A thumbnail grows many times over, and its corners would grow with it.
-    if (thumbnail) image.style.borderRadius = `calc(var(--_comark-radius) / ${scale})`;
+    // An image can grow many times over, such as a thumbnail or a gallery's cell, and its corners would grow with it.
+    if (picture) image.style.borderRadius = `calc(var(--_comark-radius) / ${scale})`;
     current.stage.toggleAttribute("data-scroll", tall);
     // The stage centers the item's box; the shift centers what is drawn.
     const x = (width / 2 - (ink.left + ink.right) / 2) * scale;

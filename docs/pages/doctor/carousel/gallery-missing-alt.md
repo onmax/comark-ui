@@ -3,9 +3,9 @@ An image in a `::gallery` is a cell that opens in the zoomed view, and a screen 
 ::incorrect
 ```md
 ::gallery
-![](ducks.jpg)
+![](https://example.com/ducks.jpg)
 
-![Pigeons on a roof](pigeons.jpg)
+![Pigeons on a roof](https://example.com/pigeons.jpg)
 ::
 ```
 ::
@@ -13,9 +13,9 @@ An image in a `::gallery` is a cell that opens in the zoomed view, and a screen 
 ::correct
 ```md
 ::gallery
-![Ducks by the reeds](ducks.jpg)
+![Ducks by the reeds](https://example.com/ducks.jpg)
 
-![Pigeons on a roof](pigeons.jpg)
+![Pigeons on a roof](https://example.com/pigeons.jpg)
 ::
 ```
 ::

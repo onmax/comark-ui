@@ -64,7 +64,7 @@ export const css = `@layer comark{${[
   ".cc-gallery{--cc-columns:3;margin:1.5rem 0;display:grid;align-items:start;gap:var(--cc-gap,1rem);grid-template-columns:repeat(auto-fill,minmax(max(var(--cc-min,9rem),calc((100% - (var(--cc-columns) - 1) * var(--cc-gap,1rem)) / var(--cc-columns) - 1px)),1fr))}",
   ...[2, 4, 5, 6].map((n) => `.cc-gallery[data-gallery-columns='${n}']{--cc-columns:${n}}`),
   // Every cell crops to one shape, so photos of different shapes line up; the zoomed copy, outside the grid, shows the
-  // whole photo, and gets the caption under it.
+  // whole photo, with the caption as the zoomed view's title.
   ".cc-cell{margin:0;min-width:0}",
   ".cc-gallery>.cc-cell>img{display:block;width:100%;height:auto;aspect-ratio:var(--cc-ratio,4/3);object-fit:cover;border-radius:var(--_comark-radius)}",
   ".cc-cell>figcaption{margin-top:.5rem;color:var(--_comark-muted);font-size:.875rem;line-height:1.35;overflow-wrap:anywhere}",

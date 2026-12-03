@@ -18,7 +18,7 @@ const WHY =
 
 /**
  * Turns a `::gallery` into its cells: one `figure` per image, captioned by the line under the image or, failing that,
- * its title. The renderers only draw the grid around them.
+ * its title. The image zooms; its caption is the zoomed view's title. The renderers only draw the grid around them.
  */
 export function gallery(node: ElementNode, walk: Walk) {
   const attrs = resolveAttributes(node[1], walk.data, { parseJson: true });
@@ -52,12 +52,13 @@ export function gallery(node: ElementNode, walk: Walk) {
     const lines = caption.length ? caption : title ? [title] : [];
     // With both, the line is the caption and the title stays on the image as its tooltip.
     if (!caption.length && title) delete image[1].title;
-    const cell: ElementNode = [
-      "figure",
-      { class: "cc-cell", "data-zoom": "", tabindex: "0" },
-      image,
-    ];
-    if (link) cell[1]["data-zoom-href"] = link;
+    // The image is what zooms, so the zoomed view grows the photo and names it with the caption in its header; a
+    // caption inside the zoomed copy would grow with the photo.
+    Object.assign(image[1], { "data-zoom": "", tabindex: "0" });
+    const heading = textContent(["p", {}, ...lines]).trim();
+    if (heading) image[1]["data-zoom-title"] = heading;
+    if (link) image[1]["data-zoom-href"] = link;
+    const cell: ElementNode = ["figure", { class: "cc-cell" }, image];
     if (lines.length) cell.push(["figcaption", {}, ...lines]);
     cells.push(cell);
   };

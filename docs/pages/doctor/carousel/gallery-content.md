@@ -5,7 +5,7 @@ A `::gallery` draws one cell per image. Text, lists, and other blocks in it have
 ::gallery
 The pond, in three photos.
 
-![Ducks on the pond](ducks.jpg)
+![Ducks on the pond](https://example.com/ducks.jpg)
 ::
 ```
 ::
@@ -13,7 +13,7 @@ The pond, in three photos.
 ::correct
 ```md
 ::gallery
-![Ducks on the pond](ducks.jpg)
+![Ducks on the pond](https://example.com/ducks.jpg)
 The pond, **in the morning**.
 ::
 ```

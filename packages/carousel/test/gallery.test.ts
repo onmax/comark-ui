@@ -13,8 +13,11 @@ const body = async (markdown: string) =>
   flat(await render(markdown)).replace(/<(style|script)[^>]*>.*?<\/\1>/gs, "");
 const parse = (markdown: string) => parseMarkdown(markdown, { plugins: [carousel()] });
 const issues = async (markdown: string) => (await parse(markdown)).meta.issues;
-const cell = (image: string, caption = "") =>
-  `<figure class="cc-cell" data-zoom="" tabindex="0">${image}${caption && `<figcaption>${caption}</figcaption>`}</figure>`;
+// The image is the zoom item, named in the zoomed view by its caption's text.
+const zooms = (title = "", href = "") =>
+  ` data-zoom="" tabindex="0"${title && ` data-zoom-title="${title}"`}${href && ` data-zoom-href="${href}"`}>`;
+const cell = (image: string, caption = "", title = caption, href = "") =>
+  `<figure class="cc-cell">${image.replace(/>$/, zooms(title, href))}${caption && `<figcaption>${caption}</figcaption>`}</figure>`;
 const gallery = (cells: string, columns = 3) =>
   `<div class="cc-gallery" data-gallery-columns="${columns}" data-zoom-gallery role="group" aria-label="Gallery">${cells}</div>`;
 
@@ -41,6 +44,7 @@ describe("::gallery", () => {
         cell(
           '<img src="b.jpg" alt="Selfie">',
           '<strong>3 Aug 2022.</strong> Cooking <a href="/c">class</a> in <code>Chiang Mai</code>.',
+          "3 Aug 2022. Cooking class in Chiang Mai.",
         ),
         2,
       ),
@@ -80,11 +84,7 @@ describe("::gallery", () => {
 
   it("keeps a linked image's address for the zoomed view and draws the bare image", async () => {
     const html = await body("::gallery\n[![A](a.jpg)](https://example.com/a)\n::");
-    expect(html).toBe(
-      gallery(
-        '<figure class="cc-cell" data-zoom="" tabindex="0" data-zoom-href="https://example.com/a"><img src="a.jpg" alt="A"></figure>',
-      ),
-    );
+    expect(html).toBe(gallery(cell('<img src="a.jpg" alt="A">', "", "", "https://example.com/a")));
   });
 
   it("defaults to three columns and accepts 2 to 6, plain or bound", async () => {
@@ -107,14 +107,16 @@ describe("::gallery", () => {
     expect(flat(html).match(/<div class="cc-gallery"[^>]* data-zoom-gallery/g)).toHaveLength(2);
   });
 
-  it("doesn't zoom the images a second time, in either plugin order", async () => {
+  it("zooms the image and not its caption, once, in either plugin order", async () => {
     for (const plugins of [
       [carousel(), zoom()],
       [zoom(), carousel()],
     ]) {
-      const html = flat(await render("::gallery\n![A](a.jpg)\n::", plugins));
-      expect(html).toContain('<img src="a.jpg" alt="A"></figure>');
-      expect(html).not.toContain('<img src="a.jpg" alt="A" data-zoom');
+      const html = flat(await render("::gallery\n![A](a.jpg)\nBee\n::", plugins));
+      expect(html).toContain(
+        '<figure class="cc-cell"><img src="a.jpg" alt="A" data-zoom="" tabindex="0" data-zoom-title="Bee"><figcaption>Bee</figcaption></figure>',
+      );
+      expect(html.match(/ data-zoom=""/g)).toHaveLength(1);
     }
   });
 

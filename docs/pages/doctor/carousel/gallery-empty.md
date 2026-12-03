@@ -10,7 +10,7 @@ A `::gallery` with no image draws nothing. Put its images inside, or remove the 
 ::correct
 ```md
 ::gallery
-![Ducks by the reeds](ducks.jpg)
+![Ducks by the reeds](https://example.com/ducks.jpg)
 ::
 ```
 ::

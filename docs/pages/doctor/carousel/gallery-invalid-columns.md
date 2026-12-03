@@ -3,7 +3,7 @@
 ::incorrect
 ```md
 ::gallery{columns=1}
-![Ducks by the reeds](ducks.jpg)
+![Ducks by the reeds](https://example.com/ducks.jpg)
 ::
 ```
 ::
@@ -11,7 +11,7 @@
 ::correct
 ```md
 ::gallery{columns=2}
-![Ducks by the reeds](ducks.jpg)
+![Ducks by the reeds](https://example.com/ducks.jpg)
 ::
 ```
 ::

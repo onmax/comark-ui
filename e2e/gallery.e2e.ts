@@ -67,12 +67,12 @@ test("a click opens the image in the zoomed view, which pages through the galler
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, gallery, { width: "735px" });
-  await page.locator(".cc-cell").nth(1).click();
+  await page.locator(".cc-cell img").nth(1).click();
   const dialog = page.locator(".cz-dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".cz-stage figcaption")).toContainText(
-    "After: one row at any width.",
-  );
+  // The caption names the zoomed view; inside the copy it would grow with the photo.
+  await expect(dialog.locator(".cz-title")).toHaveText("After: one row at any width.");
+  await expect(dialog.locator(".cz-stage figcaption")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
   await expect(dialog.locator(".cz-stage img")).toHaveAttribute("alt", "The office dashboard");
   // The zoomed copy shows the whole image, not the crop.
@@ -84,13 +84,13 @@ test("a click opens the image in the zoomed view, which pages through the galler
   expect(shape).not.toBeCloseTo(4 / 3, 1);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".cc-cell").nth(1)).toBeFocused();
+  await expect(page.locator(".cc-cell img").nth(1)).toBeFocused();
 });
 
 test("a cell opens from the keyboard", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, gallery, { width: "735px" });
-  await page.locator(".cc-cell").first().focus();
+  await page.locator(".cc-cell img").first().focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".cz-dialog")).toBeVisible();
 });

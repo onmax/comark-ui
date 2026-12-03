@@ -73,7 +73,7 @@ Pass the plugin and its `components` to the renderer.
 - The script swaps the scrollbar for arrows, a slide counter, and arrow keys.
 - A click zooms a slide, and the zoomed view pages through the others.
 - Screen readers hear each slide's position, such as "2 of 3".
-- `::gallery` is the other block: a wrapping grid of images, each a captioned `<figure>` that opens in the same zoomed view.
+- `::gallery` is the other block: a wrapping grid of images, each a captioned `<figure>` whose image opens in the same zoomed view.
 
 ## Usage
 
@@ -176,7 +176,7 @@ Use `::gallery` when the images belong side by side and the reader should see th
 ```
 ::
 
-Every image is one cell, a `<figure>`, whether the images sit in separate paragraphs or on consecutive lines of one. The cells share one shape, `4 / 3`, and each image is cropped to it. The zoomed view shows the whole image, and pages through the gallery's images.
+Every image is one cell, a `<figure>`, whether the images sit in separate paragraphs or on consecutive lines of one. The cells share one shape, `4 / 3`, and each image is cropped to it. The zoomed view shows the whole image with its caption as the title, and pages through the gallery's images.
 
 ### Captions
 
@@ -229,7 +229,7 @@ When the slides zoom, each slide is a tab stop. Enter or Space opens it in the z
 
 When the reader prefers reduced motion, paging jumps instead of scrolling smoothly.
 
-A gallery is a group named "Gallery". Each cell is a `figure` that screen readers read as its image's alt text and its caption. Like zoomable slides, the cells are tab stops: Enter or Space opens one in the zoomed view, whose arrow keys page through the gallery's images, and focus returns to the cell when it closes. The grid has no motion of its own. It prints with its cells kept whole, and its colors follow the page's tokens in light and dark.
+A gallery is a group named "Gallery". Each cell is a `figure` that screen readers read as its image's alt text and its caption. Each image is a tab stop: Enter or Space opens it in the zoomed view, whose arrow keys page through the gallery's images, and focus returns to the image when it closes. The grid has no motion of its own. It prints with its cells kept whole, and its colors follow the page's tokens in light and dark.
 
 ### Keyboard interactions
 
