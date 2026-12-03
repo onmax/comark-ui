@@ -5,8 +5,8 @@ With `columns`, an option that starts with an image is a picture card. Screen re
 ::poll{#album columns=2}
 Which photos go in the album?
 
-- [ ] ![](a.jpg){alt=""} Wat Arun
-- [ ] ![A beach at dusk](c.jpg) Railay
+- [ ] ![](https://example.com/wat-arun.jpg){alt=""} Wat Arun
+- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
 ::
 ```
 ::
@@ -16,8 +16,8 @@ Which photos go in the album?
 ::poll{#album columns=2}
 Which photos go in the album?
 
-- [ ] ![Two people in front of a temple by a river](a.jpg) Wat Arun
-- [ ] ![A beach at dusk](c.jpg) Railay
+- [ ] ![Two people in front of a temple by a river](https://example.com/wat-arun.jpg) Wat Arun
+- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
 ::
 ```
 ::

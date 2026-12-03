@@ -5,8 +5,8 @@
 ::poll{#album columns=9}
 Which photos go in the album?
 
-- [ ] ![A temple by a river](a.jpg) Wat Arun
-- [ ] ![A beach at dusk](c.jpg) Railay
+- [ ] ![A temple by a river](https://example.com/wat-arun.jpg) Wat Arun
+- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
 ::
 ```
 ::
@@ -16,8 +16,8 @@ Which photos go in the album?
 ::poll{#album columns=3}
 Which photos go in the album?
 
-- [ ] ![A temple by a river](a.jpg) Wat Arun
-- [ ] ![A beach at dusk](c.jpg) Railay
+- [ ] ![A temple by a river](https://example.com/wat-arun.jpg) Wat Arun
+- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
 ::
 ```
 ::
