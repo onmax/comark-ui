@@ -24,7 +24,7 @@ export const css = `@layer comark{${[
   ".cto-rail[data-fits]{display:flex}",
   // Over a wide block it has no column beside (data-covered), it fades out and takes no clicks, unless a link in it has
   // the keyboard's focus.
-  ".cto-rail[data-covered]:not(:focus-within){visibility:hidden;opacity:0}",
+  ".cto-rail[data-covered]:not(:has(a:focus-visible)){visibility:hidden;opacity:0;pointer-events:none}",
   "@media (prefers-reduced-motion:no-preference){.cto-rail{transition:opacity .15s,visibility .15s}}",
   ".cto-rail>ul{min-height:0;padding-bottom:1.5rem;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}",
   ".cto-rail>ul[data-more]:not(:has(a:focus-visible)){mask-image:linear-gradient(#000 calc(100% - 3rem),transparent)}",

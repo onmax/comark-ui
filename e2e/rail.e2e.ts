@@ -483,8 +483,10 @@ test("a wide table near the end hides the outline only while it passes beside it
   await at("3.2 The loft's problem");
   await expect(current).toHaveText("3.2 The loft's problem");
 
-  await page.locator("main > [data-wide]").evaluate((table) => table.scrollIntoView());
-  expect(await overlaps(page)).toBe(true);
+  const appendix = rail.getByRole("link", { name: "A.1 Estimation", exact: true });
+  await appendix.click();
+  await expect.poll(() => overlaps(page)).toBe(true);
+  await expect(rail).toHaveAttribute("data-covered");
   await expect(rail).toBeHidden();
   // The text never moves for it.
   const now = await box(page, "main");
@@ -493,4 +495,18 @@ test("a wide table near the end hides the outline only while it passes beside it
 
   await at("References");
   await expect(current).toHaveText("References");
+});
+
+test("the outline stays visible over a wide table while a link has keyboard focus", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const rail = page.locator(".cto-rail");
+  await rail.getByRole("link").first().focus();
+  await page.keyboard.press("Tab");
+  await expect(rail.locator("a:focus-visible")).toHaveCount(1);
+
+  await page.locator("main > [data-wide]").evaluate((table) => table.scrollIntoView());
+  await expect(rail).toHaveAttribute("data-covered");
+  await expect(rail).toBeVisible();
 });
