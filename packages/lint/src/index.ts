@@ -1118,7 +1118,7 @@ function place(
   blocks: Block[],
   locate: ReturnType<typeof locator>,
 ): { line: number; column?: number } {
-  const numbered = /^`?(?:::)?(Code block|[a-z][\w-]*)`? (\d+)\b/.exec(issue);
+  const numbered = /^`?(?::{2,})?(Code block|[a-z][\w-]*)`? (\d+)\b/.exec(issue);
   const block =
     numbered &&
     blocks.filter((candidate) => candidate.name === numbered[1])[Number(numbered[2]) - 1];

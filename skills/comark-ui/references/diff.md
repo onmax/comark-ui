@@ -37,6 +37,38 @@ A line a block highlights, like `` ```ts {2} ``, stays highlighted. `meta.issues
 - Copy both blocks from the file, and start them at the same line, since `line` numbers both from there. Take the number from the file; the plugin can't check it.
 - For a change already written as a unified diff, such as `git diff` output, paste it into a `diff` fence outside `::diff`, as the [code reference](code.md) shows.
 
+## Pull requests
+
+`::pull` draws a pull request's whole diff, every file, in one block that starts closed: a card with the title and the counts until the reader opens it. Paste `git diff` output into a ```` ```diff ```` fence inside, as it is. Each file comes out highlighted in its language, lockfiles and builds start closed, and every line carries `data-path`, `data-old`, and `data-new`, so a host can pin a comment to it.
+
+`````md
+::pull{title="Retry failed uploads" href="https://github.com/acme/app/pull/42"}
+:::scope{title="Retry"}
+An upload that fails tries once more before it reports the error.
+````diff
+diff --git a/src/upload.ts b/src/upload.ts
+--- a/src/upload.ts
++++ b/src/upload.ts
+@@ -10,3 +10,3 @@ export async function upload(file: File) {
+   const body = new FormData();
+-  const response = await fetch(url, { method: "POST", body });
++  const response = await retry(() => fetch(url, { method: "POST", body }));
+````
+:::
+::
+`````
+
+| Prop | What it does |
+| --- | --- |
+| `title` | The heading on the closed card. "Code changes" without it. |
+| `href` | The pull request's URL, linked when the block opens. |
+| `open` | Starts the block open. |
+
+- Take the diff against the branch it merges into, `git diff origin/main...HEAD`, so it holds only the pull request's commits.
+- Split it into `:::scope`s by intent, each with a `title`, a line on why its files change, and those files' part of the diff. [Scopes](https://comark-ui.onmax.me/diff/pull#scopes) on the block's page has the grouping rules.
+- Wrap the fence in four backticks or more, longer than any fence the diff holds.
+- `meta.issues` reports a `::pull` with no diff, a code block in it that isn't a git diff, a `:::scope` with no title or outside a `::pull`, and an unknown prop.
+
 ## Register
 
 - In `comark-ui`: on, in `comark-ui/html` only.

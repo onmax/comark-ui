@@ -27,3 +27,17 @@ Disabled until the address is valid.
 <button className="primary" onClick={send} disabled={invalid}>Send invite</button>
 ```
 ::
+
+::pull{title="Code changes" href="https://github.com/acme/app/pull/218"}
+````diff
+diff --git a/src/members/InviteDialog.tsx b/src/members/InviteDialog.tsx
+--- a/src/members/InviteDialog.tsx
++++ b/src/members/InviteDialog.tsx
+@@ -42,2 +42,3 @@ export function InviteDialog() {
+-<input id="email" aria-invalid={invalid} value={email} onChange={edit} />
+-<button className="primary" onClick={send}>Send invite</button>
++<input id="email" aria-invalid={invalid} aria-describedby="email-error" value={email} onChange={edit} />
++{invalid && <p id="email-error" className="error">Add the domain, like {suggestion}</p>}
++<button className="primary" onClick={send} disabled={invalid}>Send invite</button>
+````
+::

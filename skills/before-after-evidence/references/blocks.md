@@ -52,3 +52,27 @@ Two fenced blocks inside, the file before and after, starting at the same line.
 ````
 
 `line` is the file's line number of the first line in both blocks. Keep a diff to the few lines that caused the change; the pull request has the rest.
+
+## `::pull`
+
+The pull request's whole diff, closed until the reader opens it. Paste `git diff origin/main...HEAD` into the fence as it is; wrap it in more backticks than any fence inside the diff.
+
+`````md
+::pull{title="Code changes" href="https://github.com/acme/app/pull/218"}
+:::scope{title="Invite dialog"}
+The email field says what's missing and Send waits for a valid address.
+````diff
+diff --git a/src/members/InviteDialog.tsx b/src/members/InviteDialog.tsx
+--- a/src/members/InviteDialog.tsx
++++ b/src/members/InviteDialog.tsx
+@@ -42,2 +42,3 @@ export function InviteDialog() {
+-<input id="email" aria-invalid={invalid} value={email} onChange={edit} />
++<input id="email" aria-invalid={invalid} aria-describedby="email-error" value={email} onChange={edit} />
++{invalid && <p id="email-error" className="error">Add the domain, like {suggestion}</p>}
+ <button className="primary" onClick={send}>Send invite</button>
+````
+:::
+::
+`````
+
+`title` is the heading on the closed card, `href` the pull request, and `open` starts it open. Split the diff into `:::scope`s by intent, as [Scopes](https://comark-ui.onmax.me/diff/pull#scopes) on the block's page says.

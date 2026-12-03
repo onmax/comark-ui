@@ -1,0 +1,44 @@
+Inside a `::pull`, every code block must be `git diff` output, with its `diff --git` or `---` and `+++` lines and its `@@` hunks. Any other block is dropped. For a change written as before and after, use a `::diff` outside the `::pull`.
+
+::incorrect
+````md
+::pull
+```diff
+diff --git a/src/limits.ts b/src/limits.ts
+--- a/src/limits.ts
++++ b/src/limits.ts
+@@ -1 +1 @@
+-export const MAX_FILTERS = 3;
++export const MAX_FILTERS = 5;
+```
+
+```ts
+export const MAX_SORTS = 2;
+```
+::
+````
+::
+
+::correct
+````md
+::pull
+```diff
+diff --git a/src/limits.ts b/src/limits.ts
+--- a/src/limits.ts
++++ b/src/limits.ts
+@@ -1 +1 @@
+-export const MAX_FILTERS = 3;
++export const MAX_FILTERS = 5;
+```
+::
+
+::diff
+```ts [src/limits.ts]
+export const MAX_SORTS = 1;
+```
+```ts
+export const MAX_SORTS = 2;
+```
+::
+````
+::
