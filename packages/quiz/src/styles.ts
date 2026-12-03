@@ -124,6 +124,7 @@ export const css = `@layer comark{${[
   ".cqz-option[data-card]{display:flex;flex-direction:column}",
   ".cqz-option[data-card]>.cqz-choice{flex:1;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'indicator label percent' '. verdict verdict';row-gap:.125rem}",
   ".cqz-option[data-card]>.cqz-choice::after{content:'';position:absolute;inset:0}",
+  ".cqz-option[data-card] .cqz-label a{position:relative;z-index:1}",
   ".cqz-option[data-card] .cqz-verdict{justify-self:start}",
   ".cqz-option[data-picture]>.cqz-choice{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'picture picture' 'label percent' 'verdict verdict';align-content:start;padding:0;row-gap:0}",
   ".cqz-picture{grid-area:picture;display:block;aspect-ratio:var(--cqz-picture-ratio,4/3);overflow:hidden;background:var(--_cqz-bar)}",

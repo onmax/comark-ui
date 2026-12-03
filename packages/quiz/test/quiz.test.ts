@@ -560,6 +560,26 @@ describe("columns", () => {
     expect(words).not.toContain("cqz-picture");
   });
 
+  it("keeps each picture's key when options with the same caption are reordered", async () => {
+    const front = "- [ ] ![Front view](front.jpg) Proposal";
+    const side = "- [ ] ![Side view](side.jpg) Proposal";
+    const byImage = async (options: string[]) => {
+      const { html } = await run(
+        `::poll{#proposal columns=2}\nWhich view?\n\n${options.join("\n")}\n::`,
+      );
+      return Object.fromEntries(
+        Array.from(
+          html.matchAll(/data-key="([\w-]+)"[^>]* data-picture>.*?<img src="([^"]+)"/gs),
+          ([, key, src]) => [src!, key!],
+        ),
+      );
+    };
+    const before = await byImage([front, side]);
+    expect(Object.keys(before)).toEqual(["front.jpg", "side.jpg"]);
+    expect(before["front.jpg"]).not.toBe(before["side.jpg"]);
+    expect(await byImage([side, front])).toEqual(before);
+  });
+
   it("keeps {recommended} first with its pill, and shows a poll card's detail", async () => {
     const { html } = await run(album());
     expect(rows(html)[0]!.label).toBe("Cooking class");

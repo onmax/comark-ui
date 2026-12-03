@@ -29,7 +29,7 @@ const open = async (page: Page, markdown: string, width: number) => {
     .first()
     .evaluate((img: HTMLImageElement) => img.decode());
 };
-// A real click at the middle of a part. The card's label covers the whole card, so the part itself is never the hit target.
+// A real click at the middle of a part, even when the label overlay is the hit target.
 const tap = async (part: Locator) => {
   const box = (await part.boundingBox())!;
   await part.page().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -91,6 +91,28 @@ test("a click anywhere on a card, its picture or its caption included, picks it"
   const box = (await cards(page).nth(3).boundingBox())!;
   await page.mouse.click(box.x + box.width - 4, box.y + box.height - 4);
   await expect(radios.nth(3)).toBeChecked();
+});
+
+test("a caption link navigates without selecting the card", async ({ page }) => {
+  const markdown = album("{#cards columns=2 shuffle=false}").replace(
+    "/after.png) After",
+    "/after.png) [Reference](#reference) After",
+  );
+  await open(page, markdown, 700);
+  await page.locator("body").evaluate((body) => {
+    const reference = document.createElement("p");
+    reference.id = "reference";
+    reference.textContent = "The reference";
+    body.append(reference);
+  });
+  const radio = page.getByRole("radio").first();
+  await tap(page.getByRole("link", { name: "Reference" }));
+  await expect(page).toHaveURL(/#reference$/);
+  await expect(radio).not.toBeChecked();
+  const picture = cards(page).first().locator(".cqz-picture");
+  await picture.scrollIntoViewIfNeeded();
+  await tap(picture);
+  await expect(radio).toBeChecked();
 });
 
 test("a picked card has a thicker border and the filled mark, not a color alone", async ({

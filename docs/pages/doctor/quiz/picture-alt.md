@@ -2,22 +2,22 @@ With `columns`, an option that starts with an image is a picture card. Screen re
 
 ::incorrect
 ```md
-::poll{#album columns=2}
-Which photos go in the album?
+::poll{#screenshots columns=2}
+Which screenshot should we share?
 
-- [ ] ![](https://example.com/wat-arun.jpg){alt=""} Wat Arun
-- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
+- [ ] ![](/before.png){alt=""} Before
+- [ ] ![The same page after the change](/after.png) After
 ::
 ```
 ::
 
 ::correct
 ```md
-::poll{#album columns=2}
-Which photos go in the album?
+::poll{#screenshots columns=2}
+Which screenshot should we share?
 
-- [ ] ![Two people in front of a temple by a river](https://example.com/wat-arun.jpg) Wat Arun
-- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
+- [ ] ![The page before the change](/before.png) Before
+- [ ] ![The same page after the change](/after.png) After
 ::
 ```
 ::

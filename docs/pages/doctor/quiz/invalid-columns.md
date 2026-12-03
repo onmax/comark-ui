@@ -2,22 +2,22 @@
 
 ::incorrect
 ```md
-::poll{#album columns=9}
-Which photos go in the album?
+::poll{#screenshots columns=9}
+Which screenshot should we share?
 
-- [ ] ![A temple by a river](https://example.com/wat-arun.jpg) Wat Arun
-- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
+- [ ] ![The page before the change](/before.png) Before
+- [ ] ![The same page after the change](/after.png) After
 ::
 ```
 ::
 
 ::correct
 ```md
-::poll{#album columns=3}
-Which photos go in the album?
+::poll{#screenshots columns=3}
+Which screenshot should we share?
 
-- [ ] ![A temple by a river](https://example.com/wat-arun.jpg) Wat Arun
-- [ ] ![A beach at dusk](https://example.com/railay.jpg) Railay
+- [ ] ![The page before the change](/before.png) Before
+- [ ] ![The same page after the change](/after.png) After
 ::
 ```
 ::

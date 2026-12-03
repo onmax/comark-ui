@@ -403,8 +403,11 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
     const read = readOption(item);
     if (!read) continue;
     if (columns) pictureOf(read);
-    let key = hash(read.text);
-    for (let n = 2; seen.has(key); n++) key = `${hash(read.text)}-${n}`;
+    const baseKey = read.picture
+      ? `picture-${hash(JSON.stringify([text(read.picture[1].src), read.text]))}`
+      : hash(read.text);
+    let key = baseKey;
+    for (let n = 2; seen.has(key); n++) key = `${baseKey}-${n}`;
     seen.add(key);
     options.push({ ...read, key });
   }
