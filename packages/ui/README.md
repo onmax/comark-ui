@@ -18,7 +18,9 @@ import comarkUi from "comark-ui/html";
 const render = createHtmlRenderer(comarkUi());
 ```
 
-`comarkUi()` returns `{ plugins, components }`. Every plugin is on but `include`. Pass `false` to turn one off, which drops its components too, or an object to pass it options:
+## Options
+
+Every plugin is on but `include`. Pass `false` to turn one off, which drops its components too, or an object to pass it options:
 
 ```ts
 comarkUi({
@@ -29,9 +31,33 @@ comarkUi({
 });
 ```
 
-`include` is off because it reads files from disk; turn it on to paste files into a document. `cast`, `table`, and `tests` are on but read no files until you pass `{ root }` or `{ read }`. When you parse in a browser, pass `chips: { download: false }`, since a browser may not download another site's images. comark-critic has no component for its styles, so put the exported `criticCss` in the page. The text around the blocks (headings, paragraphs, lists, tables, code, and quotes) is styled too, from shadcn/typeset on the same tokens and scoped to the document; pass `typeset: false` when your site already styles Markdown. For content outside a document, such as an editor, import `comark-ui/typeset.css` and add the `comark-typeset` class. See [Typeset](https://comark-ui.onmax.me/guide/typeset). When Vue, React, or Svelte render on a server, import `comark-ui/style.css`, every block's styles in one file, so the page doesn't shift when the components mount.
+A few options depend on where you parse and what your site already does:
 
-It also returns `tags` and `blocks`. `tags` is every element a parsed document can hold besides the components; with the components' names, it's the allowlist for Comark's `security` plugin. `blocks` are the blocks the plugins replace while parsing, such as `::code-group`, which a linter needs beside the components' names.
+| Option | By default | Change it when |
+| --- | --- | --- |
+| `include` | Off, because it reads files from disk. | You want to paste files into a document: pass `{ root }`. |
+| `cast`, `table`, `tests` | On, but they read no files. | Their blocks name files: pass `{ root }` or `{ read }`. |
+| `chips` | Downloads each favicon and avatar while parsing. | You parse in a browser, which may not download another site's images: pass `{ download: false }`. |
+| `typeset` | Styles the text around the blocks (headings, paragraphs, lists, tables, code, and quotes) from shadcn/typeset, on the same tokens and scoped to the document. | Your site already styles Markdown: pass `false`. |
+
+## Styles
+
+Most blocks add their own styles. Three cases need a line from you:
+
+- **Server rendering.** When Vue, React, or Svelte render on a server, import `comark-ui/style.css`, every block's styles in one file, so the page doesn't shift when the components mount.
+- **Text outside a document**, such as an editor. Import `comark-ui/typeset.css` and add the `comark-typeset` class. See [Typeset](https://comark-ui.onmax.me/guide/typeset).
+- **CriticMarkup.** comark-critic has no component for its styles, so put the exported `criticCss` in the page.
+
+## What it returns
+
+| Field | What it holds |
+| --- | --- |
+| `plugins` | The parse plugins, in the order they need. |
+| `components` | The renderer for each block, keyed by name. |
+| `tags` | Every element a parsed document can hold besides the components. With the components' names, it's the allowlist for Comark's `security` plugin. |
+| `blocks` | The blocks the plugins replace while parsing, such as `::code-group`, which a linter needs beside the components' names. |
+
+## Render a parsed document
 
 If a server already parsed your document, import Vue's `components` directly. This keeps the chart parsers and the rest of the parse preset out of the renderer bundle:
 
