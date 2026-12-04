@@ -6,6 +6,7 @@ import { pixels, place } from "./place.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";
 import { isWebUrl } from "../../../shared/url.ts";
+import { propsOf, type Data } from "../../../shared/props.ts";
 
 export interface Annotation {
   /** Links the mark to its note; unique within a screenshot or compare. */
@@ -58,8 +59,6 @@ export interface Compare {
 }
 
 /** What `:bound` props resolve against: the renderer's `state.renderData`, or the parsed document. */
-export type Data = Parameters<typeof resolveAttributes>[1];
-
 /** Named colors, each with one meaning. Anything else must be a hex color. */
 export const PALETTE = ["red", "amber", "green", "blue", "violet", "gray"] as const;
 
@@ -76,7 +75,7 @@ type Names = Map<ElementNode, string>;
 // Inline, YAML-block, and `:bound` props all land here, parsed the way Comark's own renderers see them.
 const props = (node: ElementNode, data: Data) => {
   try {
-    return resolveAttributes(node[1], data, { parseJson: true });
+    return propsOf(node, data);
   } catch {
     // Comark looks for unsafe keys inside every bound value, which throws on a hostile one such as a revoked proxy.
     // Without the data, those props read as unresolved.

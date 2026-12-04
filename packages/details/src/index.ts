@@ -1,6 +1,5 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import {
   createIcons,
@@ -12,6 +11,7 @@ import {
 import { hash, text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type DetailsOptions = {
   /**
@@ -42,8 +42,6 @@ export type DisclosureAttributes = {
 
 /** The summary's own attributes; its label is its content. A collapsible's `show` and `hide` come before it. */
 export type DisclosureSummaryAttributes = { icon?: IconData; show?: string; hide?: string };
-
-type Data = Parameters<typeof resolveAttributes>[1];
 
 // Comark writes a bare `open` as `:open="true"`, which resolves to `true`.
 const isOn = (value: unknown) => value === true || value === "true" || value === "";
@@ -77,8 +75,7 @@ interface Walk {
   prefix: string;
 }
 
-const resolve = (node: ElementNode, walk: Walk) =>
-  resolveAttributes(node[1], walk.data, { parseJson: true });
+const resolve = (node: ElementNode, walk: Walk) => propsOf(node, walk.data);
 const nameOf = (tag: string, walk: Walk) =>
   `\`::${tag}\` ${(walk.counts[tag] = (walk.counts[tag] ?? 0) + 1)}`;
 
@@ -285,7 +282,7 @@ export default defineComarkPlugin<DetailsOptions, DetailsMeta>((options = {}) =>
     async post(state) {
       const { tree } = state;
       const walk: Walk = {
-        data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+        data: dataOf(tree),
         issues: [],
         icons: [],
         counts: {},

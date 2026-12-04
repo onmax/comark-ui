@@ -1,11 +1,11 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { parseXml, XmlError, type XmlElement } from "./xml.ts";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `reports/junit.xml`. Returns undefined when it doesn't exist. */
 export type TestsReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -43,8 +43,6 @@ export type TestsAttributes = {
   duration?: string;
   title?: string;
 };
-
-type Data = Parameters<typeof resolveAttributes>[1];
 
 const textOf = (node: Node): string =>
   !Array.isArray(node) ? node : isElement(node) ? childrenOf(node).map(textOf).join("") : "";
@@ -170,7 +168,7 @@ async function source(
 }
 
 async function block(node: ElementNode, number: number, data: Data, run: Run): Promise<Node> {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const src = text(attrs.src);
   const name = `\`::tests\` ${number}${src ? ` ("${src}")` : ""}`;
   for (const key of Object.keys(node[1])) {
@@ -214,7 +212,7 @@ export default defineComarkPlugin<TestsOptions | undefined, TestsMeta>((options 
   name: "comark-tests",
   async post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const base = resolvePath("", options.base ?? "");
     const run: Run = {
       read: options.read ?? diskReader(options.root ?? "."),

@@ -1,11 +1,11 @@
 import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { imageOf, isPicture } from "../../../shared/picture.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf } from "../../../shared/props.ts";
 
 export interface XrefOptions {
   /** What a figure's number reads as. Default `"Figure"`. */
@@ -22,7 +22,6 @@ export type XrefMeta = {
 };
 
 type Issue = { rule: `comark/xref/${string}`; message: string };
-type Data = Parameters<typeof resolveAttributes>[1];
 type Kind = "fig" | "tbl";
 
 const LABEL = /^(fig|tbl)-[\w-]+$/;
@@ -41,7 +40,7 @@ export default defineComarkPlugin<XrefOptions, XrefMeta>((options = {}) => ({
       fig: options.figure ?? "Figure",
       tbl: options.table ?? "Table",
     };
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     const numbers = new Map<string, string>();
     const counts: Record<Kind, number> = { fig: 0, tbl: 0 };
@@ -138,7 +137,7 @@ export default defineComarkPlugin<XrefOptions, XrefMeta>((options = {}) => ({
           link(node as Node[], 2);
           continue;
         }
-        const attrs = resolveAttributes(node[1], data, { parseJson: true });
+        const attrs = propsOf(node, data);
         const id = text(attrs.id);
         const name = `\`:ref\` ${++refs}`;
         const found = numbers.get(id);

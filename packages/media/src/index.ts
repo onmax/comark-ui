@@ -1,10 +1,10 @@
 import type { ComarkParseTokensState, ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { measure } from "comark-zoom/size";
 import { rawText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type MediaMeta = {
   /** One readable sentence per problem with a video, audio, or PDF file. Empty when the document has none. Other plugins add theirs too. */
@@ -45,7 +45,6 @@ export type MediaAttributes = {
   native?: boolean;
 };
 
-type Data = Parameters<typeof resolveAttributes>[1];
 type Issue = { message: string; rule: `comark/media/${string}` };
 
 const VIDEO = /\.(?:mp4|webm|mov|m4v)$/i;
@@ -186,7 +185,7 @@ function read(
   pdfImage: PdfImage | undefined,
   inLink: boolean,
 ): MediaAttributes {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const src = text(attrs.src);
   const alt = pdfImage?.label ?? text(attrs.alt);
   const sourceKind = kindOf(src);
@@ -281,7 +280,7 @@ export default defineComarkPlugin<MediaOptions | undefined, MediaMeta>((options 
   },
   async post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     const videos: MediaAttributes[] = [];
     const seenPdfImages = new Set<string>();

@@ -1,10 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { hash, text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type MagicMoveMeta = {
   /** One readable sentence per problem with a `::magic-move`. Empty when there are none. */
@@ -14,8 +14,6 @@ export type MagicMoveMeta = {
 };
 
 type Issue = { rule: `comark/magic-move/${string}`; message: string };
-
-type Data = Parameters<typeof resolveAttributes>[1];
 
 const isCode = (node: Node): node is ElementNode => isElement(node) && node[0] === "pre";
 const KINDS = new Map([
@@ -46,7 +44,7 @@ interface Walk {
 }
 
 function magicMove(node: ElementNode, walk: Walk) {
-  const title = text(resolveAttributes(node[1], walk.data, { parseJson: true }).title);
+  const title = text(propsOf(node, walk.data).title);
   const name = `magic-move ${++walk.blocks}${title ? ` ("${title}")` : ""}`;
   for (const prop of Object.keys(node[1]).map((key) => key.replace(/^:/, "")))
     if (!PROPS.includes(prop))
@@ -105,7 +103,7 @@ export default defineComarkPlugin<void, MagicMoveMeta>(() => ({
   post(state) {
     const { tree } = state;
     const walk: Walk = {
-      data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+      data: dataOf(tree),
       issues: [],
       blocks: 0,
       prefix: `cmv-${hash(state.markdown)}`,

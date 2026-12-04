@@ -1,10 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { propsOf, dataOf } from "../../../shared/props.ts";
 
 export type SourcesMeta = {
   /** One readable sentence per problem with a citation or `::sources`. Empty when there are none. Other plugins add theirs too. */
@@ -45,12 +45,7 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
     const { tree } = state;
     const issues: Issue[] = [];
     const sources = new Map<number, Source>();
-    const data: Parameters<typeof resolveAttributes>[1] = {
-      frontmatter: tree.frontmatter,
-      meta: tree.meta,
-      data: {},
-      props: {},
-    };
+    const data = dataOf(tree);
     let title = "";
     let lists = 0;
     const read = (nodes: Node[], start: number) => {
@@ -86,7 +81,7 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
             message: `${name} needs a numbered list of links, such as \`1. [Vite](https://vite.dev)\`.`,
           });
         else {
-          title = text(resolveAttributes(node[1], data, { parseJson: true }).title);
+          title = text(propsOf(node, data).title);
           if (content.length > 1)
             issues.push({
               rule: "comark/sources/content-dropped",

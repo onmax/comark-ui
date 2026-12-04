@@ -2,11 +2,12 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { complete } from "./complete.ts";
 import { drawConversation, readConversation } from "./conversation.ts";
-import { drawPost, readPost, type Data, type Issue, type Look } from "./post.ts";
+import { drawPost, readPost, type Issue, type Look } from "./post.ts";
 import type { SocialRequest } from "./request.ts";
 import { completeThread, drawThread, readThread } from "./thread.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, type Data } from "../../../shared/props.ts";
 
 export { fetchPost, FetchPostError } from "./fetch.ts";
 export type { FetchedMedia, FetchedPost, FetchPostOptions } from "./fetch.ts";
@@ -85,7 +86,7 @@ export default defineComarkPlugin<SocialOptions | void, SocialMeta>((options) =>
     name: "comark-social",
     async post(state) {
       const { tree } = state;
-      const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+      const data = dataOf(tree);
       const registered = (name: string) =>
         Boolean(state.options.plugins?.some((plugin) => plugin.name === name));
       const look: Look = {

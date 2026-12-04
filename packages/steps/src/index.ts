@@ -1,10 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type StepsMeta = {
   /** One readable sentence per problem with a `::steps`. Empty when the document has none. Other plugins add theirs too. */
@@ -20,8 +20,6 @@ export type StepsAttributes = { start?: string };
 
 /** What each `step` inside it carries: its number, counted from `start`, for a renderer of your own. */
 export type StepAttributes = { index?: string };
-
-type Data = Parameters<typeof resolveAttributes>[1];
 
 const KINDS = new Map([
   ["p", "paragraph"],
@@ -50,7 +48,7 @@ interface Walk {
 
 // The nodes that take the block's place: any content the steps can't hold, then the steps, if there are any.
 function steps(node: ElementNode, name: string, walk: Walk): Node[] {
-  const attrs = resolveAttributes(node[1], walk.data, { parseJson: true });
+  const attrs = propsOf(node, walk.data);
   for (const key of Object.keys(node[1])) {
     const prop = key.replace(/^:/, "");
     if (prop !== "level" && prop !== "id" && prop !== "class")
@@ -130,7 +128,7 @@ export default defineComarkPlugin<void, StepsMeta>(() => ({
   post(state) {
     const { tree } = state;
     const walk: Walk = {
-      data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+      data: dataOf(tree),
       issues: [],
       count: 0,
     };

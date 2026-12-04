@@ -1,6 +1,5 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { card } from "./draw.ts";
 import { loads } from "./model.ts";
 import {
@@ -14,6 +13,7 @@ import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, isMissing, resolvePath } from "../../../shared/disk.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type { BundleLister, BundleReader } from "./read.ts";
 
@@ -49,8 +49,6 @@ export type BundleAttributes = { label?: string };
 
 type Rule = `comark/bundle/${string}`;
 type Issue = { rule: Rule; message: string };
-type Data = Parameters<typeof resolveAttributes>[1];
-
 const PROPS = ["before", "after", "src", "title"];
 
 interface Run {
@@ -120,7 +118,7 @@ async function load(src: string, name: string, run: Run): Promise<Build | undefi
 }
 
 async function block(node: ElementNode, number: number, data: Data, run: Run): Promise<Node> {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const [before, after, src, title] = PROPS.map((prop) => text(attrs[prop]).trim());
   const name = `\`::bundle\` ${number}`;
   const issue = (rule: Rule, message: string) =>
@@ -189,7 +187,7 @@ export default defineComarkPlugin<BundleOptions | undefined, BundleMeta>((option
   name: "comark-bundle",
   async post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const run: Run = {
       read: options.read ?? diskReader(options.root ?? "."),
       list: options.list ?? diskLister(options.root ?? "."),

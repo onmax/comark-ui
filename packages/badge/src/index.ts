@@ -1,12 +1,12 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { liveKey, resolveLive, ttls, type LiveResult } from "./live.ts";
 import { badgeKeys, badgeParams, badgeSvg, readBadge, type BadgeSpec } from "./svg.ts";
 import { text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type BadgeOptions = {
   endpoint?: string;
@@ -42,7 +42,6 @@ export type BadgeColor = (typeof colors)[number];
 /** What a `:badge` or `::badge` becomes: its color, `primary` unless it sets a known one, around its content. */
 export type BadgeAttributes = { color?: BadgeColor; src?: string; label?: string };
 
-type Data = Parameters<typeof resolveAttributes>[1];
 type Live = { node: ElementNode; spec: BadgeSpec };
 
 const svgSrc = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -91,7 +90,7 @@ function badge(
     .flatMap((child) => (isElement(child) && child[0] === "p" ? childrenOf(child) : [child]));
   const words = clip(textContent(["span", {}, ...content]));
   const name = `\`:badge\` ${number}${words ? ` ("${words}")` : ""}`;
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const image = badgeKeys.some((key) => key !== "color" && Object.hasOwn(attrs, key));
   for (const key of Object.keys(node[1])) {
     const prop = key.replace(/^:/, "");
@@ -163,7 +162,7 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
   name: "comark-badge",
   async post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     const live: Live[] = [];
     let count = 0;

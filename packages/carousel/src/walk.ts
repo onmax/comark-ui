@@ -1,12 +1,10 @@
 import type { ElementNode, Node } from "comark";
-import type { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text, clip } from "../../../shared/text.ts";
 import { isElement } from "../../../shared/nodes.ts";
+import { type Data } from "../../../shared/props.ts";
 
 export type Issue = { rule: `comark/carousel/${string}`; message: string };
-
-export type Data = Parameters<typeof resolveAttributes>[1];
 
 export interface Walk {
   data: Data;

@@ -10,6 +10,7 @@ import { bracketEdge, readCompare, type Screenshot } from "./read.ts";
 import { drawFrame, FONT } from "./tour/draw.ts";
 import { plan, type Scene, type TourCompare, type TourImage, type TourSide } from "./tour/plan.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { dataOf } from "../../../shared/props.ts";
 
 export type { Scene } from "./tour/plan.ts";
 
@@ -109,7 +110,7 @@ export async function tour(markdown: string, options: TourOptions = {}): Promise
   canvas.GlobalFonts.register(Buffer.from(caveat, "base64"), FONT);
   const document = await parseMarkdown(markdown, { plugins: [annotate()] });
   const issues = [...(document.meta.issues ?? [])];
-  const data = { frontmatter: document.frontmatter, meta: document.meta, data: {}, props: {} };
+  const data = dataOf(document);
 
   const sources: Awaited<ReturnType<Canvas["loadImage"]>>[] = [];
   const images: TourImage[] = [];

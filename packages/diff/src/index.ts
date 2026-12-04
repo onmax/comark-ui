@@ -2,6 +2,7 @@ import { defineComarkPlugin } from "comark";
 import { checkPulls, splitFences } from "./pull.ts";
 import { check } from "./read.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf } from "../../../shared/props.ts";
 
 export type { Diff, DiffRow } from "./read.ts";
 export type { Pull, PullFile, PullRow, PullScope } from "./pull.ts";
@@ -26,10 +27,7 @@ export default defineComarkPlugin<void, DiffMeta>(() => ({
   },
   post(state) {
     const { tree } = state;
-    const found = checkPulls(
-      tree.nodes,
-      check(tree.nodes, { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} }),
-    );
+    const found = checkPulls(tree.nodes, check(tree.nodes, dataOf(tree)));
     report(tree.meta, found);
   },
 }));

@@ -1,11 +1,11 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { draw } from "./draw.ts";
 import { limit, readGraph, type Problem } from "./read.ts";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type GitGraphMeta = {
   /** One readable sentence per problem with a git graph. Other plugins add theirs too. */
@@ -26,8 +26,6 @@ export type GitGraphLinesAttributes = { svg?: string; width?: number; height?: n
 
 type Rule = `comark/git-graph/${string}`;
 type Issue = { rule: Rule; message: string };
-type Data = Parameters<typeof resolveAttributes>[1];
-
 const PROPS = ["title", "reverse", "max-count"];
 const LOG = "`git log --graph --oneline --decorate --parents`";
 
@@ -145,7 +143,7 @@ function figure(input: Figure, issues: Issue[]): ElementNode | undefined {
 }
 
 function block(node: ElementNode, number: number, data: Data, issues: Issue[]): ElementNode {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const name = `\`::git-graph\` ${number}`;
   for (const key of Object.keys(node[1])) {
     const prop = key.replace(/^:/, "");
@@ -229,7 +227,7 @@ export default defineComarkPlugin<void, GitGraphMeta>(() => ({
   name: "comark-git-graph",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     let blocks = 0;
     let fences = 0;

@@ -1,5 +1,4 @@
 import type { ElementNode, Node } from "comark";
-import { resolveAttributes } from "comark/render";
 import { describeTime } from "comark-time";
 import type { FetchedMedia, FetchedPost } from "./fetch.ts";
 import {
@@ -15,11 +14,10 @@ import {
 import { readBody, readText, type Linking } from "./text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { scalar, text } from "../../../shared/text.ts";
+import { propsOf, type Data } from "../../../shared/props.ts";
 
 export type Rule = `comark/social/${string}`;
 export type Issue = { rule: Rule; message: string };
-export type Data = Parameters<typeof resolveAttributes>[1];
-
 /** A post as the card draws it: what was written, with what a fetch found filling the rest. */
 export interface Post {
   /** The block's name in its issues. */
@@ -91,7 +89,7 @@ export function props(
         message: `${name}: \`${prop}\` isn't a prop of \`${block}\`, so it's ignored. Use ${list(known)}.`,
       });
   }
-  return resolveAttributes(node[1], data, { parseJson: true });
+  return propsOf(node, data);
 }
 
 const isTemplate = (node: Node): node is ElementNode => isElement(node) && node[0] === "template";

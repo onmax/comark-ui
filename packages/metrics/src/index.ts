@@ -1,9 +1,9 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type MetricsMeta = {
   /** One readable sentence per problem with a `:delta`, `:progress`, or `::stats`. Other plugins add theirs too. */
@@ -40,7 +40,6 @@ export const PROGRESS_TAG = "progress-bar";
 /** The tag a `::stats{tiles}` becomes: a grid of tiles, each a `div` of the metric's `dt`, its value, and its change. */
 export const STATS_TILES_TAG = "stat-tiles";
 
-type Data = Parameters<typeof resolveAttributes>[1];
 type Better = "lower" | "higher" | undefined;
 
 const NUMBER = /^([+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*(.*)$/;
@@ -123,7 +122,7 @@ function readBetter(value: unknown, name: string, issues: Issue[]): Better {
 
 function delta(node: ElementNode, name: string, data: Data, issues: Issue[]): DeltaAttributes {
   unknownProps(node, "delta", name, issues);
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const unit = text(attrs.unit);
   const better = readBetter(attrs.better, name, issues);
   const ends = (["from", "to"] as const).map((key) => {
@@ -160,7 +159,7 @@ function progress(
   issues: Issue[],
 ): ProgressAttributes {
   unknownProps(node, "progress", name, issues);
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const label = text(attrs.label);
   const rawMax = text(attrs.max);
   const max = rawMax ? Number(rawMax) : 1;
@@ -209,7 +208,7 @@ function progress(
 
 function stats(node: ElementNode, name: string, data: Data, issues: Issue[]): Node {
   unknownProps(node, "stats", name, issues);
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const unit = text(attrs.unit);
   const better = readBetter(attrs.better, name, issues);
   const tiles = attrs.tiles !== undefined && attrs.tiles !== false && text(attrs.tiles) !== "false";
@@ -327,7 +326,7 @@ export default defineComarkPlugin<void, MetricsMeta>(() => ({
   name: "comark-metrics",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     const count = { delta: 0, progress: 0, stats: 0 };
     const walk = (nodes: Node[]) => {

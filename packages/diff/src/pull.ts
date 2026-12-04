@@ -1,8 +1,9 @@
 import type { ElementNode, Node } from "comark";
-import { lines, pair, props, MAX_CELLS, type Data, type DiffRow, type Issue } from "./read.ts";
+import { lines, pair, MAX_CELLS, type DiffRow, type Issue } from "./read.ts";
 import { isGenerated, languageOf, readUnified, type FileStatus } from "./unified.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";
+import { propsOf, type Data } from "../../../shared/props.ts";
 
 /** A line, with `eof` when git says it ends its file without a newline. */
 export type PullLine = DiffRow & { eof: boolean };
@@ -252,7 +253,7 @@ function readFile(
 
 /** Reads a `::pull` node: its scopes, each with its summary and the files its diff changes. */
 export function readPull(node: ElementNode, data: Data): Pull {
-  const attrs = props(node, data);
+  const attrs = propsOf(node, data);
   const budget = { cells: MAX_CELLS };
   const scopes: PullScope[] = [];
   let nextFile = 0;
@@ -264,7 +265,7 @@ export function readPull(node: ElementNode, data: Data): Pull {
       loose = undefined;
       const content = childrenOf(child);
       scopes.push({
-        title: text(props(child, data).title) || undefined,
+        title: text(propsOf(child, data).title) || undefined,
         summary: content.filter((each) => !isCode(each) && (isElement(each) || text(each))),
         files: [...filesIn(content)].map(([pre, old]) => readFile(pre, old, budget, ++nextFile)),
       });

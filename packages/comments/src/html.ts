@@ -1,5 +1,4 @@
 import type { ElementNode, NodeHandler, State } from "comark";
-import { resolveAttributes } from "comark/render";
 import { escapeHtml } from "comark/utils";
 import {
   DEFERRED,
@@ -15,6 +14,7 @@ import { css } from "./styles.ts";
 import { attr, once } from "../../../shared/html.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash } from "../../../shared/text.ts";
+import { propsOf } from "../../../shared/props.ts";
 
 export { default } from "./index.ts";
 export type { CommentsMeta, CommentsOptions, Entry, Mark } from "./index.ts";
@@ -179,7 +179,7 @@ const deferred: NodeHandler = async (node, state) => {
   state.one = async (child, current, parent, atLineStart) => {
     if (isElement(child) && (child[0] === "comment" || child[0] === "suggestion")) {
       const previous = current.renderData;
-      const attrs = resolveAttributes(child[1], previous, { parseJson: true });
+      const attrs = propsOf(child, previous);
       rendered.set(child, attrs);
       if (Object.keys(child[1]).some((key) => key !== "$"))
         current.renderData = { ...previous, props: attrs };

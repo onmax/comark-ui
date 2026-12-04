@@ -1,10 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type OutlineMeta = {
   /** One readable sentence per problem with a `::toc`. Empty when the document has none. Other plugins add theirs too. */
@@ -39,7 +39,6 @@ export interface OutlineOptions {
 /** The node of the side outline. The plugin adds one at the end of a document when `rail` is on. */
 export const RAIL_TAG = "toc-rail";
 
-type Data = Parameters<typeof resolveAttributes>[1];
 interface Heading {
   level: number;
   id: string;
@@ -87,7 +86,7 @@ function toc(
   issues: Issue[],
 ): ElementNode {
   const name = `\`::toc\` ${number}`;
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   if (childrenOf(node).some(isContent))
     issues.push({
       rule: "comark/outline/content-dropped",
@@ -139,7 +138,7 @@ export default defineComarkPlugin<OutlineOptions, OutlineMeta>((options = {}) =>
   name: "comark-outline",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const headings = headingsOf(tree.nodes);
     const issues: Issue[] = [];
     let count = 0;

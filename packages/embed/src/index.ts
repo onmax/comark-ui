@@ -1,10 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { hostOf, providerOf, type Player } from "./providers.ts";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type { Player, Size } from "./providers.ts";
 
@@ -42,8 +42,6 @@ export type EmbedAttributes = {
   host?: string;
 };
 
-type Data = Parameters<typeof resolveAttributes>[1];
-
 const PROPS = ["url", "title", "start", "height"];
 
 function readUrl(value: string) {
@@ -66,7 +64,7 @@ function embed(
   options: EmbedOptions,
 ): EmbedAttributes {
   const name = `\`::embed\` ${number}`;
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   if (childrenOf(node).some(isContent))
     issues.push({
       rule: "comark/embed/content-dropped",
@@ -178,7 +176,7 @@ export default defineComarkPlugin<EmbedOptions | undefined, EmbedMeta>((options 
   name: "comark-embed",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     let count = 0;
     const walk = (nodes: Node[]) => {

@@ -1,11 +1,11 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { statusColor } from "comark-zoom/theme";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `bench/results.csv`. Returns undefined when it doesn't exist. */
 export type TableReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -42,7 +42,6 @@ export type TableAttributes = { sort?: boolean; copy?: boolean };
 /** The tag the plugin's tables carry, since `::table` shares its name with every Markdown table. */
 export const TABLE_TAG = "data-table";
 
-type Data = Parameters<typeof resolveAttributes>[1];
 type Format = "csv" | "tsv" | "json";
 
 const FORMATS = new Set<string>(["csv", "tsv", "json"]);
@@ -343,7 +342,7 @@ async function fromFile(
 }
 
 async function block(node: ElementNode, number: number, data: Data, run: Run): Promise<Node> {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const src = text(attrs.src);
   const name = `\`::table\` ${number}${src ? ` ("${src}")` : ""}`;
   for (const key of Object.keys(node[1])) {
@@ -416,7 +415,7 @@ export default defineComarkPlugin<TableOptions | undefined, TableMeta>((options 
   name: "comark-table",
   async post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const base = resolvePath("", options.base ?? "");
     const run: Run = {
       read: options.read ?? diskReader(options.root ?? "."),

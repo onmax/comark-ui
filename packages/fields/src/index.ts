@@ -1,8 +1,8 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type FieldsMeta = {
   /** One readable sentence per problem with a `::field`. Empty when the document has none. Other plugins add theirs too. */
@@ -19,8 +19,6 @@ type Issue = { rule: `comark/fields/${string}`; message: string };
  */
 export type FieldAttributes = { name?: string; type?: string; required?: string; default?: string };
 
-type Data = Parameters<typeof resolveAttributes>[1];
-
 // A default may arrive parsed, as `:default="0"` or `:default='{"a":1}'`, so it's written back the way it reads.
 const text = (value: unknown) =>
   value === undefined || value === null
@@ -35,7 +33,7 @@ const isOn = (value: unknown) => value === true || value === "true" || value ===
 const PROPS = ["name", "type", "required", "default", "description"];
 
 function field(node: ElementNode, number: number, data: Data, issues: Issue[]) {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const result: Record<string, string> = {};
   const name = text(attrs.name);
   const label = `\`::field\` ${number}${name ? ` (\`${name}\`)` : ""}`;
@@ -79,7 +77,7 @@ export default defineComarkPlugin<void, FieldsMeta>(() => ({
   name: "comark-fields",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     let count = 0;
     const walk = (nodes: Node[]) => {
