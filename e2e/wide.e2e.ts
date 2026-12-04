@@ -20,14 +20,15 @@ flowchart LR
 const small = "```mermaid\nflowchart TD\n  A --> B\n```";
 const compare =
   "## Checkout\n\n::compare\n![Before](https://example.com/a.png)\n![After](https://example.com/b.png)\n::";
+const slider = compare.replace("::compare", '::compare{mode="slider"}');
 
 // A 46rem column in a 1440px window, the way a docs page or a review doc lays out its text.
-async function column(page: Page, room?: { start: string; end: string }) {
+async function column(page: Page, room?: { start: string; end: string }, comparison = compare) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const style = room ? `--comark-wide-start:${room.start};--comark-wide-end:${room.end};` : "";
   await page.setContent(
     `<!doctype html><meta charset="utf-8"><main style="width:46rem;margin:auto;${style}">${await render(
-      [flowchart, small, compare].join("\n\n"),
+      [flowchart, small, comparison].join("\n\n"),
     )}</main>`,
   );
 }
@@ -81,6 +82,20 @@ test("a wide diagram grows to its own width, centered on the column, and a compa
   expect(wide.heading.left).toBe(wide.compareLeft);
   expect(wide.title).toBe(wide.compareLeft);
   expect(wide.short).toBe(wide.main);
+});
+
+test("a slider and its heading stay aligned in the column even with room to widen", async ({
+  page,
+}) => {
+  const side = "calc((100vw - 100%) / 2 - 1.5rem)";
+  await column(page, { start: side, end: side }, slider);
+  const layout = await widths(page);
+  const columnLeft = layout.center - layout.main / 2;
+  expect(layout.compare).toBe(layout.main);
+  expect(layout.compareLeft).toBe(columnLeft);
+  expect(layout.heading.width).toBe(layout.main);
+  expect(layout.heading.left).toBe(columnLeft);
+  expect(layout.title).toBe(columnLeft);
 });
 
 test("with room on one side only, a wide diagram keeps its size and moves toward it", async ({

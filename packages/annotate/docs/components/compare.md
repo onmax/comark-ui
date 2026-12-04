@@ -65,7 +65,7 @@ Use the `title` prop to say what the comparison shows. Side by side, it's the na
 
 ### Slider
 
-Use the `mode` prop set to `slider` to lay the two screenshots in one frame, Before left of a divider and After right of it. Use it for a small change in one spot. The slider is as wide as a single screenshot, in the text column, and doesn't open the zoomed view.
+Use the `mode` prop set to `slider` to lay the two screenshots in one frame, Before left of a divider and After right of it. Use it for a small change in one spot. The slider fills the text column and doesn't open the zoomed view.
 
 ::example
 ```md
