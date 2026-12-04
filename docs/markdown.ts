@@ -1,7 +1,7 @@
 // The Comark plugins that @vite-hub/docs parses every page with, on the server: for the page route, search, and drafts.
 import { join } from "node:path";
 import { renderHtmlFromDocument } from "@comark/html";
-import { defineComarkPlugin, type Node } from "comark";
+import { defineComarkPlugin, type ElementNode } from "comark";
 import security from "comark/plugins/security";
 import { components as vueComponents } from "comark-ui/vue";
 import type { DocsParserOptions } from "@vite-hub/docs/server";
@@ -9,7 +9,7 @@ import { playable, playLink } from "./play-link.ts";
 import { browserPlugins, components as html } from "./plugins.ts";
 import { studioPlugin } from "./studio.ts";
 import bundle from "../packages/bundle/src/index.ts";
-import { isElement } from "../shared/nodes.ts";
+import { walk } from "../shared/nodes.ts";
 
 // @vite-hub/docs draws the blocks that have only an HTML renderer (annotate, diff, quiz, and comments) after every
 // plugin, in a `comark-html` node that its `ComarkHtml` shows. The studio's blocks are parsed apart from the page and
@@ -19,21 +19,20 @@ const name = (tag: string) => tag.replaceAll("-", "").toLowerCase();
 const vue = new Set(Object.keys(vueComponents).map(name));
 // comark-links' `span` only fixes how the HTML renderer writes `aria-hidden`, which Vue writes right.
 const htmlOnly = Object.keys(html).filter((tag) => tag !== "span" && !vue.has(name(tag)));
-const studioHtml = defineComarkPlugin(() => {
-  const visit = async (nodes: Node[]): Promise<void> => {
-    for (const [at, node] of nodes.entries()) {
-      if (!isElement(node)) continue;
-      if (htmlOnly.includes(node[0])) {
-        const drawn = await renderHtmlFromDocument({ nodes: [node] }, { components: html });
-        nodes[at] = ["comark-html", { html: drawn, block: node[0] }];
-        continue;
-      }
-      // SAFETY: an element node is [tag, attributes, ...children].
-      await visit(node.slice(2) as Node[]);
-    }
-  };
-  return { name: "docs-studio-html", post: (state) => visit(state.tree.nodes) };
-});
+const studioHtml = defineComarkPlugin(() => ({
+  name: "docs-studio-html",
+  async post(state) {
+    const blocks: [ElementNode, ElementNode][] = [];
+    walk(state.tree.nodes, (node) => {
+      if (!htmlOnly.includes(node[0])) return;
+      const drawn: ElementNode = ["comark-html", { block: node[0] }];
+      blocks.push([node, drawn]);
+      return drawn;
+    });
+    for (const [node, drawn] of blocks)
+      drawn[1].html = await renderHtmlFromDocument({ nodes: [node] }, { components: html });
+  },
+}));
 
 // The bundle examples measure two made-up builds of comark-bundle's test fixtures, found from the working directory as
 // the images are. The playground and the Worker have no disk, so a `::bundle` there reports it reads nothing.

@@ -44,5 +44,5 @@ it("has no copy of a kit helper", () => {
 it("casts no more element children than it did", () => {
   // Each cast left is in a walker that writes to its parent by index or awaits each node, which walk() doesn't do.
   // Lower the number when you remove one.
-  expect(find(/ as (Ast)?Node\[\]| as Array<(Ast)?Node>/)).toHaveLength(21);
+  expect(find(/ as (Ast)?Node\[\]| as Array<(Ast)?Node>/)).toHaveLength(20);
 });
