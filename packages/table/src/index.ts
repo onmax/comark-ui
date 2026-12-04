@@ -1,10 +1,11 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { statusColor } from "comark-zoom/theme";
 import { errorText, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `bench/results.csv`. Returns undefined when it doesn't exist. */
 export type TableReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -41,13 +42,11 @@ export type TableAttributes = { sort?: boolean; copy?: boolean };
 /** The tag the plugin's tables carry, since `::table` shares its name with every Markdown table. */
 export const TABLE_TAG = "data-table";
 
-type Data = Parameters<typeof resolveAttributes>[1];
 type Format = "csv" | "tsv" | "json";
 
 const FORMATS = new Set<string>(["csv", "tsv", "json"]);
 const NUMBER = /^[+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:\s*\S{1,4})?$/;
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const textOf = (node: Node): string =>
   !Array.isArray(node) ? node : isElement(node) ? childrenOf(node).map(textOf).join("") : "";
 const on = (value: unknown) => value !== undefined && value !== false && text(value) !== "false";
@@ -343,7 +342,7 @@ async function fromFile(
 }
 
 async function block(node: ElementNode, number: number, data: Data, run: Run): Promise<Node> {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const src = text(attrs.src);
   const name = `\`::table\` ${number}${src ? ` ("${src}")` : ""}`;
   for (const key of Object.keys(node[1])) {
@@ -416,7 +415,7 @@ export default defineComarkPlugin<TableOptions | undefined, TableMeta>((options 
   name: "comark-table",
   async post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const base = resolvePath("", options.base ?? "");
     const run: Run = {
       read: options.read ?? diskReader(options.root ?? "."),
@@ -463,10 +462,6 @@ export default defineComarkPlugin<TableOptions | undefined, TableMeta>((options 
       }
     };
     await walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...run.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(run.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, run.issues);
   },
 }));

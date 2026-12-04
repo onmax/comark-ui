@@ -280,7 +280,11 @@ describe("comark-include", () => {
   it("reads from disk under `root` by default", async () => {
     const root = fileURLToPath(new URL("fixtures", import.meta.url));
     const document = await parse(':include{src="/setup.md"}', { root });
-    expect(document.meta).toEqual({ includes: ["setup.md", "parts/note.md"], issues: [] });
+    expect(document.meta).toEqual({
+      includes: ["setup.md", "parts/note.md"],
+      issues: [],
+      issueRules: {},
+    });
     expect(await render(':include{src="/setup.md"}\n\n:include{src="missing.md"}', { root })).toBe(
       '<h2 id="install">Install</h2>\n<p>Run the installer.</p>\n<p>A note from <strong>disk</strong>.</p>',
     );

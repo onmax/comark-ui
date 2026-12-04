@@ -22,6 +22,7 @@ import {
 } from "./handlers.ts";
 import { SHORTHAND, SUBSTITUTION, syntax } from "./syntax.ts";
 import { hash, scalar } from "../../../../shared/text.ts";
+import { childrenOf, isElement } from "../../../../shared/nodes.ts";
 
 type Props = ElementNodeAttributes;
 type Mark = { type: string; attrs?: Record<string, unknown> };
@@ -90,9 +91,6 @@ const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
 // A text node is a string and every other node an array, so the array check tells them apart.
 const isText = (node: AstNode): node is string => !Array.isArray(node);
-const isElement = (node: AstNode): node is ElementNode => Array.isArray(node) && node[0] !== null;
-// SAFETY: an element node is [tag, attributes, ...children], so everything after index 1 is a child node.
-const childrenOf = (element: ElementNode) => element.slice(2) as AstNode[];
 // Raw HTML carries `$: { html, block }`; an inline tag such as `<kbd>` belongs in a paragraph.
 const inlineHtml = ({ $: meta }: Props) =>
   meta instanceof Object && "block" in meta && meta.block === 0;
@@ -944,7 +942,7 @@ async function readPage(markdown: string, { plugins = [], registerDefaultPlugins
   let tooltip = 0;
   const normalize = (nodes: AstNode[], properties = false) => {
     for (const node of nodes) {
-      if (!Array.isArray(node)) continue;
+      if (!isElement(node)) continue;
       const inProperties = properties || node[0] === "properties";
       if (inProperties && node[0] === "time" && node[1].class === "ctm") {
         const id = node[1]["aria-describedby"];
@@ -964,8 +962,7 @@ async function readPage(markdown: string, { plugins = [], registerDefaultPlugins
           tip[1].id = canonical;
         }
       }
-      // SAFETY: AST tuples store their tag and attributes first, followed only by child nodes.
-      normalize(node.slice(2) as AstNode[], inProperties);
+      normalize(childrenOf(node), inProperties);
     }
   };
   normalize(tree.nodes);

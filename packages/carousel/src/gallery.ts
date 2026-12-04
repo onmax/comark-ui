@@ -1,11 +1,11 @@
 import type { ElementNode, Node } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
-import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { imageOf, isContent, isPicture, readCaptions } from "../../../shared/picture.ts";
+import { text, clip } from "../../../shared/text.ts";
+import { childrenOf, isContent, isElement } from "../../../shared/nodes.ts";
+import { imageOf, isPicture, readCaptions } from "../../../shared/picture.ts";
 import { GALLERY_COLUMNS, parseGalleryColumns } from "./columns.ts";
-import { clip, describe, unknownProps, type Walk } from "./walk.ts";
+import { describe, unknownProps, type Walk } from "./walk.ts";
+import { propsOf } from "../../../shared/props.ts";
 
 const GALLERY_PROPS = ["columns", "id", "class"];
 const WHY =
@@ -16,7 +16,7 @@ const WHY =
  * its title. The image zooms; its caption is the zoomed view's title. The renderers only draw the grid around them.
  */
 export function gallery(node: ElementNode, walk: Walk) {
-  const attrs = resolveAttributes(node[1], walk.data, { parseJson: true });
+  const attrs = propsOf(node, walk.data);
   const name = `gallery ${++walk.galleries}`;
   const add = (rule: `comark/carousel/${string}`, message: string) =>
     walk.issues.push({ rule, message });

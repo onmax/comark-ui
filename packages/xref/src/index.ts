@@ -1,10 +1,11 @@
 import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
 import { imageOf, isPicture } from "../../../shared/picture.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf } from "../../../shared/props.ts";
 
 export interface XrefOptions {
   /** What a figure's number reads as. Default `"Figure"`. */
@@ -21,11 +22,9 @@ export type XrefMeta = {
 };
 
 type Issue = { rule: `comark/xref/${string}`; message: string };
-type Data = Parameters<typeof resolveAttributes>[1];
 type Kind = "fig" | "tbl";
 
 const LABEL = /^(fig|tbl)-[\w-]+$/;
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const kindOf = (id: string): Kind | undefined =>
   LABEL.test(id) ? (id.startsWith("fig-") ? "fig" : "tbl") : undefined;
 
@@ -41,7 +40,7 @@ export default defineComarkPlugin<XrefOptions, XrefMeta>((options = {}) => ({
       fig: options.figure ?? "Figure",
       tbl: options.table ?? "Table",
     };
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     const numbers = new Map<string, string>();
     const counts: Record<Kind, number> = { fig: 0, tbl: 0 };
@@ -63,111 +62,88 @@ export default defineComarkPlugin<XrefOptions, XrefMeta>((options = {}) => ({
     ];
 
     // Numbers first, in document order, so a reference may come before what it points at.
-    const number = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        const [tag, attrs] = node;
-        const id = text(attrs.id);
-        const kind = kindOf(id);
-        if (tag === "figure" && !id && !attrs.$?.html) {
-          const [picture, figcaption] = childrenOf(node).filter(isContent);
-          if (isPicture(picture) && isElement(figcaption) && figcaption[0] === "figcaption") {
-            const image = imageOf(picture);
-            const imageId = text(image[1].id);
-            if (!image[1].$?.html && kindOf(imageId) === "fig") {
-              delete image[1].id;
-              attrs.id = imageId;
-              attrs.class = [text(attrs.class), "cxr"].filter(Boolean).join(" ");
-              figcaption.splice(
-                2,
-                0,
-                ["span", { class: "cxr-label" }, `${label(imageId, "fig")}:`],
-                " ",
-              );
-            }
+    walk(tree.nodes, (node) => {
+      const [tag, attrs] = node;
+      const id = text(attrs.id);
+      const kind = kindOf(id);
+      if (tag === "figure" && !id && !attrs.$?.html) {
+        const [picture, figcaption] = childrenOf(node).filter(isContent);
+        if (isPicture(picture) && isElement(figcaption) && figcaption[0] === "figcaption") {
+          const image = imageOf(picture);
+          const imageId = text(image[1].id);
+          if (!image[1].$?.html && kindOf(imageId) === "fig") {
+            delete image[1].id;
+            attrs.id = imageId;
+            attrs.class = [text(attrs.class), "cxr"].filter(Boolean).join(" ");
+            figcaption.splice(
+              2,
+              0,
+              ["span", { class: "cxr-label" }, `${label(imageId, "fig")}:`],
+              " ",
+            );
           }
         }
-        // An image alone in its paragraph becomes a figure with its alt text as the caption.
-        if (tag === "p" && childrenOf(node).filter(isContent).length === 1) {
-          const [image] = childrenOf(node).filter(isContent);
-          if (
-            image &&
-            isElement(image) &&
-            image[0] === "img" &&
-            kindOf(text(image[1].id)) === "fig"
-          ) {
-            const { id: imageId, ...rest } = image[1];
-            const name = label(text(imageId), "fig");
-            nodes[index] = [
-              "figure",
-              { id: text(imageId), class: "cxr" },
-              ["img", rest],
-              ["figcaption", {}, ...caption(name, text(rest.alt))],
-            ];
-            continue;
-          }
-        }
-        if (kind === "tbl" && tag === "table") {
-          const { caption: title, ...rest } = attrs;
-          const name = label(id, "tbl");
-          node[1] = { ...rest, class: [text(rest.class), "cxr"].filter(Boolean).join(" ") };
-          node.splice(2, 0, ["caption", {}, ...caption(name, text(title))]);
-          continue;
-        }
-        if (kind === "fig" && tag === "img")
-          issues.push({
-            rule: "comark/xref/inline-figure",
-            message: `xref: the image \`#${id}\` shares its paragraph with text, so it isn't numbered. Put it on a line of its own.`,
-          });
-        // A `:ref` carries the id it points at, so it must not label a figure of its own.
-        else if (kind === "fig" && tag !== "ref") label(id, "fig");
-        // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-        number(node as Node[], 2);
       }
-    };
-    number(tree.nodes, 0);
+      // An image alone in its paragraph becomes a figure with its alt text as the caption.
+      if (tag === "p" && childrenOf(node).filter(isContent).length === 1) {
+        const [image] = childrenOf(node).filter(isContent);
+        if (
+          image &&
+          isElement(image) &&
+          image[0] === "img" &&
+          kindOf(text(image[1].id)) === "fig"
+        ) {
+          const { id: imageId, ...rest } = image[1];
+          const name = label(text(imageId), "fig");
+          return [
+            "figure",
+            { id: text(imageId), class: "cxr" },
+            ["img", rest],
+            ["figcaption", {}, ...caption(name, text(rest.alt))],
+          ];
+        }
+      }
+      if (kind === "tbl" && tag === "table") {
+        const { caption: title, ...rest } = attrs;
+        const name = label(id, "tbl");
+        node[1] = { ...rest, class: [text(rest.class), "cxr"].filter(Boolean).join(" ") };
+        node.splice(2, 0, ["caption", {}, ...caption(name, text(title))]);
+        return false;
+      }
+      if (kind === "fig" && tag === "img")
+        issues.push({
+          rule: "comark/xref/inline-figure",
+          message: `xref: the image \`#${id}\` shares its paragraph with text, so it isn't numbered. Put it on a line of its own.`,
+        });
+      // A `:ref` carries the id it points at, so it must not label a figure of its own.
+      else if (kind === "fig" && tag !== "ref") label(id, "fig");
+    });
 
     let refs = 0;
-    const link = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] !== "ref") {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          link(node as Node[], 2);
-          continue;
-        }
-        const attrs = resolveAttributes(node[1], data, { parseJson: true });
-        const id = text(attrs.id);
-        const name = `\`:ref\` ${++refs}`;
-        const found = numbers.get(id);
-        if (!id)
-          issues.push({
-            rule: "comark/xref/missing-id",
-            message: `${name} names nothing. Write the id it points at, such as \`:ref{#fig-login}\`.`,
-          });
-        else if (!found)
-          issues.push({
-            rule: "comark/xref/unknown-label",
-            message: `${name}: nothing is labeled \`#${id}\`. Add \`{#${id}}\` to an image or a \`::table\`, or fix the id; labels start with \`fig-\` or \`tbl-\`.`,
-          });
-        const dropped = textContent(["span", {}, ...childrenOf(node)]).trim();
-        if (dropped)
-          issues.push({
-            rule: "comark/xref/ref-content",
-            message: `${name} drops its text "${dropped}", since a reference reads as its label's number. Remove the brackets: \`:ref{#${id || "fig-login"}}\`.`,
-          });
-        nodes[index] = found
-          ? ["a", { href: `#${id}`, class: "cxr-ref" }, found]
-          : `[${id || "?"}]`;
-      }
-    };
-    link(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    walk(tree.nodes, (node) => {
+      if (node[0] !== "ref") return;
+      const attrs = propsOf(node, data);
+      const id = text(attrs.id);
+      const name = `\`:ref\` ${++refs}`;
+      const found = numbers.get(id);
+      if (!id)
+        issues.push({
+          rule: "comark/xref/missing-id",
+          message: `${name} names nothing. Write the id it points at, such as \`:ref{#fig-login}\`.`,
+        });
+      else if (!found)
+        issues.push({
+          rule: "comark/xref/unknown-label",
+          message: `${name}: nothing is labeled \`#${id}\`. Add \`{#${id}}\` to an image or a \`::table\`, or fix the id; labels start with \`fig-\` or \`tbl-\`.`,
+        });
+      const dropped = textContent(["span", {}, ...childrenOf(node)]).trim();
+      if (dropped)
+        issues.push({
+          rule: "comark/xref/ref-content",
+          message: `${name} drops its text "${dropped}", since a reference reads as its label's number. Remove the brackets: \`:ref{#${id || "fig-login"}}\`.`,
+        });
+      return found ? ["a", { href: `#${id}`, class: "cxr-ref" }, found] : `[${id || "?"}]`;
+    });
+    report(tree.meta, issues);
   },
 }));

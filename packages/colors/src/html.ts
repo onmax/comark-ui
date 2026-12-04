@@ -1,19 +1,12 @@
 import type { NodeHandler } from "comark";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export { default, isColor } from "./index.ts";
 export type { ColorAttributes, ColorsMeta } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
-const styles = (state: { context: object }) => {
-  const tag = styled.has(state.context) ? "" : `<style data-comark-colors>${css}</style>`;
-  styled.add(state.context);
-  return tag;
-};
+const styles = once(`<style data-comark-colors>${css}</style>`);
 
 const color: NodeHandler = ([, attrs], state) => {
   const value = rawText(attrs.value);

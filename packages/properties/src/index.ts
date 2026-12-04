@@ -1,7 +1,8 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { describeTime } from "comark-time";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export interface PropertiesOptions {
   /** The frontmatter keys to show, in this order. Default `["status", "pr", "author", "date", "tags"]`. */
@@ -32,8 +33,6 @@ const LABELS = new Map([
 const REFERENCE =
   /^https:\/\/(?:www\.)?(?:github\.com|gitlab\.com)\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:pull|issues|merge_requests)\/(\d+)\/?(?:[?#].*)?$/;
 
-// Comments render nothing, so they aren't content the block would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const labelOf = (key: string, labels: Record<string, string>) =>
   labels[key] ??
   LABELS.get(key) ??
@@ -195,44 +194,31 @@ export default defineComarkPlugin<PropertiesOptions, PropertiesMeta>((options = 
     const keys = options.keys ?? KEYS;
     const { rows, issues } = rowsOf(tree.frontmatter, options);
     let placed = 0;
-    const walk = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] !== "properties") {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          walk(node as Node[], 2);
-          continue;
-        }
-        const name = `\`::properties\` ${++placed}`;
-        if (childrenOf(node).some(isContent))
+    walk(tree.nodes, (node) => {
+      if (node[0] !== "properties") return;
+      const name = `\`::properties\` ${++placed}`;
+      if (childrenOf(node).some(isContent))
+        issues.push({
+          rule: "comark/properties/content-dropped",
+          message: `${name} drops the content inside it. Close the block with \`::\` on the line after it, and write text outside it.`,
+        });
+      for (const key of Object.keys(node[1])) {
+        const prop = key.replace(/^:/, "");
+        if (prop !== "id" && prop !== "class")
           issues.push({
-            rule: "comark/properties/content-dropped",
-            message: `${name} drops the content inside it. Close the block with \`::\` on the line after it, and write text outside it.`,
+            rule: "comark/properties/unknown-prop",
+            message: `${name}: \`${prop}\` isn't a prop of \`::properties\`, so it's ignored. Choose the keys with the plugin's \`keys\` option.`,
           });
-        for (const key of Object.keys(node[1])) {
-          const prop = key.replace(/^:/, "");
-          if (prop !== "id" && prop !== "class")
-            issues.push({
-              rule: "comark/properties/unknown-prop",
-              message: `${name}: \`${prop}\` isn't a prop of \`::properties\`, so it's ignored. Choose the keys with the plugin's \`keys\` option.`,
-            });
-        }
-        if (!rows.length)
-          issues.push({
-            rule: "comark/properties/nothing-to-show",
-            message: `${name} has nothing to show: the frontmatter has none of ${keys.map((key) => `\`${key}\``).join(", ")}. Add one, or remove the block.`,
-          });
-        nodes[index] = ["properties", {}, ...rowsOf(tree.frontmatter, options).rows];
       }
-    };
-    walk(tree.nodes, 0);
+      if (!rows.length)
+        issues.push({
+          rule: "comark/properties/nothing-to-show",
+          message: `${name} has nothing to show: the frontmatter has none of ${keys.map((key) => `\`${key}\``).join(", ")}. Add one, or remove the block.`,
+        });
+      return ["properties", {}, ...rowsOf(tree.frontmatter, options).rows];
+    });
     if (!placed && rows.length && options.top !== false)
       tree.nodes.unshift(["properties", {}, ...rows]);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

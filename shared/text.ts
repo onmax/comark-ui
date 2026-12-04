@@ -24,6 +24,12 @@ export const text = (value: unknown): string => scalar(value)?.trim() ?? "";
 /** A prop value as text exactly as written, or empty when it has none. */
 export const rawText = (value: unknown): string => scalar(value) ?? "";
 
+/** Text as one line of at most 40 characters, for quoting what an author wrote in an issue. */
+export const clip = (value: string): string => {
+  const words = value.trim().replace(/\s+/g, " ");
+  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
+};
+
 export const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 

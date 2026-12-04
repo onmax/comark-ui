@@ -1,5 +1,6 @@
 import { defineComarkPlugin } from "comark";
 import { check, thumbnails } from "./read.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type { Mark } from "./marks.ts";
 export { readMark } from "./read.ts";
@@ -41,11 +42,6 @@ export default defineComarkPlugin<AnnotateOptions, AnnotateMeta>((options) => ({
         props: {},
       }),
     ];
-    // Several plugins report into the same list, so each one appends.
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...found.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(found.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, found);
   },
 }));

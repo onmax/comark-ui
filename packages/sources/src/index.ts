@@ -1,9 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
+import { propsOf, dataOf } from "../../../shared/props.ts";
 
 export type SourcesMeta = {
   /** One readable sentence per problem with a citation or `::sources`. Empty when there are none. Other plugins add theirs too. */
@@ -25,7 +26,6 @@ interface Source {
   cited: string[];
 }
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const sourceId = (number: number) => `cso-${number}`;
 
 /** The source numbers in a marker, such as `2` or `1, 3`, or undefined when it holds anything else. */
@@ -45,67 +45,53 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
     const { tree } = state;
     const issues: Issue[] = [];
     const sources = new Map<number, Source>();
-    const data: Parameters<typeof resolveAttributes>[1] = {
-      frontmatter: tree.frontmatter,
-      meta: tree.meta,
-      data: {},
-      props: {},
-    };
+    const data = dataOf(tree);
     let title = "";
     let lists = 0;
-    const read = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] !== "sources") {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          read(node as Node[], 2);
-          continue;
-        }
-        const name = `\`::sources\` ${++lists}`;
-        for (const key of Object.keys(node[1])) {
-          const prop = key.replace(/^:/, "");
-          if (prop !== "title" && prop !== "id" && prop !== "class")
-            issues.push({
-              rule: "comark/sources/unknown-prop",
-              message: `${name}: \`${prop}\` isn't a prop of \`::sources\`, so it's ignored. Use \`title\`.`,
-            });
-        }
-        const content = childrenOf(node).filter(isContent);
-        const list = content.find(
-          (child): child is ElementNode => isElement(child) && child[0] === "ol",
-        );
-        if (lists > 1)
+    walk(tree.nodes, (node) => {
+      if (node[0] !== "sources") return;
+      const name = `\`::sources\` ${++lists}`;
+      for (const key of Object.keys(node[1])) {
+        const prop = key.replace(/^:/, "");
+        if (prop !== "title" && prop !== "id" && prop !== "class")
           issues.push({
-            rule: "comark/sources/second-list",
-            message: `${name}: a document has one list of sources, and this is a second. Merge it into the first.`,
+            rule: "comark/sources/unknown-prop",
+            message: `${name}: \`${prop}\` isn't a prop of \`::sources\`, so it's ignored. Use \`title\`.`,
           });
-        else if (!list)
-          issues.push({
-            rule: "comark/sources/missing-list",
-            message: `${name} needs a numbered list of links, such as \`1. [Vite](https://vite.dev)\`.`,
-          });
-        else {
-          title = text(resolveAttributes(node[1], data, { parseJson: true }).title);
-          if (content.length > 1)
-            issues.push({
-              rule: "comark/sources/content-dropped",
-              message: `${name} drops everything but its list. Move the rest outside the block.`,
-            });
-          for (const [position, item] of childrenOf(list).filter(isElement).entries()) {
-            const number = position + 1;
-            if (!JSON.stringify(item).includes('"href"'))
-              issues.push({
-                rule: "comark/sources/missing-link",
-                message: `${name}: source ${number} has no link. Write it as \`[Title](https://...)\`.`,
-              });
-            sources.set(number, { number, item, title: textContent(item).trim(), cited: [] });
-          }
-        }
-        nodes[index] = ["sources", {}];
       }
-    };
-    read(tree.nodes, 0);
+      const content = childrenOf(node).filter(isContent);
+      const list = content.find(
+        (child): child is ElementNode => isElement(child) && child[0] === "ol",
+      );
+      if (lists > 1)
+        issues.push({
+          rule: "comark/sources/second-list",
+          message: `${name}: a document has one list of sources, and this is a second. Merge it into the first.`,
+        });
+      else if (!list)
+        issues.push({
+          rule: "comark/sources/missing-list",
+          message: `${name} needs a numbered list of links, such as \`1. [Vite](https://vite.dev)\`.`,
+        });
+      else {
+        title = text(propsOf(node, data).title);
+        if (content.length > 1)
+          issues.push({
+            rule: "comark/sources/content-dropped",
+            message: `${name} drops everything but its list. Move the rest outside the block.`,
+          });
+        for (const [position, item] of childrenOf(list).filter(isElement).entries()) {
+          const number = position + 1;
+          if (!JSON.stringify(item).includes('"href"'))
+            issues.push({
+              rule: "comark/sources/missing-link",
+              message: `${name}: source ${number} has no link. Write it as \`[Title](https://...)\`.`,
+            });
+          sources.set(number, { number, item, title: textContent(item).trim(), cited: [] });
+        }
+      }
+      return ["sources", {}];
+    });
 
     let markers = 0;
     const cite = (nodes: Node[], start: number) => {
@@ -187,10 +173,6 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
       return false;
     };
     fill(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

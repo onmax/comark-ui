@@ -2,7 +2,7 @@
 // The build renders them and test/doctor.test.ts checks them, both through `checkExample`.
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { ElementNode, Node } from "comark";
+import type { Node } from "comark";
 import { parseMarkdown } from "comark";
 import { textContent } from "comark/utils";
 import { icons as lucide } from "@iconify-json/lucide";
@@ -19,6 +19,7 @@ import tabs from "../packages/tabs/src/index.ts";
 import tests from "../packages/tests/src/index.ts";
 import bundle from "../packages/bundle/src/index.ts";
 import { browserPlugins, components } from "./plugins.ts";
+import { isElement } from "../shared/nodes.ts";
 
 const repo = new URL("../", import.meta.url);
 
@@ -86,8 +87,6 @@ export const lintExample = (
   }
   return lint(source, { plugins: configured, components: known, file: rule && fileOf[rule] });
 };
-
-const isElement = (node: Node): node is ElementNode => Array.isArray(node) && node[0] !== null;
 
 /** The Markdown of a rule page's `::incorrect` and `::correct` blocks, in order. */
 export async function examplesOf(slug: string) {

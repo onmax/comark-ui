@@ -5,25 +5,23 @@ import { iconHtml, iconStyles } from "comark-icon/html";
 import { glyphs, marks } from "./client.ts";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
+import { once } from "../../../shared/html.ts";
+import { childrenOf, isElement } from "../../../shared/nodes.ts";
 
 export { default } from "./index.ts";
 export type { EntryState, FileTreeItemAttributes, FileTreeMeta, FileTreeOptions } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-file-tree>${css}</style>`);
 
 const text = (value: unknown) => escapeHtml(rawText(value));
 const glyph = (d: string) =>
   `<svg class="cft-glyph" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
 
 const hasIcon = (node: Node): boolean =>
-  Array.isArray(node) &&
-  // SAFETY: an element node is [tag, attributes, ...children], so everything after index 1 is a child node.
-  (Boolean(node[1]?.icon) || (node.slice(2) as Node[]).some(hasIcon));
+  isElement(node) && (Boolean(node[1].icon) || childrenOf(node).some(hasIcon));
 
 const fileTree: NodeHandler = async (node, state) => {
-  const styles = styled.has(state.context) ? "" : `<style data-comark-file-tree>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   // The icon styles come before the tree, where a `<style>` may sit.
   const icons = hasIcon(node) ? iconStyles(state) : "";
   return `${styles}${icons}<div class="cft" data-comark-frame><ul>${await state.flow(node, state)}</ul></div>`;

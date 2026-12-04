@@ -1,7 +1,7 @@
 import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { rawText } from "../../../shared/text.ts";
-import { isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement } from "../../../shared/nodes.ts";
 
 export interface ExternalOptions {
   /**
@@ -88,8 +88,7 @@ export const external = defineComarkPlugin<ExternalOptions>((options = {}) => {
         }
         continue;
       }
-      // SAFETY: an element node is [tag, attributes, ...children], so everything after index 1 is a child node.
-      if (walk(node.slice(2) as Node[])) warned = true;
+      if (walk(childrenOf(node))) warned = true;
     }
     return warned;
   }

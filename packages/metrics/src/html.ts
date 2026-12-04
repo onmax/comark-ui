@@ -1,18 +1,11 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { css } from "./styles.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export { default, PROGRESS_TAG, STATS_TILES_TAG } from "./index.ts";
 export type { DeltaAttributes, MetricsMeta, ProgressAttributes } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
-const styles = ({ context }: State) => {
-  if (styled.has(context)) return "";
-  styled.add(context);
-  return `<style data-comark-metrics>${css}</style>`;
-};
+const styles = once(`<style data-comark-metrics>${css}</style>`);
 
 const delta: NodeHandler = ([, attrs], state) => {
   const { from, to, change, direction, verdict } = attrs;

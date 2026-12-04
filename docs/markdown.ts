@@ -1,7 +1,7 @@
 // The Comark plugins that @vite-hub/docs parses every page with, on the server: for the page route, search, and drafts.
 import { join } from "node:path";
 import { renderHtmlFromDocument } from "@comark/html";
-import { defineComarkPlugin, type ElementNode, type Node } from "comark";
+import { defineComarkPlugin, type Node } from "comark";
 import security from "comark/plugins/security";
 import { components as vueComponents } from "comark-ui/vue";
 import type { DocsParserOptions } from "@vite-hub/docs/server";
@@ -9,9 +9,7 @@ import { playable, playLink } from "./play-link.ts";
 import { browserPlugins, components as html } from "./plugins.ts";
 import { studioPlugin } from "./studio.ts";
 import bundle from "../packages/bundle/src/index.ts";
-
-const isElement = (node: Node): node is ElementNode =>
-  Array.isArray(node) && typeof node[0] === "string";
+import { isElement } from "../shared/nodes.ts";
 
 // @vite-hub/docs draws the blocks that have only an HTML renderer (annotate, diff, quiz, and comments) after every
 // plugin, in a `comark-html` node that its `ComarkHtml` shows. The studio's blocks are parsed apart from the page and

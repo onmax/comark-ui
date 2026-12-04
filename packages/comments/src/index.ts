@@ -1,6 +1,8 @@
 import { defineComarkPlugin } from "comark";
 import { defer, hasRenderBindings, type Mark, transform } from "./read.ts";
 import { hash } from "../../../shared/text.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf } from "../../../shared/props.ts";
 
 export type { Entry, Mark } from "./read.ts";
 export { css } from "./styles.ts";
@@ -47,7 +49,7 @@ export default defineComarkPlugin<CommentsOptions, CommentsMeta>((options = {}) 
         mark,
         avatars,
         prefix: `cr-${hash(state.markdown)}`,
-        data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+        data: dataOf(tree),
         parsing: true,
       };
       // Diagnose static authoring errors now, but keep the authored tree for render-time bindings.
@@ -55,12 +57,7 @@ export default defineComarkPlugin<CommentsOptions, CommentsMeta>((options = {}) 
       const found = transform(deferred ? structuredClone(tree.nodes) : tree.nodes, settings);
       if (deferred) tree.nodes = [defer(tree.nodes, settings)];
       if (!found.length) return;
-      // Several plugins report into the same list, so each one appends.
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...found.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(found.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, found);
     },
   };
 });

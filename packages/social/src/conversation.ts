@@ -7,13 +7,13 @@ import {
   list,
   props,
   timeNode,
-  type Data,
   type Issue,
   type Look,
 } from "./post.ts";
 import { readBody } from "./text.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";
+import { type Data } from "../../../shared/props.ts";
 
 /** One message as it's drawn. */
 export interface Message {

@@ -1,12 +1,10 @@
 import type { ElementNode, Node } from "comark";
-import type { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
-import { text } from "../../../shared/text.ts";
+import { text, clip } from "../../../shared/text.ts";
 import { isElement } from "../../../shared/nodes.ts";
+import { type Data } from "../../../shared/props.ts";
 
 export type Issue = { rule: `comark/carousel/${string}`; message: string };
-
-export type Data = Parameters<typeof resolveAttributes>[1];
 
 export interface Walk {
   data: Data;
@@ -15,11 +13,6 @@ export interface Walk {
   galleries: number;
   strays: number;
 }
-
-export const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 
 const KINDS = new Map([
   ["p", "paragraph"],

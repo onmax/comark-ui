@@ -1,7 +1,8 @@
-import type { ElementNode, Node } from "comark";
+import type { ElementNode } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type ColorsMeta = {
   /** One readable sentence per problem with a `::palette`. Empty when the document has none. Other plugins add theirs too. */
@@ -42,9 +43,6 @@ const EXAMPLE = "`- Primary: #3b82f6`";
 
 /** Whether `value` is a hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), or oklch() color. */
 export const isColor = (value: string) => COLOR.test(value);
-
-// Comments render nothing, so they aren't content a palette would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 
 function palette(node: ElementNode, number: number, issues: Issue[]): ElementNode {
   const name = `\`::palette\` ${number}`;
@@ -101,26 +99,15 @@ export default defineComarkPlugin<void, ColorsMeta>(() => ({
     const { tree } = state;
     const issues: Issue[] = [];
     let count = 0;
-    const walk = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node) || node[0] === "pre") continue;
-        if (node[0] === "palette") nodes[index] = palette(node, ++count, issues);
-        else if (node[0] !== "code")
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          walk(node as Node[], 2);
-        else {
-          const [value, ...rest] = childrenOf(node);
-          if (value !== undefined && !Array.isArray(value) && !rest.length && isColor(value.trim()))
-            nodes[index] = ["color", { value: value.trim() }];
-        }
-      }
-    };
-    walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    walk(tree.nodes, (node) => {
+      if (node[0] === "pre") return false;
+      if (node[0] === "palette") return palette(node, ++count, issues);
+      if (node[0] !== "code") return;
+      const [value, ...rest] = childrenOf(node);
+      if (value !== undefined && !Array.isArray(value) && !rest.length && isColor(value.trim()))
+        return ["color", { value: value.trim() }];
+      return false;
+    });
+    report(tree.meta, issues);
   },
 }));

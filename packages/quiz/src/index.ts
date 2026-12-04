@@ -1,6 +1,8 @@
 import { defineComarkPlugin } from "comark";
 import type { QuizLabels } from "./labels.ts";
 import { transform } from "./read.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf } from "../../../shared/props.ts";
 
 export { DEFAULT_LABELS } from "./labels.ts";
 export type { QuizLabels } from "./labels.ts";
@@ -29,18 +31,8 @@ export default defineComarkPlugin<QuizOptions, QuizMeta>((options = {}) => {
     name: "comark-quiz",
     post(state) {
       const { tree } = state;
-      const found = transform(
-        tree.nodes,
-        { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
-        state.markdown,
-        labels,
-      );
-      // Several plugins report into the same list, so each one appends.
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...found.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(found.map((issue) => [issue.message, issue.rule])),
-      };
+      const found = transform(tree.nodes, dataOf(tree), state.markdown, labels);
+      report(tree.meta, found);
     },
   };
 });

@@ -1,11 +1,12 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { Terminal, toNodes } from "./term.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { errorText, scalar, text } from "../../../shared/text.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `demos/test.cast`. Returns undefined when it doesn't exist. */
 export type CastReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -31,8 +32,6 @@ type Issue = { rule: `comark/cast/${string}`; message: string };
 
 /** What a `::cast` becomes, and all its renderers read. Its children are the terminal's text and colored spans. */
 export type CastAttributes = { mode?: "screen" | "log"; title?: string };
-
-type Data = Parameters<typeof resolveAttributes>[1];
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value instanceof Object && !Array.isArray(value);
@@ -108,7 +107,7 @@ async function cast(
   data: Data,
   read: CastReader,
 ): Promise<{ attrs: CastAttributes; nodes: Node[]; issues: Issue[] }> {
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   const src = text(attrs.src);
   const mode = text(attrs.mode) || "screen";
   const title = text(attrs.title);
@@ -185,7 +184,7 @@ export default defineComarkPlugin<CastOptions, CastMeta>((options = {}) => ({
   async post(state) {
     const { tree } = state;
     const read = options.read ?? diskReader(options.root ?? ".");
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     let count = 0;
     const walk = async (nodes: Node[], start: number) => {
@@ -203,10 +202,6 @@ export default defineComarkPlugin<CastOptions, CastMeta>((options = {}) => ({
       }
     };
     await walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

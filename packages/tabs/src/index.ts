@@ -1,6 +1,5 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import {
   createIcons,
@@ -11,8 +10,10 @@ import {
 } from "comark-icon";
 import { defaultManagers, translate, writtenIn, type PackageManager } from "./managers.ts";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
-import { hash, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { hash, text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type { PackageManager };
 
@@ -45,14 +46,6 @@ export type TabsMeta = {
 
 type Issue = { rule: `comark/tabs/${string}` | `comark/icon/${string}`; message: string };
 
-type Data = Parameters<typeof resolveAttributes>[1];
-
-// Comments are arrays with a null tag and render nothing, so they aren't tabs either.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 const KINDS = new Map([
   ["p", "paragraph"],
   ["pre", "code block"],
@@ -94,8 +87,7 @@ const ICON = /(?:^|\s)icon=(?:"([^"]*)"|'([^']*)'|(\S+))(?=\s|$)/;
 const PM = /(?:^|\s)pm(?=\s|$)/;
 const or = new Intl.ListFormat("en", { type: "disjunction" });
 
-const resolve = (node: ElementNode, walk: Walk) =>
-  resolveAttributes(node[1], walk.data, { parseJson: true });
+const resolve = (node: ElementNode, walk: Walk) => propsOf(node, walk.data);
 
 // A code group is `::tabs` with a code block in each tab, so every renderer handles one shape.
 function codeGroup(node: ElementNode, name: string, walk: Walk) {
@@ -320,7 +312,7 @@ export default defineComarkPlugin<TabsOptions, TabsMeta>((options = {}) => {
         Object.entries(options.icons ?? {}).map(([label, icon]) => [label.toLowerCase(), icon]),
       );
       const walk: Walk = {
-        data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+        data: dataOf(tree),
         issues: [],
         labelIcons,
         // Like comark-file-tree, files get their icons only from a resolver the host passes, so a bare plugin, such as
@@ -337,14 +329,7 @@ export default defineComarkPlugin<TabsOptions, TabsMeta>((options = {}) => {
       };
       normalize(tree.nodes, walk);
       await addIcons(walk, resolver);
-      tree.meta.issues = [
-        ...(tree.meta.issues ?? []),
-        ...walk.issues.map((issue) => issue.message),
-      ];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, walk.issues);
     },
   };
 });

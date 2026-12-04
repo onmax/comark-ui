@@ -6,7 +6,7 @@ import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import type { Kind } from "./read.ts";
 import { script } from "./script.ts";
 import { css } from "./styles.ts";
-import { attr, inlineScript } from "../../../shared/html.ts";
+import { attr, inlineScript, once } from "../../../shared/html.ts";
 
 // Long enough for a sentence or two of why, short enough for a host to store with each vote.
 const NOTE_LENGTH = 500;
@@ -29,15 +29,8 @@ const inline = inlineScript(`(${script.toString()})(${config})`);
  */
 export const scripts: string[] = [inline];
 
-// Each render gets a fresh `state.context`, so a document carries the styles and the script once.
-const started = new WeakSet<object>();
-
 /** The styles and the quiz script, inline, once per render. */
-export function runtime(state: State): string {
-  if (started.has(state.context)) return "";
-  started.add(state.context);
-  return `<style data-comark-quiz>${css}</style><script>${inline}</script>`;
-}
+export const runtime = once(`<style data-comark-quiz>${css}</style><script>${inline}</script>`);
 
 const partOf = (node: ElementNode, tag: string) =>
   childrenOf(node).find((child): child is ElementNode => isElement(child) && child[0] === tag);

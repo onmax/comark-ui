@@ -1,6 +1,5 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import {
   createIcons,
@@ -9,8 +8,10 @@ import {
   type IconData,
   type Icons,
 } from "comark-icon";
-import { hash, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { hash, text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type DetailsOptions = {
   /**
@@ -42,14 +43,6 @@ export type DisclosureAttributes = {
 /** The summary's own attributes; its label is its content. A collapsible's `show` and `hide` come before it. */
 export type DisclosureSummaryAttributes = { icon?: IconData; show?: string; hide?: string };
 
-type Data = Parameters<typeof resolveAttributes>[1];
-
-// Comments render nothing, so they aren't content a block would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 // Comark writes a bare `open` as `:open="true"`, which resolves to `true`.
 const isOn = (value: unknown) => value === true || value === "true" || value === "";
 const isTemplate = (node: Node, name: string): node is ElementNode =>
@@ -82,8 +75,7 @@ interface Walk {
   prefix: string;
 }
 
-const resolve = (node: ElementNode, walk: Walk) =>
-  resolveAttributes(node[1], walk.data, { parseJson: true });
+const resolve = (node: ElementNode, walk: Walk) => propsOf(node, walk.data);
 const nameOf = (tag: string, walk: Walk) =>
   `\`::${tag}\` ${(walk.counts[tag] = (walk.counts[tag] ?? 0) + 1)}`;
 
@@ -290,7 +282,7 @@ export default defineComarkPlugin<DetailsOptions, DetailsMeta>((options = {}) =>
     async post(state) {
       const { tree } = state;
       const walk: Walk = {
-        data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+        data: dataOf(tree),
         issues: [],
         icons: [],
         counts: {},
@@ -298,14 +290,7 @@ export default defineComarkPlugin<DetailsOptions, DetailsMeta>((options = {}) =>
       };
       transform(tree.nodes, walk);
       await addIcons(walk, resolver);
-      tree.meta.issues = [
-        ...(tree.meta.issues ?? []),
-        ...walk.issues.map((issue) => issue.message),
-      ];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, walk.issues);
     },
   };
 });

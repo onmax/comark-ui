@@ -2,6 +2,7 @@ import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { errorText } from "../../../shared/text.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `guide/setup.md`. Returns undefined when it doesn't exist. */
 export type IncludeReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -359,12 +360,7 @@ export default defineComarkPlugin<IncludeOptions, IncludeMeta>((options = {}) =>
       const { tree } = state;
       strays(tree.nodes, 0, run.issues);
       tree.meta.includes = [...run.includes];
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...run.issues.map((issue) => issue.message)];
-      if (run.issues.length)
-        tree.meta.issueRules = {
-          ...tree.meta.issueRules,
-          ...Object.fromEntries(run.issues.map((issue) => [issue.message, issue.rule])),
-        };
+      report(tree.meta, run.issues);
     },
   };
 });

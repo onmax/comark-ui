@@ -19,20 +19,14 @@ import {
   THUMBNAIL,
 } from "./read.ts";
 import { css } from "./styles.ts";
-import { attr, inlineScript } from "../../../shared/html.ts";
+import { attr, inlineScript, once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { AnnotateMeta, AnnotateOptions, Annotation, Mark } from "./index.ts";
 
-// Each render gets a fresh `state.context`: the first figure in a document carries the styles, and ids are
 // counted per render.
-const styled = new WeakSet<object>();
 const counts = new WeakMap<object, Map<number, number>>();
-function styles(state: State) {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style>${css}</style>`;
-}
+const styles = once(`<style>${css}</style>`);
 
 const inline = inlineScript(`(${start.toString()})()`);
 
@@ -42,14 +36,7 @@ const inline = inlineScript(`(${start.toString()})()`);
  */
 export const scripts: string[] = [inline, ...carouselScripts];
 
-// Each render gets a fresh `state.context`, so a document carries the script for sliders and copying once.
-const started = new WeakSet<object>();
-function runtime(state: State) {
-  if (started.has(state.context)) return "";
-  started.add(state.context);
-  return `<script>${inline}</script>`;
-}
-
+const runtime = once(`<script>${inline}</script>`);
 // Ids come from the images and their order, so they stay stable across renders and don't collide with a
 // heading's id or with another document on the same page.
 function idFor(shots: Screenshot[], state: State) {

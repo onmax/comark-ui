@@ -1,11 +1,12 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { isContent, isPicture, only } from "../../../shared/picture.ts";
+import { childrenOf, isContent, isElement } from "../../../shared/nodes.ts";
+import { isPicture, only } from "../../../shared/picture.ts";
 import { gallery } from "./gallery.ts";
 import { describe, unknownProps, type Walk } from "./walk.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf } from "../../../shared/props.ts";
 
 export type CarouselMeta = {
   /** One readable sentence per problem with a `::carousel`, `:::slide`, or `::gallery`. Empty when the document has none. */
@@ -37,7 +38,7 @@ const CAROUSEL_PROPS = ["title", "columns", "zoom", "id", "class"];
 const SLIDE_PROPS = ["title", "id", "class"];
 
 function carousel(node: ElementNode, walk: Walk) {
-  const attrs = resolveAttributes(node[1], walk.data, { parseJson: true });
+  const attrs = propsOf(node, walk.data);
   const title = text(attrs.title);
   const name = `carousel ${++walk.carousels}${title ? ` ("${title}")` : ""}`;
   for (const prop of unknownProps(node[1], CAROUSEL_PROPS))
@@ -102,7 +103,7 @@ function normalize(nodes: Node[], walk: Walk, inCarousel = false) {
   for (const node of nodes) {
     if (!isElement(node)) continue;
     if (node[0] === "slide" && !inCarousel) {
-      const title = text(resolveAttributes(node[1], walk.data, { parseJson: true }).title);
+      const title = text(propsOf(node, walk.data).title);
       walk.issues.push({
         rule: "comark/carousel/slide-outside-carousel",
         message: `:::slide ${++walk.strays}${title ? ` ("${title}")` : ""} sits outside a ::carousel, so it renders as plain content; wrap it in a ::carousel or remove the :::slide fence.`,
@@ -142,17 +143,13 @@ export default defineComarkPlugin<void, CarouselMeta>(() => ({
   post(state) {
     const { tree } = state;
     const walk: Walk = {
-      data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+      data: dataOf(tree),
       issues: [],
       carousels: 0,
       galleries: 0,
       strays: 0,
     };
     normalize(tree.nodes, walk);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...walk.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, walk.issues);
   },
 }));

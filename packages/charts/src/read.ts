@@ -3,7 +3,7 @@ import type { Annotation } from "comark-annotate";
 import { readMark } from "comark-annotate";
 import { textContent } from "comark/utils";
 import { errorText, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 
 export type ChartType =
   | "bar"
@@ -152,7 +152,6 @@ const KINDS: [XKind, RegExp][] = [
 // Commas only as thousands separators, so `1,200` reads as 1200 and `1,5` is rejected rather than misread.
 const NUMBER = /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const isSpec = (node: Node): node is ElementNode =>
   isElement(node) && node[0] === "pre" && node[1].language === "vega-lite";
 const elements = (node: ElementNode, tag: string) =>

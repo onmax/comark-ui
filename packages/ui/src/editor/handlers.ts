@@ -1,12 +1,11 @@
-import type { ElementNode } from "comark";
+import type { ElementNode, Node } from "comark";
 import type { NodeHandler, RenderMarkdownOptions } from "comark/render";
 import { indent } from "comark/utils";
+import { childrenOf, isElement } from "../../../../shared/nodes.ts";
 
 // Nodes the codec writes itself, rather than through the handler Comark's writer picks by tag. Keyed by node, so a
 // component named like a Markdown element, such as `:comment` or `::table`, still writes as a component.
 const handlers = new WeakMap<ElementNode, NodeHandler>();
-
-const isElement = (node: unknown): node is ElementNode => Array.isArray(node) && node[0] !== null;
 
 /** Marks `node` to be written by `handler`. */
 export function own(node: ElementNode, handler: NodeHandler): ElementNode {
@@ -78,9 +77,9 @@ export const between =
     `${open}${await state.flow(node, state)}${close}`;
 
 /** `{~~old~>new~~}`, from its `del` and `ins` halves. */
-export const substitution: NodeHandler = async ([, , removed, added], state) => {
-  const flow = async (half: ElementNode[number]) =>
-    isElement(half) ? state.flow(half, state) : "";
+export const substitution: NodeHandler = async (node, state) => {
+  const [removed, added] = childrenOf(node);
+  const flow = async (half: Node | undefined) => (isElement(half) ? state.flow(half, state) : "");
   return `{~~${await flow(removed)}~>${await flow(added)}~~}`;
 };
 
@@ -100,7 +99,7 @@ export const footnoteDefinition =
 /** Each term on its line, each definition after `:   ` with its blocks indented under it, and a blank line before the next term. */
 export const definitionList: NodeHandler = async (node, state) => {
   let written = "";
-  for (const item of node.slice(2)) {
+  for (const item of childrenOf(node)) {
     if (!isElement(item)) continue;
     const content = (await state.flow(item, state)).trim();
     if (item[0] === "dt") written += `${written ? "\n" : ""}${content}\n`;

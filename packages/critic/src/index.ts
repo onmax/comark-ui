@@ -6,6 +6,7 @@ import {
   type StateInline,
   type Token,
 } from "../../../shared/markdown-it.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type CriticMode = "view" | "accept" | "reject";
 
@@ -237,12 +238,7 @@ export default defineComarkPlugin<CriticOptions, CriticMeta>((options) => {
           message: `critic: \`mode\` must be "view", "accept", or "reject", not "${String(asked)}"; until then it shows the changes.`,
         });
       if (!found.length) return;
-      const { meta } = state.tree;
-      meta.issues = [...(meta.issues ?? []), ...found.map((issue) => issue.message)];
-      meta.issueRules = {
-        ...meta.issueRules,
-        ...Object.fromEntries(found.map((issue) => [issue.message, issue.rule])),
-      };
+      report(state.tree.meta, found);
     },
   };
 });

@@ -1,9 +1,9 @@
 import type { ElementNode, Node } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import type { QuizLabels } from "./labels.ts";
-import { hash, scalar, text } from "../../../shared/text.ts";
+import { hash, scalar, text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { propsOf, type Data } from "../../../shared/props.ts";
 
 export type Kind = "question" | "poll" | "recall";
 
@@ -11,8 +11,6 @@ export type Kind = "question" | "poll" | "recall";
 export type Issue = { rule: `comark/quiz/${string}`; message: string };
 
 /** What `:bound` props resolve against while parsing. */
-export type Data = Parameters<typeof resolveAttributes>[1];
-
 const KINDS: readonly string[] = ["question", "poll", "recall"];
 const PROPS: Record<Kind, readonly string[]> = {
   question: ["id", "multiple", "number", "shuffle", "columns"],
@@ -64,10 +62,6 @@ const POSITIONAL = [
 
 const isOn = (value: unknown) => value === true || value === "true" || value === "";
 const isOff = (value: unknown) => value === false || value === "false";
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 // Quotes what an author wrote, so a quote inside it can't blur where it ends.
 const quote = (value: string) => JSON.stringify(clip(value));
 const or = (words: readonly string[]) => {
@@ -383,7 +377,7 @@ const wrap = (tag: string, nodes: Node[], attrs: Record<string, unknown> = {}): 
 
 function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   const count = ++walk.counts[kind];
-  const attrs = resolveAttributes(node[1], walk.data, { parseJson: true });
+  const attrs = propsOf(node, walk.data);
   const written = text(attrs.id);
   const name = `\`::${kind}\` ${count}${written ? ` (\`#${written}\`)` : ""}`;
   checkProps(kind, name, node, walk);

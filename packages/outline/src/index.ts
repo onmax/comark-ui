@@ -1,9 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
 export type OutlineMeta = {
   /** One readable sentence per problem with a `::toc`. Empty when the document has none. Other plugins add theirs too. */
@@ -38,7 +39,6 @@ export interface OutlineOptions {
 /** The node of the side outline. The plugin adds one at the end of a document when `rail` is on. */
 export const RAIL_TAG = "toc-rail";
 
-type Data = Parameters<typeof resolveAttributes>[1];
 interface Heading {
   level: number;
   id: string;
@@ -47,8 +47,6 @@ interface Heading {
 
 const HEADING = /^h([1-6])$/;
 const PROPS = ["depth", "title"];
-// Comments render nothing, so they aren't content a toc would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 
 /** Every heading with an id, in document order. */
 function headingsOf(nodes: Node[], found: Heading[] = []) {
@@ -88,7 +86,7 @@ function toc(
   issues: Issue[],
 ): ElementNode {
   const name = `\`::toc\` ${number}`;
-  const attrs = resolveAttributes(node[1], data, { parseJson: true });
+  const attrs = propsOf(node, data);
   if (childrenOf(node).some(isContent))
     issues.push({
       rule: "comark/outline/content-dropped",
@@ -140,22 +138,13 @@ export default defineComarkPlugin<OutlineOptions, OutlineMeta>((options = {}) =>
   name: "comark-outline",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const headings = headingsOf(tree.nodes);
     const issues: Issue[] = [];
     let count = 0;
-    const walk = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] === "toc") nodes[index] = toc(node, ++count, data, headings, issues);
-        else {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          walk(node as Node[], 2);
-        }
-      }
-    };
-    walk(tree.nodes, 0);
+    walk(tree.nodes, (node) => {
+      if (node[0] === "toc") return toc(node, ++count, data, headings, issues);
+    });
     if (options.rail) {
       // A second pass over the same tree, such as a second instance of the plugin, keeps one outline.
       const old = tree.nodes.findIndex((node) => isElement(node) && node[0] === RAIL_TAG);
@@ -163,10 +152,6 @@ export default defineComarkPlugin<OutlineOptions, OutlineMeta>((options = {}) =>
       const node = rail(options.rail === true ? {} : options.rail, headings);
       if (node) tree.nodes.push(node);
     }
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

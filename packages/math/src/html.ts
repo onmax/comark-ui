@@ -3,6 +3,7 @@ import { classOf } from "./client.ts";
 import { css } from "./styles.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { rawText } from "../../../shared/text.ts";
+import { once } from "../../../shared/html.ts";
 
 export { default, KATEX_TAGS, MATHML_TAGS } from "./index.ts";
 export type { FormulaAttributes, MathMeta, MathOptions, MathOutput } from "./index.ts";
@@ -30,12 +31,10 @@ const markup = (nodes: Node[]): string =>
     })
     .join("");
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-mathml>${css}</style>`);
 
 const formula: NodeHandler = ([, attrs, ...children], state) => {
-  const styles = styled.has(state.context) ? "" : `<style data-comark-mathml>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   const typeset = children.length > 0;
   const body = typeset ? markup(children) : escape(rawText(attrs.tex));
   return `${styles}<span class="${classOf(attrs.display === true, typeset)}">${body}</span>`;

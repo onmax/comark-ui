@@ -4,6 +4,7 @@ import { createIcons, describeIconProblem, iconProblemRule, type Icons } from "c
 import type { ActionButton } from "./client.ts";
 import { fromDiff, lines, nameOf, type Issue } from "./lines.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 type Shown =
   | {
@@ -141,12 +142,7 @@ export default defineComarkPlugin<CodeOptions, CodeMeta>((options = {}) => {
         });
       await act(state.tree.nodes, options.actions ?? [], resolver, issues);
       if (!issues.length) return;
-      const { meta } = state.tree;
-      meta.issues = [...(meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      meta.issueRules = {
-        ...meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(state.tree.meta, issues);
     },
   };
 });

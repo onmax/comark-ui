@@ -1,8 +1,8 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import type { IconData } from "comark-icon";
 import { iconHtml, iconStyles } from "comark-icon/html";
 import { css } from "./styles.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type {
@@ -12,14 +12,7 @@ export type {
   DisclosureSummaryAttributes,
 } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
-const styles = (state: State) => {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-details>${css}</style>`;
-};
+const styles = once(`<style data-comark-details>${css}</style>`);
 
 const accordion: NodeHandler = async (node, state) =>
   `${styles(state)}<div class="cdt-accordion" data-comark-frame>${await state.flow(node, state)}</div>`;

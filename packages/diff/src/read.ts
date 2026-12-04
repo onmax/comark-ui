@@ -1,8 +1,8 @@
 import type { ElementNode, Node } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";
+import { propsOf, type Data } from "../../../shared/props.ts";
 
 export interface DiffRow {
   kind: "same" | "del" | "add";
@@ -25,8 +25,6 @@ export interface Diff {
 }
 
 /** What `:bound` props resolve against: the renderer's `state.renderData`, or the parsed document. */
-export type Data = Parameters<typeof resolveAttributes>[1];
-
 /** One problem: the comark-linter rule it falls under, and the sentence that names its block and the fix. */
 export type Issue = { rule: `comark/diff/${string}`; message: string };
 
@@ -34,9 +32,6 @@ export type Issue = { rule: `comark/diff/${string}`; message: string };
 type Names = Map<ElementNode, string>;
 
 // Prop values arrive as strings, numbers, or booleans; objects and arrays aren't valid for any prop here.
-// Inline, YAML-block, and `:bound` props all land here, parsed the way Comark's own renderers see them.
-export const props = (node: ElementNode, data: Data) =>
-  resolveAttributes(node[1], data, { parseJson: true });
 // A `:bound` prop that resolved to nothing. The required-prop checks skip it, and `checkProps` reports it unless it
 // reads render-time data.
 const unresolved = (node: ElementNode, attrs: Record<string, unknown>, key: string) =>
@@ -296,7 +291,7 @@ const fileOf = (node: ElementNode, attrs: Record<string, unknown>) =>
   text(attrs.file) || text(codeBlocks(node)[0]?.[1].filename) || "";
 
 function read(node: ElementNode, issues: Issue[], data: Data, names: Names = new Map()) {
-  const attrs = props(node, data);
+  const attrs = propsOf(node, data);
   const blocks = codeBlocks(node);
   const [first, second] = blocks;
   const filenames = [text(first?.[1].filename), text(second?.[1].filename)];
@@ -444,7 +439,7 @@ function name(nodes: Node[], data: Data): Names {
   };
   walk(nodes);
   const names: Names = new Map();
-  const files = diffs.map((node) => fileOf(node, props(node, data)));
+  const files = diffs.map((node) => fileOf(node, propsOf(node, data)));
   for (const [index, node] of diffs.entries()) {
     const file = files[index]!;
     names.set(

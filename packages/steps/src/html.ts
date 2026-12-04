@@ -2,16 +2,15 @@ import type { NodeHandler } from "comark";
 import { escapeHtml } from "comark/utils";
 import { counterReset } from "./client.ts";
 import { css } from "./styles.ts";
+import { once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { StepAttributes, StepsAttributes, StepsMeta } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-steps>${css}</style>`);
 
 const steps: NodeHandler = async (node, state) => {
-  const styles = styled.has(state.context) ? "" : `<style data-comark-steps>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   const reset = counterReset(node[1].start);
   const start = reset
     ? ` start="${escapeHtml(String(node[1].start))}" style="counter-reset:${reset}"`

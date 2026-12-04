@@ -1,22 +1,15 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { escapeHtml, textContent } from "comark/utils";
 import type { Anchor } from "./anchors.ts";
 import { STYLES_TAG } from "./external.ts";
 import { rawText } from "../../../shared/text.ts";
 import { css } from "./styles.ts";
+import { once } from "../../../shared/html.ts";
 
 export { anchors, external, STYLES_TAG } from "./index.ts";
 export type { Anchor, AnchorsOptions, ExternalOptions } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
-function styles(state: State): string {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-links>${css}</style>`;
-}
-
+const styles = once(`<style data-comark-links>${css}</style>`);
 // The heading renders as it would without the plugin, and its link goes after it, outside its accessible name.
 const heading: NodeHandler = async ([tag, { anchor, ...attrs }, ...children], state, parent) => {
   // The default handler writes the attributes Comark resolved for this node, not the node's own.

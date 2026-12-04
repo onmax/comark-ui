@@ -1,9 +1,10 @@
-import type { ElementNode, Node } from "comark";
+import type { ElementNode } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { encode } from "uqr";
 import { errorText, text } from "../../../shared/text.ts";
-import { isElement } from "../../../shared/nodes.ts";
+import { isContent, walk } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
+import { type Data, dataOf, propsOf } from "../../../shared/props.ts";
 
 export type QrMeta = {
   /** One readable sentence per problem with a `:qr`. Empty when the document has none. Other plugins add theirs too. */
@@ -19,11 +20,6 @@ type Issue = { rule: `comark/qr/${string}`; message: string };
  * dark modules as one SVG path. A `:qr` it can't encode has no attributes and renders nothing.
  */
 export type QrAttributes = { value?: string; size?: number; path?: string };
-
-type Data = Parameters<typeof resolveAttributes>[1];
-
-// Comments render nothing, so they aren't content a `:qr` would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 
 /** Each row's runs of dark modules as one rectangle, so a code is one short path. */
 function pathOf(data: boolean[][]) {
@@ -54,7 +50,7 @@ function qr(node: ElementNode, number: number, data: Data, issues: Issue[]): QrA
         message: `${name}: \`${prop}\` isn't a prop of \`:qr\`, so it's ignored. Use \`value\`.`,
       });
   }
-  const value = text(resolveAttributes(node[1], data, { parseJson: true }).value);
+  const value = text(propsOf(node, data).value);
   if (!value) {
     issues.push({
       rule: "comark/qr/missing-value",
@@ -83,26 +79,13 @@ export default defineComarkPlugin<void, QrMeta>(() => ({
   name: "comark-qr",
   post(state) {
     const { tree } = state;
-    const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+    const data = dataOf(tree);
     const issues: Issue[] = [];
     let count = 0;
-    const walk = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        // Only the computed attributes, so no renderer encodes anything.
-        if (node[0] === "qr") nodes[index] = ["qr", qr(node, ++count, data, issues)];
-        else {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          walk(node as Node[], 2);
-        }
-      }
-    };
-    walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    // Only the computed attributes, so no renderer encodes anything.
+    walk(tree.nodes, (node) =>
+      node[0] === "qr" ? ["qr", qr(node, ++count, data, issues)] : undefined,
+    );
+    report(tree.meta, issues);
   },
 }));

@@ -3,20 +3,13 @@ import { escapeHtml } from "comark/utils";
 import { readPull, type PullFile, type PullRow } from "./pull.ts";
 import { readDiff } from "./read.ts";
 import { css } from "./styles.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { DiffMeta } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
 const pullCounts = new WeakMap<object, number>();
-function styles(state: State) {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-diff>${css}</style>`;
-}
-
+const styles = once(`<style data-comark-diff>${css}</style>`);
 // Comark restores shared render state after each node, so rows render one at a time to keep the output deterministic.
 async function each<T>(items: T[], render: (item: T) => Promise<string>) {
   let html = "";

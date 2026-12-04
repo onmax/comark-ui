@@ -1,9 +1,10 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash, text } from "../../../shared/text.ts";
 import { describeTime } from "./describe.ts";
+import { report } from "../../../shared/issues.ts";
+import { dataOf, propsOf } from "../../../shared/props.ts";
 
 export { describeTime } from "./describe.ts";
 export type { DescribeTimeOptions, TimeDescription } from "./describe.ts";
@@ -50,8 +51,6 @@ export type TimeAttributes = {
 export const TIME_TAG = "relative-time";
 
 type Issue = { rule: `comark/time/${string}`; message: string };
-type Data = Parameters<typeof resolveAttributes>[1];
-
 const PROPS = ["threshold"];
 const DURATION = /^(?:none|never|\d+(?:\.\d+)?\s*(?:s|m|h|d|w|mo|y))$/i;
 
@@ -85,7 +84,7 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
     name: "comark-time",
     post(state) {
       const { tree } = state;
-      const data: Data = { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} };
+      const data = dataOf(tree);
       const now = configuredNow ?? Date.now();
       const issues: Issue[] = [];
       const prefix = `ctm-${hash(state.markdown)}`;
@@ -99,7 +98,7 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
         const name = `\`:time\` ${++count}`;
         const shown = textOf(node).trim();
         props(node, name, issues);
-        const attrs = resolveAttributes(node[1], data, { parseJson: true });
+        const attrs = propsOf(node, data);
         const wanted = text(attrs.threshold);
         if (wanted && !DURATION.test(wanted))
           issues.push({
@@ -143,11 +142,7 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
         }
       };
       walk(tree.nodes);
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

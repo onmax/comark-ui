@@ -1,4 +1,4 @@
-import { inlineScript } from "../../../shared/html.ts";
+import { inlineScript, once } from "../../../shared/html.ts";
 import type { NodeHandler } from "comark";
 import { annotateHtml, scripts as annotateScripts } from "comark-annotate/html";
 import { escapeHtml } from "comark/utils";
@@ -27,19 +27,15 @@ const inline = inlineScript(`(${start.toString()})("")`);
  */
 export const scripts: string[] = [inline, ...annotateScripts];
 
-// Each render gets a fresh `state.context`, so a document carries the styles and the script once.
-const styled = new WeakSet<object>();
+// The styles come inline before the script, so the script has nothing to add.
+const runtime = once(`<style data-comark-charts>${css}</style><script>${inline}</script>`);
 
 const chart: NodeHandler = async (node, state) => {
   const [, attrs, ...children] = node;
   // SAFETY: the parse plugin writes a DrawnChart on every chart it drew, and leaves no `svg` on the others.
   const { type, title, description, label, svg, marks } = attrs as Partial<DrawnChart>;
   if (!svg) return state.flow(["div", {}, ...children], state);
-  // The styles come inline before the script, so the script has nothing to add.
-  const styles = styled.has(state.context)
-    ? ""
-    : `<style data-comark-charts>${css}</style><script>${inline}</script>`;
-  styled.add(state.context);
+  const styles = runtime(state);
   const data = (await Promise.all(children.map((child) => state.one(child, state)))).join("");
   const caption =
     (title ? `<figcaption>${escapeHtml(title)}</figcaption>` : "") +

@@ -13,11 +13,8 @@ import {
 } from "comark";
 import { textContent } from "comark/utils";
 import { playLink } from "./play-link.ts";
+import { childrenOf, isElement } from "../shared/nodes.ts";
 
-const isElement = (node: Node): node is ElementNode =>
-  Array.isArray(node) && typeof node[0] === "string";
-// SAFETY: an element node is [tag, attributes, ...children].
-const childrenOf = (node: ElementNode) => node.slice(2) as Node[];
 const isPre = (node: Node): node is ElementNode => isElement(node) && node[0] === "pre";
 
 async function studio(node: ElementNode, plugins: () => ComarkPlugin[]) {

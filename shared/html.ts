@@ -9,3 +9,16 @@ export const attr = (value: unknown): string => escapeHtml(rawText(value), { '"'
  * Unlike joining lines, this preserves line comments and automatic semicolon insertion.
  */
 export const inlineScript = (source: string): string => source.replace(/\r\n?|\n/g, "\u2028");
+
+/**
+ * Markup a document carries once, such as a block's styles or script: the function it returns gives `markup` the first
+ * time a render calls it and an empty string after. Each render gets a fresh `state.context`, which is what it keys on.
+ */
+export function once(markup: string): (state: { context: object }) => string {
+  const seen = new WeakSet<object>();
+  return ({ context }) => {
+    if (seen.has(context)) return "";
+    seen.add(context);
+    return markup;
+  };
+}

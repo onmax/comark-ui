@@ -1,5 +1,4 @@
 import type { ElementNode, NodeHandler, State } from "comark";
-import { resolveAttributes } from "comark/render";
 import { escapeHtml } from "comark/utils";
 import {
   DEFERRED,
@@ -12,22 +11,16 @@ import {
 } from "./read.ts";
 import { fontCss } from "./font.ts";
 import { css } from "./styles.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash } from "../../../shared/text.ts";
+import { propsOf } from "../../../shared/props.ts";
 
 export { default } from "./index.ts";
 export type { CommentsMeta, CommentsOptions, Entry, Mark } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles, and the font, once.
-const styled = new WeakSet<object>();
-const fonted = new WeakSet<object>();
-function once(set: WeakSet<object>, state: State, html: string) {
-  if (set.has(state.context)) return "";
-  set.add(state.context);
-  return html;
-}
-const styles = (state: State) => once(styled, state, `<style data-comark-comments>${css}</style>`);
+const styles = once(`<style data-comark-comments>${css}</style>`);
+const font = once(`<style data-comark-comments-font>${fontCss}</style>`);
 
 const valueOf = (value: unknown): string =>
   value === undefined || value === null
@@ -128,7 +121,7 @@ const suggestion: NodeHandler = async (node, state) => {
   const tail = thread(attrs, state);
   return (
     styles(state) +
-    (pen ? once(fonted, state, `<style data-comark-comments-font>${fontCss}</style>`) : "") +
+    (pen ? font(state) : "") +
     // A pen mark is an inline block, and Chrome may break a line after one even before a word joiner, so the mark and
     // its bubble sit in one span that doesn't wrap. A pen change is short, so it never needs to.
     (pen && tail ? `<span class="cr-keep">${mark}${tail}</span>` : mark + tail)
@@ -186,7 +179,7 @@ const deferred: NodeHandler = async (node, state) => {
   state.one = async (child, current, parent, atLineStart) => {
     if (isElement(child) && (child[0] === "comment" || child[0] === "suggestion")) {
       const previous = current.renderData;
-      const attrs = resolveAttributes(child[1], previous, { parseJson: true });
+      const attrs = propsOf(child, previous);
       rendered.set(child, attrs);
       if (Object.keys(child[1]).some((key) => key !== "$"))
         current.renderData = { ...previous, props: attrs };

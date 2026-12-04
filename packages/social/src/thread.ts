@@ -8,13 +8,13 @@ import {
   props,
   readPost,
   webUrl,
-  type Data,
   type Issue,
   type Look,
   type Post,
 } from "./post.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { errorText, text } from "../../../shared/text.ts";
+import { type Data } from "../../../shared/props.ts";
 
 /** A thread as it's drawn: its posts from the root to the focal one. */
 export interface Thread {

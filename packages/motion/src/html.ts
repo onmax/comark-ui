@@ -1,6 +1,6 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { RUNTIME_TAG } from "./index.ts";
-import { inlineScript } from "../../../shared/html.ts";
+import { inlineScript, once } from "../../../shared/html.ts";
 
 export { default, RUNTIME_TAG } from "./index.ts";
 
@@ -19,15 +19,7 @@ export const motionScript: string = inlineScript(__COMARK_MOTION_SCRIPT__);
  */
 export const scripts: string[] = [motionScript];
 
-// Each render gets a fresh `state.context`, so a document carries the script once.
-const started = new WeakSet<object>();
-
-function runtime(state: State): string {
-  if (started.has(state.context)) return "";
-  started.add(state.context);
-  return `<script>${motionScript}</script>`;
-}
-
+const runtime = once(`<script>${motionScript}</script>`);
 /** The HTML renderer of the node that the plugin adds. Pass it as `components`. */
 export const components: Record<typeof RUNTIME_TAG, NodeHandler> = {
   [RUNTIME_TAG]: (_node, state) => runtime(state),

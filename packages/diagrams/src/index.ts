@@ -3,6 +3,7 @@ import { defineComarkPlugin } from "comark";
 import { sanitizeSvg } from "./sanitize.ts";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export { sanitizeSvg } from "./sanitize.ts";
 
@@ -203,11 +204,7 @@ export default defineComarkPlugin<DiagramsOptions | undefined, DiagramsMeta>((op
         list[index] = ["diagram", { type, svg: result.svg, ...(label && { label }) }];
       }
       if (!issues.length) return;
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });
