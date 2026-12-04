@@ -1,6 +1,6 @@
 import type { NodeHandler } from "comark";
 import { css } from "./styles.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 import { rawText } from "../../../shared/text.ts";
 
 export { default } from "./index.ts";
@@ -12,14 +12,7 @@ export type {
   ThreadAttributes,
 } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
-const styles = ({ context }: Parameters<NodeHandler>[1]) => {
-  if (styled.has(context)) return "";
-  styled.add(context);
-  return `<style data-comark-social>${css}</style>`;
-};
+const styles = once(`<style data-comark-social>${css}</style>`);
 
 // Comark's HTML renderer writes `aria-hidden="true"` as a bare `aria-hidden`, which screen readers ignore, so the
 // visible count, the initial, and a message's sender would be read twice.

@@ -44,7 +44,6 @@ const EXAMPLE = "`- Primary: #3b82f6`";
 /** Whether `value` is a hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), or oklch() color. */
 export const isColor = (value: string) => COLOR.test(value);
 
-
 function palette(node: ElementNode, number: number, issues: Issue[]): ElementNode {
   const name = `\`::palette\` ${number}`;
   for (const key of Object.keys(node[1])) {

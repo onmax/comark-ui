@@ -1,4 +1,4 @@
-import { inlineScript } from "../../../shared/html.ts";
+import { inlineScript, once } from "../../../shared/html.ts";
 import type { NodeHandler } from "comark";
 import { describeTime, relativize } from "comark-time/client";
 import { scripts as timeScripts, timeRuntime } from "comark-time/html";
@@ -21,18 +21,16 @@ const inline = inlineScript(
  */
 export const scripts: string[] = [inline, ...timeScripts];
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-const scripted = new WeakSet<object>();
+const styleTag = once(`<style data-comark-properties>${css}</style>`);
+
+const scriptedTag = once(`<script>${inline}</script>`);
 
 const properties: NodeHandler = async ([, , ...children], state) => {
   if (!children.length) return "";
-  const styles = styled.has(state.context) ? "" : `<style data-comark-properties>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   const rows = (await Promise.all(children.map((child) => state.one(child, state)))).join("");
   if (!rows.includes("<time")) return `${styles}<dl class="cfm" data-comark-frame>${rows}</dl>`;
-  const script = scripted.has(state.context) ? "" : `<script>${inline}</script>`;
-  scripted.add(state.context);
+  const script = scriptedTag(state);
   return `${styles}${timeRuntime(state)}<dl class="cfm" data-comark-frame data-comark-properties-dates>${rows}</dl>${script}`;
 };
 

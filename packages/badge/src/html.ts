@@ -1,16 +1,15 @@
 import type { NodeHandler } from "comark";
 import { escapeHtml } from "comark/utils";
 import { css } from "./styles.ts";
+import { once } from "../../../shared/html.ts";
 
 export { colors, default } from "./index.ts";
 export type { BadgeAttributes, BadgeColor, BadgeMeta, BadgeOptions } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-badge>${css}</style>`);
 
 const badge: NodeHandler = async (node, state) => {
-  const styles = styled.has(state.context) ? "" : `<style data-comark-badge>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   // SAFETY: the parse plugin writes image attributes as strings, or omits them for prose badges.
   const { src, label } = node[1] as { src?: string; label?: string };
   if (src) {

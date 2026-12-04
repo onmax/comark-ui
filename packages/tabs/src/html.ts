@@ -1,33 +1,26 @@
 import { createCodeMotion } from "../../../shared/code-motion.ts";
-import type { ElementNode, Node, NodeHandler, State } from "comark";
+import type { ElementNode, Node, NodeHandler } from "comark";
 import { escapeHtml } from "comark/utils";
 import { start } from "./client.ts";
 import type { IconData } from "comark-icon";
 import { iconHtml, iconStyles } from "comark-icon/html";
 import { css } from "./styles.ts";
-import { attr, inlineScript } from "../../../shared/html.ts";
+import { attr, inlineScript, once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { PackageManager, TabsMeta, TabsOptions } from "./index.ts";
 
 const inline = inlineScript(`(${start.toString()})("", ${createCodeMotion.toString()})`);
 
+// The styles come inline before the script, so the script has nothing to add.
 /**
  * The inline scripts this renderer writes, each exactly as it goes in its `<script>`. They're the same on every
  * render, so a page with a strict Content Security Policy can allow them by hash or add its nonce.
  */
 export const scripts: string[] = [inline];
 
-// Each render gets a fresh `state.context`, so a document carries the script once.
-const started = new WeakSet<object>();
-
 /** The tabs script as one inline `<script>`, once per render. */
-export function runtime(state: State): string {
-  if (started.has(state.context)) return "";
-  started.add(state.context);
-  // The styles come inline before the script, so the script has nothing to add.
-  return `<style data-comark-tabs>${css}</style><script>${inline}</script>`;
-}
+export const runtime = once(`<style data-comark-tabs>${css}</style><script>${inline}</script>`);
 
 const isItem = (node: Node): node is ElementNode => Array.isArray(node) && node[0] === "tabs-item";
 

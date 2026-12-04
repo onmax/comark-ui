@@ -1,9 +1,9 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { iconStyle } from "./client.ts";
 import { ICON_TAG } from "./index.ts";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export {
   createIcons,
@@ -38,15 +38,8 @@ export function iconHtml(
   return `<span class="ci"${icon.mask ? " data-mask" : ""} ${label ? `role="img" aria-label="${attr(label)}"` : 'aria-hidden="true"'} style="${attr(style)}"></span>`;
 }
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
 /** The icon styles as one inline `<style>`, once per render. Other plugins' HTML renderers call it to draw icons. */
-export function iconStyles(state: State): string {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-icon>${css}</style>`;
-}
+export const iconStyles = once(`<style data-comark-icon>${css}</style>`);
 
 const icon: NodeHandler = ([, attrs], state) => {
   const src = rawText(attrs.src);

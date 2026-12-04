@@ -44,7 +44,6 @@ export type EmbedAttributes = {
 
 type Data = Parameters<typeof resolveAttributes>[1];
 
-
 const PROPS = ["url", "title", "start", "height"];
 
 function readUrl(value: string) {

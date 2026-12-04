@@ -5,12 +5,12 @@ import { iconHtml, iconStyles } from "comark-icon/html";
 import { glyphs, marks } from "./client.ts";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
+import { once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { EntryState, FileTreeItemAttributes, FileTreeMeta, FileTreeOptions } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-file-tree>${css}</style>`);
 
 const text = (value: unknown) => escapeHtml(rawText(value));
 const glyph = (d: string) =>
@@ -22,8 +22,7 @@ const hasIcon = (node: Node): boolean =>
   (Boolean(node[1]?.icon) || (node.slice(2) as Node[]).some(hasIcon));
 
 const fileTree: NodeHandler = async (node, state) => {
-  const styles = styled.has(state.context) ? "" : `<style data-comark-file-tree>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   // The icon styles come before the tree, where a `<style>` may sit.
   const icons = hasIcon(node) ? iconStyles(state) : "";
   return `${styles}${icons}<div class="cft" data-comark-frame><ul>${await state.flow(node, state)}</ul></div>`;

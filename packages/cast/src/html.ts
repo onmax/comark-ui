@@ -2,13 +2,12 @@ import type { Node, NodeHandler } from "comark";
 import { escapeHtml } from "comark/utils";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { CastAttributes, CastMeta, CastOptions, CastReader } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-cast>${css}</style>`);
 
 // The parse plugin writes only text and spans of text. They're written here rather than by the renderer, which would
 // break the lines of a `pre` around each span.
@@ -25,8 +24,7 @@ const cast: NodeHandler = ([, attrs, ...children], state) => {
   const mode = rawText(attrs.mode);
   const title = rawText(attrs.title);
   if (!mode) return "";
-  const styles = styled.has(state.context) ? "" : `<style data-comark-cast>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   return (
     `${styles}<figure class="cca" data-comark-frame data-mode="${attr(mode)}">${title ? `<figcaption>${attr(title)}</figcaption>` : ""}` +
     `<pre class="cca-term">${children.map(write).join("")}</pre></figure>`

@@ -1,9 +1,9 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { RAIL_TAG } from "./index.ts";
 import { start } from "./script.ts";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
-import { attr, inlineScript } from "../../../shared/html.ts";
+import { attr, inlineScript, once } from "../../../shared/html.ts";
 
 export { default, RAIL_TAG } from "./index.ts";
 export type {
@@ -26,15 +26,9 @@ export const railScript = inlineScript(`(${start.toString()})()`);
  */
 export const scripts: string[] = [railScript];
 
-// Each render gets a fresh `state.context`, so a document carries the styles and the script once.
-const styled = new WeakSet<object>();
-const started = new WeakSet<object>();
+const scriptTag = once(`<script>${railScript}</script>`);
 
-function styles(state: State) {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-outline>${css}</style>`;
-}
+const styles = once(`<style data-comark-outline>${css}</style>`);
 
 const toc: NodeHandler = async ([, attrs, ...children], state) => {
   if (!children.length) return "";
@@ -46,8 +40,7 @@ const toc: NodeHandler = async ([, attrs, ...children], state) => {
 const rail: NodeHandler = async ([, attrs, ...children], state) => {
   const title = attr(rawText(attrs.title));
   const list = (await Promise.all(children.map((child) => state.one(child, state)))).join("");
-  const script = started.has(state.context) ? "" : `<script>${railScript}</script>`;
-  started.add(state.context);
+  const script = scriptTag(state);
   return `${styles(state)}<nav class="cto cto-rail" aria-label="${title}"><p class="cto-title">${title}</p>${list}</nav>${script}`;
 };
 

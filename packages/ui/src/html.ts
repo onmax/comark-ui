@@ -45,7 +45,7 @@ import { type Preset, type PresetOptions, preset } from "./index.ts";
 import { issuesCss, issuesInner, issuesOf, type IssuesOptions } from "./issues.ts";
 import { start } from "./script.ts";
 import { typesetCss } from "./typeset-css.ts";
-import { attr, inlineScript } from "../../../shared/html.ts";
+import { attr, inlineScript, once } from "../../../shared/html.ts";
 
 export { commentsCss, criticCss } from "./index.ts";
 export type { PresetOptions } from "./index.ts";
@@ -64,15 +64,15 @@ export function renderIssues(
   return `<style data-comark-issues>${issuesCss}</style><details class="cis" data-comark-frame open>${issuesInner(issues, options)}</details>`;
 }
 
-// Each render gets a fresh `state.context`, so a document carries the styles and the script once.
-const styled = new WeakSet<object>();
-
 /**
  * The text of the inline `<script>` that runs the Mermaid diagrams' Copy image and Copy source buttons. It's the same on
  * every render and changes only between versions, so a page with a strict Content Security Policy can allow it by its
  * hash without rendering a document first.
  */
 export const mermaidScript = inlineScript(`(${start.toString()})()`);
+
+const mermaidStyles = once(`<style data-comark-mermaid>${mermaidCss}</style>`);
+const mermaidRuntime = once(`<script>${mermaidScript}</script>`);
 
 /**
  * Wraps Pele's card in `.cmm` with the bar of buttons and the source they copy. The wrapper is a wide block with the
@@ -84,8 +84,6 @@ const mermaid = (zooms: boolean) => ({
   scripts: [mermaidScript, ...(zooms ? zoom.scripts : [])],
   components: {
     pele: ((node, state) => {
-      const first = !styled.has(state.context);
-      styled.add(state.context);
       const card = Pele(node);
       // SAFETY: comark-pele writes the fence's text on every node as `content`.
       const source = node[1].content as string;
@@ -94,9 +92,9 @@ const mermaid = (zooms: boolean) => ({
       // Pele writes the card as one `div`, its SVG first when it drew one.
       const zoomed = zooms && width ? card.replace(/^<div/, '<div data-zoom tabindex="0"') : card;
       return (
-        (first ? `<style data-comark-mermaid>${mermaidCss}</style>` : "") +
+        mermaidStyles(state) +
         `<div class="cmm" data-comark-frame${wide} data-source="${attr(source)}">${zoomed}<div class="cmm-bar">${mermaidBar()}</div>` +
-        `${first ? `<script>${mermaidScript}</script>` : ""}${zooms && width ? zoom.runtime(state) : ""}</div>`
+        `${mermaidRuntime(state)}${zooms && width ? zoom.runtime(state) : ""}</div>`
       );
     }) satisfies NodeHandler,
   },

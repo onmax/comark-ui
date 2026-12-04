@@ -2,19 +2,17 @@ import type { NodeHandler } from "comark";
 import { summary } from "./client.ts";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
-import { attr } from "../../../shared/html.ts";
+import { attr, once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { TestsAttributes, TestsMeta, TestsOptions, TestsReader } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
+const styleTag = once(`<style data-comark-tests>${css}</style>`);
 
 const count = (value: unknown) => Number(value) || 0;
 
 const tests: NodeHandler = async ([, attrs, ...children], state) => {
-  const styles = styled.has(state.context) ? "" : `<style data-comark-tests>${css}</style>`;
-  styled.add(state.context);
+  const styles = styleTag(state);
   const failed = count(attrs.failed);
   const counts = summary({ passed: count(attrs.passed), failed, skipped: count(attrs.skipped) });
   const title = rawText(attrs.title);

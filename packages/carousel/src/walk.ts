@@ -16,7 +16,6 @@ export interface Walk {
   strays: number;
 }
 
-
 const KINDS = new Map([
   ["p", "paragraph"],
   ["pre", "code block"],

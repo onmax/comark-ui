@@ -84,7 +84,10 @@ export default defineComarkPlugin<ShikiOptions, Meta>((options) => ({
               ]
             : undefined;
       if (why) {
-        issues.push({ rule: why[0], message: `Code block ${n + 1} shows without colors, because ${why[1]}.` });
+        issues.push({
+          rule: why[0],
+          message: `Code block ${n + 1} shows without colors, because ${why[1]}.`,
+        });
         continue;
       }
 

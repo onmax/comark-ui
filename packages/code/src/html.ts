@@ -1,5 +1,5 @@
-import { inlineScript } from "../../../shared/html.ts";
-import type { NodeHandler, State } from "comark";
+import { inlineScript, once } from "../../../shared/html.ts";
+import type { NodeHandler } from "comark";
 import { parts, start, withoutOwn as strip } from "./client.ts";
 import { css } from "./styles.ts";
 
@@ -9,23 +9,15 @@ export type { CodeActionDetail } from "./client.ts";
 
 const inline = inlineScript(`(${start.toString()})("")`);
 
+// The styles come inline before the script, so the script has nothing to add.
 /**
  * The inline scripts this renderer writes, each exactly as it goes in its `<script>`. They're the same on every
  * render, so a page with a strict Content Security Policy can allow them by hash or add its nonce.
  */
 export const scripts: string[] = [inline];
 
-// Each render gets a fresh `state.context`, so a document carries the script once.
-const started = new WeakSet<object>();
-
 /** The button script as one inline `<script>`, once per render. */
-export function runtime(state: State): string {
-  if (started.has(state.context)) return "";
-  started.add(state.context);
-  // The styles come inline before the script, so the script has nothing to add.
-  return `<style data-comark-code>${css}</style><script>${inline}</script>`;
-}
-
+export const runtime = once(`<style data-comark-code>${css}</style><script>${inline}</script>`);
 // Every value is a word or a number the parse plugin wrote, so none needs escaping.
 const attributesOf = (attributes: Record<string, string>) =>
   Object.entries(attributes)

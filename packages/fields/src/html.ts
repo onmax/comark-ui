@@ -1,20 +1,14 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { escapeHtml } from "comark/utils";
 import { css } from "./styles.ts";
 import { rawText } from "../../../shared/text.ts";
+import { once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 export type { FieldAttributes, FieldsMeta } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
 const text = (value: unknown) => escapeHtml(rawText(value));
-const styles = (state: State) => {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-fields>${css}</style>`;
-};
+const styles = once(`<style data-comark-fields>${css}</style>`);
 
 const field: NodeHandler = async (node, state) => {
   const [, attrs] = node;

@@ -1,17 +1,10 @@
-import type { NodeHandler, State } from "comark";
+import type { NodeHandler } from "comark";
 import { css } from "./styles.ts";
+import { once } from "../../../shared/html.ts";
 
 export { default } from "./index.ts";
 
-// Each render gets a fresh `state.context`, so a document carries the styles once.
-const styled = new WeakSet<object>();
-
-function styles(state: State): string {
-  if (styled.has(state.context)) return "";
-  styled.add(state.context);
-  return `<style data-comark-mark>${css}</style>`;
-}
-
+const styles = once(`<style data-comark-mark>${css}</style>`);
 // The tag renders as it would without the components, with the class beside any the Markdown gave it.
 const classed =
   (name: string): NodeHandler =>

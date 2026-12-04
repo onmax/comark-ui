@@ -60,7 +60,6 @@ interface Run {
   issues: Issue[];
 }
 
-
 function diskLister(root: string): BundleLister {
   const folder = (root || ".").replace(/[/\\]+$/, "");
   return async (path) => {

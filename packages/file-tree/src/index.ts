@@ -44,7 +44,6 @@ export type FileTreeItemAttributes = {
   icon?: IconData;
 };
 
-
 const ICONS = {
   folder: "vscode-icons:default-folder-opened",
   file: "vscode-icons:default-file",
