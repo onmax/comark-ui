@@ -10,6 +10,8 @@ export default defineConfig({
   testDir: ".",
   testMatch: ["e2e/*.e2e.ts", "docs/e2e/*.e2e.ts"],
   fullyParallel: true,
+  // A CI runner has 4 cores and Playwright would use half; locally, agents share the machine, so keep the default.
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://127.0.0.1:${port}`,
