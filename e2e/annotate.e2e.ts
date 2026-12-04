@@ -398,7 +398,7 @@ The pigeons ate week 15.
   expect(Math.abs(note - (await middle(".ca-arrow-left")))).toBeLessThan(2);
 });
 
-test("a slider moves its divider by drag and by key, and a click without a drag zooms it", async ({
+test("a slider moves its divider by drag and by key, and no click on it zooms", async ({
   page,
 }) => {
   await open(
@@ -430,7 +430,6 @@ test("a slider moves its divider by drag and by key, and a click without a drag 
   await page.mouse.up();
   await expect(handle).toHaveAttribute("aria-valuenow", "25");
   await expect(handle).toHaveAttribute("aria-valuetext", "Before 25%, After 75%");
-  // The click that ends a drag doesn't zoom.
   await expect(page.locator(".cz-dialog")).toHaveCount(0);
 
   await handle.focus();
@@ -444,12 +443,9 @@ test("a slider moves its divider by drag and by key, and a click without a drag 
   // Focusing and clicking the handle can scroll the page, so measure the pair again.
   const now = (await swipe.boundingBox())!;
   await page.mouse.click(now.x + now.width * 0.3, now.y + now.height * 0.6);
-  await expect(page.locator(".cz-item .ca-swipe")).toBeVisible();
-  const zoomed = page.locator(".cz-item .ca-handle");
-  await expect(zoomed).toHaveAttribute("aria-valuenow", "95");
-  await zoomed.focus();
-  await page.keyboard.press("Home");
-  await expect(zoomed).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.locator(".cz-dialog")).toHaveCount(0);
+  await expect(swipe).not.toHaveAttribute("data-zoom");
+  await expect(page.locator("main .ca-slider")).not.toHaveAttribute("data-wide");
 });
 
 test("Copy puts a screenshot on the clipboard with its marks, and a right-click on the image finds the same copy", async ({

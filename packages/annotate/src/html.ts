@@ -357,7 +357,8 @@ async function figure(
 const GRIP = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${[5, 12, 19].map((y) => `<circle cx="9" cy="${y}" r="1.5"/><circle cx="15" cy="${y}" r="1.5"/>`).join("")}</svg>`;
 
 // Without the script the two screenshots stack, each under its title. The script lays them over each other and lets
-// the reader drag the divider; the notes stay under the pair, and beside it when zoomed.
+// the reader drag the divider; the notes stay under the pair. It sits in the text column and doesn't zoom, since
+// zoom would show the pair no larger than the column and put the notes beside it.
 async function slider({ id: own, title, shots }: Compare, state: State, id: string) {
   const names = shots.map((shot) => shot.title || shot.alt);
   let sides = "";
@@ -373,8 +374,8 @@ async function slider({ id: own, title, shots }: Compare, state: State, id: stri
     `<div class="ca-handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${attr(`Divider between ${names.join(" and ")}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="${attr(`${names[0]} 50%, ${names[1]} 50%`)}">` +
     `<span class="ca-line"></span><span class="ca-grip">${GRIP}</span></div>`;
   return (
-    `<div${anchor(own)} class="ca ca-compare ca-slider" data-comark-frame data-wide><div class="ca-swipe" data-zoom tabindex="0" data-zoom-context=".ca"${notes ? ' data-zoom-aside=".ca-swipe-notes"' : ""} data-zoom-title="${attr(title ?? names.join(" / "))}">${sides}${shots.length === 2 ? handle : ""}</div>` +
-    `${notes && `<div class="ca-swipe-notes">${notes}</div>`}</div>${zoomRuntime(state)}${runtime(state)}`
+    `<div${anchor(own)} class="ca ca-compare ca-slider" data-comark-frame role="group" aria-label="${attr(title ?? names.join(" / "))}"><div class="ca-swipe">${sides}${shots.length === 2 ? handle : ""}</div>` +
+    `${notes && `<div class="ca-swipe-notes">${notes}</div>`}</div>${runtime(state)}`
   );
 }
 

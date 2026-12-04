@@ -9,7 +9,7 @@ Two `:::screenshot` blocks inside, before then after. They're titled Before and 
 | Prop | What it does |
 | --- | --- |
 | `title` | Names the comparison for screen readers. |
-| `mode` | `columns` (default) side by side, or `slider`: one full-width image with a divider to drag. Use `slider` when the change is small and in the same spot, such as one label. |
+| `mode` | `columns` (default) side by side, or `slider`: one image that fills the text column, with a divider to drag and no zoom. Use `slider` when the change is small and in the same spot, such as one label. |
 
 ## `:::screenshot`
 

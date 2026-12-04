@@ -747,7 +747,7 @@ test("figure navigation counts interleaved named groups at their first item", as
   await expect(page.locator("main [data-zoom]").first()).toBeFocused();
 });
 
-test("Up and Down move between the page's figures, scroll a tall one first, and leave a slider its keys", async ({
+test("Up and Down move between the page's figures, scroll a tall one first, and don't wrap", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -767,25 +767,15 @@ test("Up and Down move between the page's figures, scroll a tall one first, and 
   const filler = "Pigeons home from far away. ".repeat(200);
   await fixture(
     page,
-    await render(
-      [
-        image,
-        filler,
-        pair(),
-        filler,
-        pair('mode="slider"'),
-        filler,
-        "![Full page](/tall.svg)",
-      ].join("\n\n"),
-    ),
+    await render([image, filler, pair(), filler, "![Full page](/tall.svg)"].join("\n\n")),
   );
   const dialog = page.locator(".cz-dialog");
   const place = page.locator(".cz-place");
   await page.locator("main img[data-zoom]").first().click();
-  await expect(place).toHaveText("Figure 1 of 4");
+  await expect(place).toHaveText("Figure 1 of 3");
 
   await page.keyboard.press("ArrowDown");
-  await expect(place).toHaveText("Figure 2 of 4");
+  await expect(place).toHaveText("Figure 2 of 3");
   await expect(page.locator(".cz-count")).toHaveText("1 / 2");
   await expect(page.locator(".cz-title")).toHaveText("Before");
   await expect(page.locator(".cz-thumb")).toHaveCount(2);
@@ -793,33 +783,21 @@ test("Up and Down move between the page's figures, scroll a tall one first, and 
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".cz-title")).toHaveText("After");
 
-  // A comparison keeps Up and Down for its divider.
-  await page.keyboard.press("ArrowDown");
-  await expect(place).toHaveText("Figure 3 of 4");
-  const handle = page.locator(".cz-item .ca-handle");
-  await handle.focus();
-  await page.keyboard.press("ArrowUp");
-  await expect(handle).toHaveAttribute("aria-valuenow", "55");
-  await expect(place).toHaveText("Figure 3 of 4");
-  await dialog.focus();
-
   // A tall figure scrolls to its end before Down moves on, and the last figure doesn't wrap.
   await page.keyboard.press("ArrowDown");
-  await expect(place).toHaveText("Figure 4 of 4");
+  await expect(place).toHaveText("Figure 3 of 3");
   await expect(page.locator(".cz-nav")).toHaveCount(0);
   const stage = page.locator(".cz-stage");
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => stage.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   await stage.evaluate((node) => (node.scrollTop = node.scrollHeight));
   await page.keyboard.press("ArrowDown");
-  await expect(place).toHaveText("Figure 4 of 4");
+  await expect(place).toHaveText("Figure 3 of 3");
 
   await stage.evaluate((node) => (node.scrollTop = 0));
-  // Back up to the first comparison, then close: the page has scrolled to it and focus lands on it.
+  // Back up to the comparison, then close: the page has scrolled to it and focus lands on it.
   await page.keyboard.press("ArrowUp");
-  await expect(place).toHaveText("Figure 3 of 4");
-  await page.keyboard.press("ArrowUp");
-  await expect(place).toHaveText("Figure 2 of 4");
+  await expect(place).toHaveText("Figure 2 of 3");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   const first = page.locator("main [data-zoom-gallery] [data-zoom]").first();

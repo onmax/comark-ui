@@ -89,7 +89,7 @@ describe("comark-annotate", () => {
     );
     expect(issues).toEqual([]);
     expect(html).toContain(
-      '<div class="ca ca-compare ca-slider" data-comark-frame data-wide><div class="ca-swipe" data-zoom tabindex="0" data-zoom-context=".ca" data-zoom-aside=".ca-swipe-notes" data-zoom-title="Before / After"><div class="ca-side ca-side-before"><div class="ca-heading"><span class="ca-label">Before</span></div><div class="ca-stage"><div class="ca-frame"><img src="before.png"',
+      '<div class="ca ca-compare ca-slider" data-comark-frame role="group" aria-label="Before / After"><div class="ca-swipe"><div class="ca-side ca-side-before"><div class="ca-heading"><span class="ca-label">Before</span></div><div class="ca-stage"><div class="ca-frame"><img src="before.png"',
     );
     expect(html).toContain(
       '<div class="ca-side ca-side-after"><div class="ca-heading"><span class="ca-label">After</span> <a href="https://pr2.example.com/plan"',
@@ -107,6 +107,19 @@ describe("comark-annotate", () => {
       /<div class="ca-side-notes ca-notes-after">.*<span class="ca-stamp">2<\/span><div>One row/,
     );
     expect(html).not.toContain('class="cc"');
+  });
+
+  it("keeps a slider in the text column and doesn't zoom it, while a columns compare stays wide", async () => {
+    const { html } = await run(
+      compare.replace("::compare", '::compare{mode="slider" title="Toolbar"}'),
+    );
+    const root = html.match(/<div class="ca ca-compare ca-slider"[^>]*>/)![0];
+    expect(root).not.toContain("data-wide");
+    expect(root).toContain('role="group" aria-label="Toolbar"');
+    const markup = html.replace(/<(style|script)>[^]*?<\/\1>/g, "");
+    expect(markup).not.toContain("data-zoom");
+    expect(markup.match(/tabindex="0"/g)).toHaveLength(1);
+    expect((await run(compare)).html).toMatch(/class="ca ca-compare"[^>]* data-wide/);
   });
 
   it("carries the slider script once per render", async () => {
@@ -157,7 +170,7 @@ describe("comark-annotate", () => {
       )
     ).html;
     expect(slider).toContain(
-      '<div id="fig-swipe" class="ca ca-compare ca-slider" data-comark-frame data-wide>',
+      '<div id="fig-swipe" class="ca ca-compare ca-slider" data-comark-frame role="group"',
     );
     expect(slider).toContain('<div id="a&quot;b&lt;" class="ca-side ca-side-before">');
     expect((await run('::screenshot{src="a.png" alt="A"}\n::')).html).toContain(
