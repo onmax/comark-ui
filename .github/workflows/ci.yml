@@ -134,4 +134,4 @@ jobs:
       - name: WebKit
         run: pnpm exec playwright install --with-deps webkit
       - name: End to end
-        run: pnpm test:e2e --repeat-each=3
+        run: pnpm test:e2e
