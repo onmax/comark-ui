@@ -248,8 +248,13 @@ How most packages work, so the bullets below don't repeat it:
 ### Shared code and skills
 
 - `shared/` holds the helpers more than one package needs. tsdown bundles each into the packages that import it by relative path, so nothing in it is published on its own. Svelte components ship as source and can't import from it. Add a helper here when a third package needs it, rather than copying it.
-  - `text.ts`: reads a prop as text (`scalar`, `text`, `rawText`), and has `errorText` and the FNV-1a `hash` that ids derive from.
-  - `html.ts`: `attr`. `nodes.ts`: `isElement` and `childrenOf`. `url.ts`: `isWebUrl`.
+  - The plugin kit (see Writing a plugin): `nodes.ts` (`isElement`, `childrenOf`, `isContent`, `walk`), `issues.ts` (`Issue`, `report`), `props.ts` (`Data`, `dataOf`, `propsOf`), and `once` in `html.ts`.
+  - `text.ts`: reads a prop as text (`scalar`, `text`, `rawText`), and has `clip` for quoting an author in an issue, `errorText`, and the FNV-1a `hash` that ids derive from.
+  - `html.ts`: `attr`, `inlineScript`, and `once`. `url.ts`: `isWebUrl`.
+  - `picture.ts`: an image alone in its block, or a link around one, and its caption, for carousel, figure, and xref.
+  - `scripted.ts`: the rules a block's layout takes once its script runs, for carousel, magic-move, table, and tabs.
+  - `shiki.ts`: `shikiDark`, the styles that turn Shiki's tokens with the page's dark mode, for code, diff, and ui.
+  - `code-motion.ts`: the code mover of magic-move and tabs. `file-icons.ts`: the VS Code icon per file name, for file-tree and tabs. `annotation-info.ts`: the `componentInfo` of `::annotation`, which annotate and charts share.
   - `styles.ts`: the `addStyles(name, css)` every `client.ts` wraps.
   - `disk.ts`: the root-guarded reader behind `include`, `table`, `tests`, and `cast`.
   - `component-info.ts`: the `ComponentInfo` type every package's `/info` entry uses.
@@ -285,6 +290,16 @@ How most packages work, so the bullets below don't repeat it:
   - `docs/pages/doctor/` is the linter's rules: an overview and one page per rule, at `doctor/<rule without comark/>.md`, with no frontmatter, since `docs/content.ts` takes the title from the catalog. Each page has an `::incorrect` and a `::correct` block around one fenced example. `test/doctor.test.ts` checks that every rule has a page, that the incorrect example reports its rule alone, and that the correct one reports nothing. Vite Doctor links each code to its page.
   - Search reads every page's title, headings, and text.
 - A reference table, `| Prop | Default | Description |` (or Option or Attribute), is drawn with comark-fields, while the Markdown copy keeps the table.
+
+## Writing a plugin
+
+Start from the kit in `shared/`, not from a sibling package. A sibling brings its private helpers with it, which is how most of the copies the kit replaced began. `test/kit.test.ts` fails on a new copy of `isElement`, `childrenOf`, `clip`, or `Data`, on a direct write to `meta.issues`, and on a hand-written once-per-render guard, and the casts of element children it counts may only fall.
+
+- Walk the tree with `walk()`: return a node to put in the element's place, or `false` to skip its children. Only a walker that writes to its parent by index, or awaits each node, keeps its own loop.
+- Read props with `propsOf(node, dataOf(tree))`, so `:bound` props resolve as Comark resolves them.
+- Collect `Issue`s and add them with `report(tree.meta, issues)`, which appends. Quote what an author wrote with `clip()`.
+- Wrap an HTML renderer's styles and script in `once()`, so a document gets them once.
+- Once the parse plugin and its first renderer work, read the diff before you write the others. A mistake in the first copy reaches the Vue, React, and Svelte ones too.
 
 ## Rules
 
