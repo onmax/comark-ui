@@ -1,6 +1,5 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import {
   createIcons,
@@ -10,8 +9,10 @@ import {
   type Icons,
 } from "comark-icon";
 import { isExternalHref, isSafeHref } from "./client.ts";
-import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { clip, text } from "../../../shared/text.ts";
+import { childrenOf, isContent, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
+import { type Data, dataOf, propsOf } from "../../../shared/props.ts";
 
 export type CardsOptions = {
   /**
@@ -69,14 +70,6 @@ export type CardAttributes = {
 /** What a `::columns` becomes: how many columns, with each cell a `column` node. */
 export type ColumnsAttributes = { cols?: string };
 
-type Data = Parameters<typeof resolveAttributes>[1];
-
-// Comments render nothing, so they aren't content a card would show.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 const isColor = (value: string): value is CardColor => colors.some((color) => color === value);
 const isVariant = (value: string): value is CardVariant =>
   variants.some((variant) => variant === value);
@@ -96,9 +89,6 @@ interface Walk {
   columns: number;
 }
 
-const resolve = (node: ElementNode, walk: Walk) =>
-  resolveAttributes(node[1], walk.data, { parseJson: true });
-
 const CARD_PROPS = ["title", "description", "icon", "to", "href", "target", "color", "variant"];
 
 // A prop that isn't one, such as `link` or `columns`, is dropped without a trace, so each one is named.
@@ -116,7 +106,7 @@ function unknownProps(node: ElementNode, name: string, block: string, props: str
 }
 
 function card(node: ElementNode, walk: Walk) {
-  const attrs = resolve(node, walk);
+  const attrs = propsOf(node, walk.data);
   const children = childrenOf(node);
   const slot = children.find((child) => isTemplate(child, "title"));
   const content = children.flatMap((child) =>
@@ -178,7 +168,7 @@ function card(node: ElementNode, walk: Walk) {
 function columns(node: ElementNode, walk: Walk) {
   const name = `\`::columns\` ${++walk.columns}`;
   unknownProps(node, name, "::columns", ["cols"], walk);
-  const written = text(resolve(node, walk).cols);
+  const written = text(propsOf(node, walk.data).cols);
   let cols = "2";
   if (/^[1-6]$/.test(written)) cols = written;
   else if (written)
@@ -239,7 +229,7 @@ export default defineComarkPlugin<CardsOptions, CardsMeta>((options = {}) => {
     async post(state) {
       const { tree } = state;
       const walk: Walk = {
-        data: { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} },
+        data: dataOf(tree),
         issues: [],
         icons: [],
         cards: 0,
@@ -247,14 +237,7 @@ export default defineComarkPlugin<CardsOptions, CardsMeta>((options = {}) => {
       };
       transform(tree.nodes, walk);
       await addIcons(walk, resolver);
-      tree.meta.issues = [
-        ...(tree.meta.issues ?? []),
-        ...walk.issues.map((issue) => issue.message),
-      ];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, walk.issues);
     },
   };
 });
