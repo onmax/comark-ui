@@ -4,7 +4,8 @@ import { resolveAttributes } from "comark/render";
 import { draw } from "./draw.ts";
 import { limit, readGraph, type Problem } from "./read.ts";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type GitGraphMeta = {
   /** One readable sentence per problem with a git graph. Other plugins add theirs too. */
@@ -30,7 +31,6 @@ type Data = Parameters<typeof resolveAttributes>[1];
 const PROPS = ["title", "reverse", "max-count"];
 const LOG = "`git log --graph --oneline --decorate --parents`";
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const textOf = (node: Node): string =>
   !Array.isArray(node) ? node : isElement(node) ? childrenOf(node).map(textOf).join("") : "";
 const isTemplate = (node: Node): node is ElementNode => isElement(node) && node[0] === "template";
@@ -256,10 +256,6 @@ export default defineComarkPlugin<void, GitGraphMeta>(() => ({
       }
     };
     walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

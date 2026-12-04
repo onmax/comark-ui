@@ -3,8 +3,9 @@ import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { parseXml, XmlError, type XmlElement } from "./xml.ts";
 import { errorText, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `reports/junit.xml`. Returns undefined when it doesn't exist. */
 export type TestsReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -45,7 +46,6 @@ export type TestsAttributes = {
 
 type Data = Parameters<typeof resolveAttributes>[1];
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const textOf = (node: Node): string =>
   !Array.isArray(node) ? node : isElement(node) ? childrenOf(node).map(textOf).join("") : "";
 const seconds = (value: string | undefined) => {
@@ -65,7 +65,7 @@ function duration(total: number) {
 }
 
 /** The counts, duration, and failures of a JUnit report, or why it isn't one. */
-function report(
+function summarize(
   root: XmlElement,
 ): { attrs: TestsAttributes; failures: ElementNode[] } | { issue: string } {
   if (root.name !== "testsuites" && root.name !== "testsuite")
@@ -196,7 +196,7 @@ async function block(node: ElementNode, number: number, data: Data, run: Run): P
     });
     return ["div", {}];
   }
-  const result = report(root);
+  const result = summarize(root);
   if ("issue" in result) {
     run.issues.push({ rule: "comark/tests/not-junit", message: `${name}: ${result.issue}` });
     return ["div", {}];
@@ -240,10 +240,6 @@ export default defineComarkPlugin<TestsOptions | undefined, TestsMeta>((options 
       }
     };
     await walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...run.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(run.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, run.issues);
   },
 }));

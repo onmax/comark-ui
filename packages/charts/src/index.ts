@@ -7,6 +7,7 @@ import { readChart } from "./read.ts";
 import { attr } from "../../../shared/html.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { errorText, hash, text } from "../../../shared/text.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type { Chart, ChartType, FlowChart, SpecChart, XKind } from "./read.ts";
 
@@ -137,11 +138,7 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
       };
       node.splice(1, node.length - 1, { ...attrs }, table);
     }
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));
 

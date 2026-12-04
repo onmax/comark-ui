@@ -2,6 +2,7 @@ import type { ComarkParseTokensState, ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash } from "../../../shared/text.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type CodeNotesMeta = {
   /** One readable sentence per problem with a fence's markers or notes. Other plugins add theirs too. */
@@ -249,11 +250,7 @@ export default defineComarkPlugin<void, CodeNotesMeta>(() => {
           message:
             "Code notes: `shiki` comes after `comark-code-notes` in `plugins`, so the annotated code isn't highlighted. Put the code notes plugin after `shiki`.",
         });
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

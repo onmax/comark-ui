@@ -11,8 +11,9 @@ import {
   type BundleReader,
 } from "./read.ts";
 import { errorText, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, isMissing, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type { BundleLister, BundleReader } from "./read.ts";
 
@@ -59,7 +60,6 @@ interface Run {
   issues: Issue[];
 }
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 
 function diskLister(root: string): BundleLister {
   const folder = (root || ".").replace(/[/\\]+$/, "");
@@ -211,10 +211,6 @@ export default defineComarkPlugin<BundleOptions | undefined, BundleMeta>((option
       }
     };
     await walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...run.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(run.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, run.issues);
   },
 }));

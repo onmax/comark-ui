@@ -1,6 +1,7 @@
 import { defineComarkPlugin } from "comark";
 import { checkPulls, splitFences } from "./pull.ts";
 import { check } from "./read.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type { Diff, DiffRow } from "./read.ts";
 export type { Pull, PullFile, PullRow, PullScope } from "./pull.ts";
@@ -29,11 +30,6 @@ export default defineComarkPlugin<void, DiffMeta>(() => ({
       tree.nodes,
       check(tree.nodes, { frontmatter: tree.frontmatter, meta: tree.meta, data: {}, props: {} }),
     );
-    // Several plugins report into the same list, so each one appends.
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...found.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(found.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, found);
   },
 }));

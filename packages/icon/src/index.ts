@@ -10,6 +10,7 @@ import {
 } from "./resolve.ts";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export {
   createIcons,
@@ -100,11 +101,7 @@ export default /* @__PURE__ */ defineComarkPlugin<IconOptions | Icons, IconMeta>
         };
         node.splice(2);
       }
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

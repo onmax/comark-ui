@@ -9,8 +9,9 @@ import {
   type IconData,
   type Icons,
 } from "comark-icon";
-import { hash, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { hash, text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type DetailsOptions = {
   /**
@@ -44,12 +45,6 @@ export type DisclosureSummaryAttributes = { icon?: IconData; show?: string; hide
 
 type Data = Parameters<typeof resolveAttributes>[1];
 
-// Comments render nothing, so they aren't content a block would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 // Comark writes a bare `open` as `:open="true"`, which resolves to `true`.
 const isOn = (value: unknown) => value === true || value === "true" || value === "";
 const isTemplate = (node: Node, name: string): node is ElementNode =>
@@ -298,14 +293,7 @@ export default defineComarkPlugin<DetailsOptions, DetailsMeta>((options = {}) =>
       };
       transform(tree.nodes, walk);
       await addIcons(walk, resolver);
-      tree.meta.issues = [
-        ...(tree.meta.issues ?? []),
-        ...walk.issues.map((issue) => issue.message),
-      ];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, walk.issues);
     },
   };
 });

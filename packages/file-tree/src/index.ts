@@ -3,7 +3,9 @@ import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import type { IconData, Icons } from "comark-icon";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { clip } from "../../../shared/text.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type FileTreeOptions = {
   /**
@@ -42,12 +44,6 @@ export type FileTreeItemAttributes = {
   icon?: IconData;
 };
 
-// Comments render nothing, so they aren't content a tree would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 
 const ICONS = {
   folder: "vscode-icons:default-folder-opened",
@@ -231,11 +227,7 @@ export default defineComarkPlugin<FileTreeOptions, FileTreeMeta>((options = {}) 
           if (icon && "src" in icon) item[1].icon = icon;
         }
       }
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

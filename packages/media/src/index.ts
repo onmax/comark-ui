@@ -4,6 +4,7 @@ import { resolveAttributes } from "comark/render";
 import { measure } from "comark-zoom/size";
 import { rawText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type MediaMeta = {
   /** One readable sentence per problem with a video, audio, or PDF file. Empty when the document has none. Other plugins add theirs too. */
@@ -321,10 +322,6 @@ export default defineComarkPlugin<MediaOptions | undefined, MediaMeta>((options 
           message: `${name} has no size, so the page holds a 16:9 box until it loads and moves if the video isn't 16:9. Add its \`width\` and \`height\` in pixels, like \`{width=1280 height=720}\`.`,
         });
     }
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

@@ -2,8 +2,9 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
-import { hash, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { hash, text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type MagicMoveMeta = {
   /** One readable sentence per problem with a `::magic-move`. Empty when there are none. */
@@ -16,13 +17,7 @@ type Issue = { rule: `comark/magic-move/${string}`; message: string };
 
 type Data = Parameters<typeof resolveAttributes>[1];
 
-// Comments are arrays with a null tag and render nothing, so they aren't steps either.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const isCode = (node: Node): node is ElementNode => isElement(node) && node[0] === "pre";
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 const KINDS = new Map([
   ["p", "paragraph"],
   ["img", "image"],
@@ -116,10 +111,6 @@ export default defineComarkPlugin<void, MagicMoveMeta>(() => ({
       prefix: `cmv-${hash(state.markdown)}`,
     };
     normalize(tree.nodes, walk);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...walk.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, walk.issues);
   },
 }));

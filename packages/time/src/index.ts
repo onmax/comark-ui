@@ -4,6 +4,7 @@ import { resolveAttributes } from "comark/render";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash, text } from "../../../shared/text.ts";
 import { describeTime } from "./describe.ts";
+import { report } from "../../../shared/issues.ts";
 
 export { describeTime } from "./describe.ts";
 export type { DescribeTimeOptions, TimeDescription } from "./describe.ts";
@@ -143,11 +144,7 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
         }
       };
       walk(tree.nodes);
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

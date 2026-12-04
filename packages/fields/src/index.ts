@@ -2,6 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type FieldsMeta = {
   /** One readable sentence per problem with a `::field`. Empty when the document has none. Other plugins add theirs too. */
@@ -90,10 +91,6 @@ export default defineComarkPlugin<void, FieldsMeta>(() => ({
       }
     };
     walk(tree.nodes);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

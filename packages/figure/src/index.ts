@@ -1,7 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { imageOf as pictureImage, readCaptions } from "../../../shared/picture.ts";
 
 export interface FigureOptions {
@@ -17,8 +17,6 @@ export interface FigureOptions {
 }
 
 const isRaw = (node: ElementNode) => Boolean(node[1].$?.html);
-// Comments are arrays with a null tag and render nothing, so they don't keep an image from standing alone.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const only = (node: ElementNode) => {
   const content = childrenOf(node).filter(isContent);
   return content.length === 1 ? content[0] : undefined;

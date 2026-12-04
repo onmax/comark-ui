@@ -10,6 +10,7 @@ import {
 import { markupToNodes } from "./markup.ts";
 import { type MathOutput, typesetter } from "./typeset.ts";
 import { isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type { MathOutput } from "./typeset.ts";
 export { KATEX_TAGS, MATHML_TAGS } from "./markup.ts";
@@ -267,11 +268,7 @@ export default defineComarkPlugin<MathOptions | undefined, MathMeta>((options = 
         list[index] = ["formula", attrs];
       }
       if (!issues.length) return;
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

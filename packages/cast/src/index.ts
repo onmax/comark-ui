@@ -6,6 +6,7 @@ import { Terminal, toNodes } from "./term.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { errorText, scalar, text } from "../../../shared/text.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `demos/test.cast`. Returns undefined when it doesn't exist. */
 export type CastReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -203,10 +204,6 @@ export default defineComarkPlugin<CastOptions, CastMeta>((options = {}) => ({
       }
     };
     await walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

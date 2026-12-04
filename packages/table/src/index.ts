@@ -3,8 +3,9 @@ import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { statusColor } from "comark-zoom/theme";
 import { errorText, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
+import { report } from "../../../shared/issues.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `bench/results.csv`. Returns undefined when it doesn't exist. */
 export type TableReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -47,7 +48,6 @@ type Format = "csv" | "tsv" | "json";
 const FORMATS = new Set<string>(["csv", "tsv", "json"]);
 const NUMBER = /^[+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:\s*\S{1,4})?$/;
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const textOf = (node: Node): string =>
   !Array.isArray(node) ? node : isElement(node) ? childrenOf(node).map(textOf).join("") : "";
 const on = (value: unknown) => value !== undefined && value !== false && text(value) !== "false";
@@ -463,10 +463,6 @@ export default defineComarkPlugin<TableOptions | undefined, TableMeta>((options 
       }
     };
     await walk(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...run.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(run.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, run.issues);
   },
 }));

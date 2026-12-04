@@ -2,8 +2,9 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
-import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type StepsMeta = {
   /** One readable sentence per problem with a `::steps`. Empty when the document has none. Other plugins add theirs too. */
@@ -22,12 +23,6 @@ export type StepAttributes = { index?: string };
 
 type Data = Parameters<typeof resolveAttributes>[1];
 
-// Comments render nothing, so they aren't content a step would hold.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 const KINDS = new Map([
   ["p", "paragraph"],
   ["pre", "code block"],
@@ -140,10 +135,6 @@ export default defineComarkPlugin<void, StepsMeta>(() => ({
       count: 0,
     };
     tree.nodes = transform(tree.nodes, walk);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...walk.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, walk.issues);
   },
 }));

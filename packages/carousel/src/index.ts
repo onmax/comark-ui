@@ -2,10 +2,11 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { isContent, isPicture, only } from "../../../shared/picture.ts";
+import { childrenOf, isContent, isElement } from "../../../shared/nodes.ts";
+import { isPicture, only } from "../../../shared/picture.ts";
 import { gallery } from "./gallery.ts";
 import { describe, unknownProps, type Walk } from "./walk.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type CarouselMeta = {
   /** One readable sentence per problem with a `::carousel`, `:::slide`, or `::gallery`. Empty when the document has none. */
@@ -149,10 +150,6 @@ export default defineComarkPlugin<void, CarouselMeta>(() => ({
       strays: 0,
     };
     normalize(tree.nodes, walk);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...walk.issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, walk.issues);
   },
 }));

@@ -9,6 +9,7 @@ import {
   type StateInline,
 } from "../../../shared/markdown-it.ts";
 import { isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type FootnotesMeta = {
   /** One readable sentence per problem with a footnote. Empty when the document has none. Other plugins add theirs too. */
@@ -310,11 +311,7 @@ export default defineComarkPlugin<FootnotesOptions, FootnotesMeta>((options) => 
           message: `footnotes: [^${key}]: is defined more than once, and only the first shows; give the others their own labels, or remove them.`,
         });
       if (issues.length) {
-        tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-        tree.meta.issueRules = {
-          ...tree.meta.issueRules,
-          ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-        };
+        report(tree.meta, issues);
       }
       if (!notes.size) return;
 

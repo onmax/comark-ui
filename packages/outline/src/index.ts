@@ -3,7 +3,8 @@ import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type OutlineMeta = {
   /** One readable sentence per problem with a `::toc`. Empty when the document has none. Other plugins add theirs too. */
@@ -47,8 +48,6 @@ interface Heading {
 
 const HEADING = /^h([1-6])$/;
 const PROPS = ["depth", "title"];
-// Comments render nothing, so they aren't content a toc would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 
 /** Every heading with an id, in document order. */
 function headingsOf(nodes: Node[], found: Heading[] = []) {
@@ -163,10 +162,6 @@ export default defineComarkPlugin<OutlineOptions, OutlineMeta>((options = {}) =>
       const node = rail(options.rail === true ? {} : options.rail, headings);
       if (node) tree.nodes.push(node);
     }
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

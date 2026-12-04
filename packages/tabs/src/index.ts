@@ -11,8 +11,9 @@ import {
 } from "comark-icon";
 import { defaultManagers, translate, writtenIn, type PackageManager } from "./managers.ts";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
-import { hash, text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { hash, text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type { PackageManager };
 
@@ -47,12 +48,6 @@ type Issue = { rule: `comark/tabs/${string}` | `comark/icon/${string}`; message:
 
 type Data = Parameters<typeof resolveAttributes>[1];
 
-// Comments are arrays with a null tag and render nothing, so they aren't tabs either.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 const KINDS = new Map([
   ["p", "paragraph"],
   ["pre", "code block"],
@@ -337,14 +332,7 @@ export default defineComarkPlugin<TabsOptions, TabsMeta>((options = {}) => {
       };
       normalize(tree.nodes, walk);
       await addIcons(walk, resolver);
-      tree.meta.issues = [
-        ...(tree.meta.issues ?? []),
-        ...walk.issues.map((issue) => issue.message),
-      ];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(walk.issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, walk.issues);
     },
   };
 });

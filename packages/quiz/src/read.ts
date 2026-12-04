@@ -2,7 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import type { QuizLabels } from "./labels.ts";
-import { hash, scalar, text } from "../../../shared/text.ts";
+import { hash, scalar, text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 
 export type Kind = "question" | "poll" | "recall";
@@ -64,10 +64,6 @@ const POSITIONAL = [
 
 const isOn = (value: unknown) => value === true || value === "true" || value === "";
 const isOff = (value: unknown) => value === false || value === "false";
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 // Quotes what an author wrote, so a quote inside it can't blur where it ends.
 const quote = (value: string) => JSON.stringify(clip(value));
 const or = (words: readonly string[]) => {

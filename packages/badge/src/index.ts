@@ -4,8 +4,9 @@ import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { liveKey, resolveLive, ttls, type LiveResult } from "./live.ts";
 import { badgeKeys, badgeParams, badgeSvg, readBadge, type BadgeSpec } from "./svg.ts";
-import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { text, clip } from "../../../shared/text.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type BadgeOptions = {
   endpoint?: string;
@@ -74,12 +75,6 @@ function fetchLive(spec: BadgeSpec) {
   return result;
 }
 
-// Comments render nothing, so they aren't content a badge would show.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
-const clip = (value: string) => {
-  const words = value.trim().replace(/\s+/g, " ");
-  return words.length > 40 ? `${words.slice(0, 39)}…` : words;
-};
 const isColor = (value: string): value is BadgeColor => colors.some((color) => color === value);
 
 function badge(
@@ -191,10 +186,6 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
             );
         }),
       );
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

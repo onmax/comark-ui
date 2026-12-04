@@ -1,7 +1,8 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { describeTime } from "comark-time";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export interface PropertiesOptions {
   /** The frontmatter keys to show, in this order. Default `["status", "pr", "author", "date", "tags"]`. */
@@ -32,8 +33,6 @@ const LABELS = new Map([
 const REFERENCE =
   /^https:\/\/(?:www\.)?(?:github\.com|gitlab\.com)\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:pull|issues|merge_requests)\/(\d+)\/?(?:[?#].*)?$/;
 
-// Comments render nothing, so they aren't content the block would drop.
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const labelOf = (key: string, labels: Record<string, string>) =>
   labels[key] ??
   LABELS.get(key) ??
@@ -229,10 +228,6 @@ export default defineComarkPlugin<PropertiesOptions, PropertiesMeta>((options = 
     walk(tree.nodes, 0);
     if (!placed && rows.length && options.top !== false)
       tree.nodes.unshift(["properties", {}, ...rows]);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

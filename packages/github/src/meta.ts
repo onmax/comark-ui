@@ -7,10 +7,4 @@ export type GitHubMeta = {
 
 export type Issue = { rule: `comark/github/${string}`; message: string };
 
-export function report(meta: Partial<GitHubMeta>, issues: Issue[]) {
-  meta.issues = [...(meta.issues ?? []), ...issues.map((issue) => issue.message)];
-  meta.issueRules = {
-    ...meta.issueRules,
-    ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-  };
-}
+export { report } from "../../../shared/issues.ts";

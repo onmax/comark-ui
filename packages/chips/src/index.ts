@@ -4,6 +4,7 @@ import { textContent } from "comark/utils";
 import { type Image, inline } from "./images.ts";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export interface ChipsOptions {
   /** Download each image while parsing and inline it, so readers' browsers ask no other site. `false` keeps the URLs. */
@@ -279,11 +280,7 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
           ...(title && { title }),
         };
       }
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });

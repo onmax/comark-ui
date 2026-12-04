@@ -3,8 +3,9 @@ import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { imageOf, isPicture } from "../../../shared/picture.ts";
+import { report } from "../../../shared/issues.ts";
 
 export interface XrefOptions {
   /** What a figure's number reads as. Default `"Figure"`. */
@@ -25,7 +26,6 @@ type Data = Parameters<typeof resolveAttributes>[1];
 type Kind = "fig" | "tbl";
 
 const LABEL = /^(fig|tbl)-[\w-]+$/;
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const kindOf = (id: string): Kind | undefined =>
   LABEL.test(id) ? (id.startsWith("fig-") ? "fig" : "tbl") : undefined;
 
@@ -164,10 +164,6 @@ export default defineComarkPlugin<XrefOptions, XrefMeta>((options = {}) => ({
       }
     };
     link(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

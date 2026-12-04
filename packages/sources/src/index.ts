@@ -3,7 +3,8 @@ import { defineComarkPlugin } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export type SourcesMeta = {
   /** One readable sentence per problem with a citation or `::sources`. Empty when there are none. Other plugins add theirs too. */
@@ -25,7 +26,6 @@ interface Source {
   cited: string[];
 }
 
-const isContent = (node: Node) => (Array.isArray(node) ? node[0] !== null : node.trim() !== "");
 const sourceId = (number: number) => `cso-${number}`;
 
 /** The source numbers in a marker, such as `2` or `1, 3`, or undefined when it holds anything else. */
@@ -187,10 +187,6 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
       return false;
     };
     fill(tree.nodes, 0);
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

@@ -2,6 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import type { PeleConfig } from "comark-pele";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report, type Issue } from "../../../shared/issues.ts";
 
 export type MermaidOptions = PeleConfig & {
   /** How many diagrams a document draws. The ones after show their source as a code block. */
@@ -29,7 +30,7 @@ export default defineComarkPlugin<MermaidOptions, Meta>(
   ({ maxDiagrams = Infinity, maxSource = Infinity } = {}) => ({
     name: "comark-ui-mermaid-limits",
     post({ tree }) {
-      const issues: [string, string][] = [];
+      const issues: Issue[] = [];
       let drawn = 0;
       let source = 0;
       for (const [n, node] of diagramsOf(tree.nodes).entries()) {
@@ -59,17 +60,13 @@ export default defineComarkPlugin<MermaidOptions, Meta>(
           { class: `language-${language}` },
           content.replace(/\n$/, ""),
         ]);
-        issues.push([
-          why[0],
-          `Mermaid diagram ${n + 1} shows its source as code, because ${why[1]}.`,
-        ]);
+        issues.push({
+          rule: why[0],
+          message: `Mermaid diagram ${n + 1} shows its source as code, because ${why[1]}.`,
+        });
       }
       if (!issues.length) return;
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map(([, message]) => message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map(([rule, message]) => [message, rule])),
-      };
+      report(tree.meta, issues);
     },
   }),
 );

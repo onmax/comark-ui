@@ -1,6 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { report, type Issue } from "../../../shared/issues.ts";
 
 type Token = { content: string; color?: string; htmlStyle?: Record<string, string> };
 
@@ -59,7 +60,7 @@ export default defineComarkPlugin<ShikiOptions, Meta>((options) => ({
   name: "comark-ui-shiki",
   async post({ tree }) {
     const { highlighter, themes, maxBlocks = Infinity, maxSource = Infinity } = options!;
-    const issues: [string, string][] = [];
+    const issues: Issue[] = [];
     let drawn = 0;
     let source = 0;
     for (const [n, pre] of blocksOf(tree.nodes).entries()) {
@@ -83,7 +84,7 @@ export default defineComarkPlugin<ShikiOptions, Meta>((options) => ({
               ]
             : undefined;
       if (why) {
-        issues.push([why[0], `Code block ${n + 1} shows without colors, because ${why[1]}.`]);
+        issues.push({ rule: why[0], message: `Code block ${n + 1} shows without colors, because ${why[1]}.` });
         continue;
       }
 
@@ -111,10 +112,6 @@ export default defineComarkPlugin<ShikiOptions, Meta>((options) => ({
       pre[1].class = ["shiki", pre[1].class as string | undefined].filter(Boolean).join(" ");
     }
     if (!issues.length) return;
-    tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map(([, message]) => message)];
-    tree.meta.issueRules = {
-      ...tree.meta.issueRules,
-      ...Object.fromEntries(issues.map(([rule, message]) => [message, rule])),
-    };
+    report(tree.meta, issues);
   },
 }));

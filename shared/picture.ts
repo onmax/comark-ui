@@ -1,9 +1,5 @@
 import type { ElementNode, Node } from "comark";
-import { childrenOf, isElement } from "./nodes.ts";
-
-// Comments are arrays with a null tag and render nothing, so they aren't content.
-export const isContent = (node: Node) =>
-  Array.isArray(node) ? node[0] !== null : node.trim() !== "";
+import { childrenOf, isContent, isElement } from "./nodes.ts";
 
 export const only = (node: ElementNode) => {
   const content = childrenOf(node).filter(isContent);

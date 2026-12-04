@@ -6,6 +6,7 @@ import { drawPost, readPost, type Data, type Issue, type Look } from "./post.ts"
 import type { SocialRequest } from "./request.ts";
 import { completeThread, drawThread, readThread } from "./thread.ts";
 import { isElement } from "../../../shared/nodes.ts";
+import { report } from "../../../shared/issues.ts";
 
 export { fetchPost, FetchPostError } from "./fetch.ts";
 export type { FetchedMedia, FetchedPost, FetchPostOptions } from "./fetch.ts";
@@ -162,11 +163,7 @@ export default defineComarkPlugin<SocialOptions | void, SocialMeta>((options) =>
         else nodes.splice(index, 1);
       }
       const issues = blocks.flatMap((block) => block.issues);
-      tree.meta.issues = [...(tree.meta.issues ?? []), ...issues.map((issue) => issue.message)];
-      tree.meta.issueRules = {
-        ...tree.meta.issueRules,
-        ...Object.fromEntries(issues.map((issue) => [issue.message, issue.rule])),
-      };
+      report(tree.meta, issues);
     },
   };
 });
