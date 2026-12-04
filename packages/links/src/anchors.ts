@@ -1,8 +1,7 @@
-import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import { rawText } from "../../../shared/text.ts";
-import { isElement } from "../../../shared/nodes.ts";
+import { walk } from "../../../shared/nodes.ts";
 
 export interface AnchorsOptions {
   /** The heading levels that get a link. Default `[2, 3, 4]`. */
@@ -28,26 +27,19 @@ export const anchors = defineComarkPlugin<AnchorsOptions>((options = {}) => {
   const label = options.label ?? ((text: string) => `Section titled "${text}"`);
   const icon = options.icon ?? "#";
 
-  function walk(nodes: Node[]) {
-    for (const node of nodes) {
-      if (!isElement(node) || SKIP.has(node[0])) continue;
-      const level = HEADING.exec(node[0])?.[1];
-      if (level) {
+  return {
+    name: "comark-links-anchors",
+    post(state) {
+      walk(state.tree.nodes, (node) => {
+        if (SKIP.has(node[0])) return false;
+        const level = HEADING.exec(node[0])?.[1];
+        if (!level) return;
         if (levels.has(Number(level)) && rawText(node[1].id)) {
           const anchor: Anchor = { label: label(textContent(node).trim()), icon };
           node[1].anchor = anchor;
         }
-        continue;
-      }
-      // SAFETY: an element node is [tag, attributes, ...children], so everything after index 1 is a child node.
-      walk(node.slice(2) as Node[]);
-    }
-  }
-
-  return {
-    name: "comark-links-anchors",
-    post(state) {
-      walk(state.tree.nodes);
+        return false;
+      });
     },
   };
 });

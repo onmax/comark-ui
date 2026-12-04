@@ -2,7 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
@@ -142,18 +142,9 @@ export default defineComarkPlugin<OutlineOptions, OutlineMeta>((options = {}) =>
     const headings = headingsOf(tree.nodes);
     const issues: Issue[] = [];
     let count = 0;
-    const walk = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] === "toc") nodes[index] = toc(node, ++count, data, headings, issues);
-        else {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          walk(node as Node[], 2);
-        }
-      }
-    };
-    walk(tree.nodes, 0);
+    walk(tree.nodes, (node) => {
+      if (node[0] === "toc") return toc(node, ++count, data, headings, issues);
+    });
     if (options.rail) {
       // A second pass over the same tree, such as a second instance of the plugin, keeps one outline.
       const old = tree.nodes.findIndex((node) => isElement(node) && node[0] === RAIL_TAG);

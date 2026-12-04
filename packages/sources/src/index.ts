@@ -2,7 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 import { propsOf, dataOf } from "../../../shared/props.ts";
 
@@ -48,59 +48,50 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
     const data = dataOf(tree);
     let title = "";
     let lists = 0;
-    const read = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] !== "sources") {
-          // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-          read(node as Node[], 2);
-          continue;
-        }
-        const name = `\`::sources\` ${++lists}`;
-        for (const key of Object.keys(node[1])) {
-          const prop = key.replace(/^:/, "");
-          if (prop !== "title" && prop !== "id" && prop !== "class")
-            issues.push({
-              rule: "comark/sources/unknown-prop",
-              message: `${name}: \`${prop}\` isn't a prop of \`::sources\`, so it's ignored. Use \`title\`.`,
-            });
-        }
-        const content = childrenOf(node).filter(isContent);
-        const list = content.find(
-          (child): child is ElementNode => isElement(child) && child[0] === "ol",
-        );
-        if (lists > 1)
+    walk(tree.nodes, (node) => {
+      if (node[0] !== "sources") return;
+      const name = `\`::sources\` ${++lists}`;
+      for (const key of Object.keys(node[1])) {
+        const prop = key.replace(/^:/, "");
+        if (prop !== "title" && prop !== "id" && prop !== "class")
           issues.push({
-            rule: "comark/sources/second-list",
-            message: `${name}: a document has one list of sources, and this is a second. Merge it into the first.`,
+            rule: "comark/sources/unknown-prop",
+            message: `${name}: \`${prop}\` isn't a prop of \`::sources\`, so it's ignored. Use \`title\`.`,
           });
-        else if (!list)
-          issues.push({
-            rule: "comark/sources/missing-list",
-            message: `${name} needs a numbered list of links, such as \`1. [Vite](https://vite.dev)\`.`,
-          });
-        else {
-          title = text(propsOf(node, data).title);
-          if (content.length > 1)
-            issues.push({
-              rule: "comark/sources/content-dropped",
-              message: `${name} drops everything but its list. Move the rest outside the block.`,
-            });
-          for (const [position, item] of childrenOf(list).filter(isElement).entries()) {
-            const number = position + 1;
-            if (!JSON.stringify(item).includes('"href"'))
-              issues.push({
-                rule: "comark/sources/missing-link",
-                message: `${name}: source ${number} has no link. Write it as \`[Title](https://...)\`.`,
-              });
-            sources.set(number, { number, item, title: textContent(item).trim(), cited: [] });
-          }
-        }
-        nodes[index] = ["sources", {}];
       }
-    };
-    read(tree.nodes, 0);
+      const content = childrenOf(node).filter(isContent);
+      const list = content.find(
+        (child): child is ElementNode => isElement(child) && child[0] === "ol",
+      );
+      if (lists > 1)
+        issues.push({
+          rule: "comark/sources/second-list",
+          message: `${name}: a document has one list of sources, and this is a second. Merge it into the first.`,
+        });
+      else if (!list)
+        issues.push({
+          rule: "comark/sources/missing-list",
+          message: `${name} needs a numbered list of links, such as \`1. [Vite](https://vite.dev)\`.`,
+        });
+      else {
+        title = text(propsOf(node, data).title);
+        if (content.length > 1)
+          issues.push({
+            rule: "comark/sources/content-dropped",
+            message: `${name} drops everything but its list. Move the rest outside the block.`,
+          });
+        for (const [position, item] of childrenOf(list).filter(isElement).entries()) {
+          const number = position + 1;
+          if (!JSON.stringify(item).includes('"href"'))
+            issues.push({
+              rule: "comark/sources/missing-link",
+              message: `${name}: source ${number} has no link. Write it as \`[Title](https://...)\`.`,
+            });
+          sources.set(number, { number, item, title: textContent(item).trim(), cited: [] });
+        }
+      }
+      return ["sources", {}];
+    });
 
     let markers = 0;
     const cite = (nodes: Node[], start: number) => {

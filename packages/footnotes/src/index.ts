@@ -8,7 +8,7 @@ import {
   type StateBlock,
   type StateInline,
 } from "../../../shared/markdown-it.ts";
-import { isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 
 export type FootnotesMeta = {
@@ -166,7 +166,6 @@ const sanitizeLabel = (label: string) =>
 /** The label after a marker's tag, or nothing for another element. */
 const labelAfter = (marker: string, [tag]: ElementNode) =>
   tag.startsWith(marker) ? tag.slice(marker.length) : undefined;
-const childrenOf = ([, , ...children]: ElementNode): Node[] => children;
 
 type Footnote = { label: string; id: string; content: Node[]; refs: number };
 // A streaming parse reuses finished blocks from the last parse as they are, references already numbered and their

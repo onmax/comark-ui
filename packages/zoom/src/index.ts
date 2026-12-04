@@ -1,7 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { measure } from "./size.ts";
-import { isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, walk } from "../../../shared/nodes.ts";
 import { rawText } from "../../../shared/text.ts";
 
 export interface ZoomOptions {
@@ -76,8 +76,7 @@ function mark(
     }
     if (
       mark(
-        // SAFETY: an element node is [tag, attributes, ...children], so everything after index 1 is a child node.
-        node.slice(2) as Node[],
+        childrenOf(node),
         images,
         thumbnails,
         whole,
@@ -95,13 +94,11 @@ const pixels = (value: unknown) => {
   return parsed > 0 ? parsed : undefined;
 };
 
-function images(nodes: Node[], found: ElementNode[] = []) {
-  for (const node of nodes) {
-    if (!isElement(node)) continue;
+function images(nodes: Node[]) {
+  const found: ElementNode[] = [];
+  walk(nodes, (node) => {
     if (node[0] === "img" && node[1].src !== undefined) found.push(node);
-    // SAFETY: an element node is [tag, attributes, ...children], so everything after index 1 is a child node.
-    images(node.slice(2) as Node[], found);
-  }
+  });
   return found;
 }
 
