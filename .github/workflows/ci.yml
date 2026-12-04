@@ -136,5 +136,8 @@ jobs:
           name: packages
           path: packages
       - run: pnpm install --frozen-lockfile
+      # Without DejaVu the image's default monospace and sans-serif are WenQuanYi, so text measures narrower than on a desktop.
+      - name: Fonts
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends fonts-dejavu-core
       - name: End to end
         run: pnpm test:e2e
