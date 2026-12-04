@@ -10,9 +10,9 @@ declare global {
 }
 
 /**
- * Starts every `.ca-swipe` slider on the page: a drag anywhere on the pair moves the divider, the handle takes arrow
- * keys, and a click that doesn't drag still zooms. The handle is a focusable `role="separator"`, a window splitter, so
- * the motion layer, where the page runs it, bends its line past either edge and springs it back. Also lets a reader copy a screenshot with its
+ * Starts every `.ca-swipe` slider on the page: a drag anywhere on the pair moves the divider, and the handle takes
+ * arrow keys. The handle is a focusable `role="separator"`, a window splitter, so the motion layer, where the page
+ * runs it, bends its line past either edge and springs it back. Also lets a reader copy a screenshot with its
  * marks, by its Copy button, Control or Command+C, or the browser's menu on the image. Returns a function that stops it. The
  * function is self-contained: the HTML renderer inlines its source as a script, so it must not use anything from
  * outside its body.
@@ -99,14 +99,11 @@ export function start(): () => void {
     () => document.querySelectorAll(comparisons).forEach(scheduleFit),
     { signal },
   );
-  // A press that moves less than this is a click, which zooms.
+  // A press that moves less than this isn't a drag.
   const SLOP = 4;
 
   type Drag = { swipe: HTMLElement; id: number; x: number; moved: boolean };
   let drag: Drag | null = null;
-  // Whether the last press on each slider dragged. A browser may send that press's click late, even after the next
-  // press starts, so it's dropped when the click comes rather than on a timer.
-  const dragged = new WeakMap<HTMLElement, boolean>();
   const splits = new WeakMap<HTMLElement, number>();
 
   const swipeOf = (target: EventTarget | null) =>
@@ -165,25 +162,10 @@ export function start(): () => void {
     if (!drag || event.pointerId !== drag.id) return;
     const { swipe, moved } = drag;
     drag = null;
-    dragged.set(swipe, moved && event.type === "pointerup");
     if (moved) swipe.removeAttribute("data-dragging");
   };
   document.addEventListener("pointerup", release, { signal });
   document.addEventListener("pointercancel", release, { signal });
-
-  // Zoom skips a click that's already handled: the one ending a drag, and any on the handle, which is there to drag.
-  addEventListener(
-    "click",
-    (event) => {
-      const swipe = swipeOf(event.target);
-      if (!swipe) return;
-      const handle = event.target instanceof Element && event.target.closest(".ca-handle");
-      if (!handle && !dragged.get(swipe)) return;
-      dragged.delete(swipe);
-      event.preventDefault();
-    },
-    { capture: true, signal },
-  );
 
   // Firefox drags the image out of the page otherwise.
   document.addEventListener(
@@ -217,14 +199,6 @@ export function start(): () => void {
     { signal },
   );
 
-  // Zoom copies the slider without its tab stops; the handle needs its own back to move by key.
-  const focusable = () => {
-    for (const handle of document.querySelectorAll(".cz-dialog .ca-handle"))
-      handle.setAttribute("tabindex", "0");
-  };
-  document.addEventListener("comark-zoom:open", focusable, { signal });
-  document.addEventListener("comark-zoom:change", focusable, { signal });
-
   // Copying. The marks are HTML and SVG over a plain image, so the browser's own Copy Image leaves them out. The copy
   // paints the screenshot's figure as it rests on the page (image, marks, stamps, arrows, and notes) onto a canvas.
   const copying = "clipboard" in navigator && "ClipboardItem" in window;
@@ -245,14 +219,7 @@ export function start(): () => void {
     if (!(target instanceof Element)) return null;
     if (target.closest(".ca-zoom-tools")) return zoomed;
     if (target.closest(".cz-dialog"))
-      return zoomed &&
-        target.closest(
-          zoomed.matches(".ca-side") || zoomed.matches(".ca-swipe")
-            ? ".ca-swipe"
-            : ".ca-screenshot",
-        )
-        ? zoomed
-        : null;
+      return zoomed && target.closest(".ca-screenshot") ? zoomed : null;
     return target.closest<HTMLElement>(".ca-screenshot");
   };
   const keyOf = (figure: HTMLElement) => {
@@ -757,7 +724,7 @@ export function start(): () => void {
       const figure = own
         ? figureOf(target)
         : target?.matches(".cz-dialog")
-          ? figureOf(target.querySelector(".ca-screenshot, .ca-swipe"))
+          ? figureOf(target.querySelector(".ca-screenshot"))
           : null;
       if (!target || !figure) return;
       event.preventDefault();
@@ -776,15 +743,8 @@ export function start(): () => void {
     const focused = active?.closest(".ca-hide") ? ".ca-hide input" : active ? ".ca-copy" : null;
     zoomCopy?.remove();
     zoomCopy = null;
-    // A screenshot zooms its stage, inside the source that copy paints. Sliders zoom their pair, so use the first
-    // side as the screenshot source for the keyboard copy path.
-    zoomed =
-      item instanceof HTMLElement
-        ? (item.closest<HTMLElement>(".ca-screenshot") ??
-          (item.matches(".ca-swipe")
-            ? item.querySelector<HTMLElement>(".ca-side-before .ca-stage")
-            : null))
-        : null;
+    // A screenshot zooms its stage, inside the source that copy paints.
+    zoomed = item instanceof HTMLElement ? item.closest<HTMLElement>(".ca-screenshot") : null;
     // Zoom copies the figure as it was, a moment's "Copied" included; a thumbnail is a button and gets no button inside.
     for (const part of document.querySelectorAll(
       ".cz-thumb :is(.ca-copy,.ca-copy-status,.ca-hide)",

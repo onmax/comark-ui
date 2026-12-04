@@ -29,7 +29,7 @@ Fixed.
 - The two screenshots sit side by side, and on a narrow screen they show one at a time.
 - They zoom as one gallery.
 - Notes are numbered on from the first screenshot to the second.
-- A slider lays the pair in one frame, with a divider to drag.
+- A slider lays the pair in one frame, with a divider to drag. It stays in the text column and doesn't zoom.
 - Without the script, a slider's screenshots stack.
 
 ## Usage
@@ -51,7 +51,7 @@ Put exactly two [`screenshot`](/annotate/components/screenshot) blocks inside, t
 
 ### Title
 
-Use the `title` prop to say what the comparison shows. Side by side, it's the name screen readers read, and defaults to "Comparison". In a slider, it titles the zoomed view, and defaults to the screenshots' titles, such as "Before / After".
+Use the `title` prop to say what the comparison shows. Side by side, it's the name screen readers read, and defaults to "Comparison". In a slider, it names the pair for screen readers, and defaults to the screenshots' titles, such as "Before / After".
 
 ```md
 ::compare{title="Toolbar alignment"}
@@ -65,7 +65,7 @@ Use the `title` prop to say what the comparison shows. Side by side, it's the na
 
 ### Slider
 
-Use the `mode` prop set to `slider` to lay the two screenshots in one frame, Before left of a divider and After right of it. Use it for a small change in one spot, so the reader sees it at full width.
+Use the `mode` prop set to `slider` to lay the two screenshots in one frame, Before left of a divider and After right of it. Use it for a small change in one spot. The slider is as wide as a single screenshot, in the text column, and doesn't open the zoomed view.
 
 ::example
 ```md
@@ -86,7 +86,6 @@ Use the `mode` prop set to `slider` to lay the two screenshots in one frame, Bef
 ::
 
 - Drag anywhere on the pair to move the divider, or focus its handle and use the arrow keys.
-- A click that doesn't drag zooms the pair.
 - Side notes join the numbered list.
 
 ### Ink
@@ -139,13 +138,13 @@ Side by side, a note with `side="left"` or `side="right"` joins the numbered lis
 
 Side by side, the pair is a carousel region named by its `title`. Each screenshot is a slide, such as "1 of 2", and a tab stop that opens the [zoomed view](/zoom).
 
-In a slider, the pair is one tab stop that zooms. Its divider is a slider named "Divider between Before and After", with a value such as "Before 50%, After 50%". It takes the arrow keys on the page and in the zoomed view.
+In a slider, the pair is a group named by its `title`, and its divider is the only tab stop. The divider is a slider named "Divider between Before and After", with a value such as "Before 50%, After 50%". It takes the arrow keys.
 
 ### Keyboard interactions
 
 | Key | Description |
 | --- | --- |
-| `Enter`, `Space` | Opens the focused screenshot, or the slider's pair, in the zoomed view. |
+| `Enter`, `Space` | Opens the focused screenshot in the zoomed view. |
 | `ArrowLeft`, `ArrowRight` | Side by side, moves to the other screenshot when they show one at a time, and in the zoomed view. |
 | `ArrowLeft`, `ArrowDown` | On the slider's divider, moves it 5% left. |
 | `ArrowRight`, `ArrowUp` | On the slider's divider, moves it 5% right. |
@@ -158,7 +157,7 @@ In a slider, the pair is one tab stop that zooms. Its divider is a slider named 
 
 | Prop | Default | Description |
 | --- | --- | --- |
-| `title` | "Comparison" | What the comparison shows. Screen readers read it side by side. In a slider, it titles the zoomed view, and defaults to the screenshots' titles joined by " / ". |
+| `title` | "Comparison" | What the comparison shows. Screen readers read it side by side. In a slider, it names the pair, and defaults to the screenshots' titles joined by " / ". |
 | `mode` | `columns` | `columns` puts the screenshots side by side. `slider` lays one over the other with a divider to drag. |
 | `ink` | — | The color of every mark and note in both screenshots that doesn't set its own. A screenshot's own `ink` wins. |
 | `id` | — | An id for the comparison, such as `#fig-toolbar`, that links and [comark-xref](/xref) references point at. |
