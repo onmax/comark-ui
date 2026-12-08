@@ -42,7 +42,7 @@ export const TocRail = defineComponent({
     onBeforeUnmount(() => stop?.());
     return () =>
       h("nav", { class: "cto cto-rail", "aria-label": props.title }, [
-        h("p", { class: "cto-title" }, props.title),
+        h("button", { type: "button", class: "cto-title", "aria-expanded": "true" }, props.title),
         slots.default?.(),
       ]);
   },

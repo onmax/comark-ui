@@ -104,7 +104,7 @@ describe("comark-outline", () => {
     it('adds an "On this page" outline after the document, with the script once', async () => {
       const html = (await withRail(`${page}\n\n::toc\n::`)).replace(/>\s+</g, "><");
       expect(html).toContain(
-        '<nav class="cto cto-rail" aria-label="On this page"><p class="cto-title">On this page</p><ul>',
+        '<nav class="cto cto-rail" aria-label="On this page"><button type="button" class="cto-title" aria-expanded="true">On this page</button><ul>',
       );
       expect(html).toContain(
         '<li><a href="#usage-now">Usage now</a><ul><li><a href="#options">Options</a></li>',
@@ -143,7 +143,7 @@ describe("comark-outline", () => {
       });
       const [, list] = (await rail(page, custom)) ?? [];
       expect(list).toBe(
-        '<p class="cto-title">Sections</p><ul><li><a href="#install">Install</a></li><li><a href="#usage-now">Usage now</a></li><li><a href="#faq">FAQ</a></li></ul>',
+        '<button type="button" class="cto-title" aria-expanded="true">Sections</button><ul><li><a href="#install">Install</a></li><li><a href="#usage-now">Usage now</a></li><li><a href="#faq">FAQ</a></li></ul>',
       );
       expect(await custom(page)).toContain('aria-label="Sections"');
     });

@@ -405,6 +405,37 @@ test("keyboard focus remains visible at the fade boundary", async ({ page }) => 
   expect(await list(page).evaluate((ul) => getComputedStyle(ul).maskImage)).toBe("none");
 });
 
+test("the title folds a long outline down to itself, and the site remembers it", async ({
+  page,
+}) => {
+  // Served from a page of its own, so the reader's choice has storage to go in.
+  const html = `<!doctype html><meta charset="utf-8"><style>body{margin:0}main{width:46rem;margin:auto}</style><main>${await render(long)}</main>`;
+  await page.route("https://comark.test/*", (route) =>
+    route.fulfill({ contentType: "text/html", body: html }),
+  );
+  await page.setViewportSize({ width: 1743, height: 1034 });
+  await page.goto("https://comark.test/one");
+  const title = page.getByRole("button", { name: "On this page" });
+  await expect(title).toHaveAttribute("aria-expanded", "true");
+  await title.click();
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+  await expect(list(page)).toBeHidden();
+  expect((await box(page, ".cto-rail")).height).toBeLessThan(40);
+
+  await page.goto("https://comark.test/two");
+  await expect(page.getByRole("button", { name: "On this page" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(list(page)).toBeHidden();
+
+  await page.getByRole("button", { name: "On this page" }).press("Enter");
+  await expect(list(page)).toBeVisible();
+  await expect(page.locator(".cto-rail a[aria-current]")).toBeInViewport();
+  await page.reload();
+  await expect(list(page)).toBeVisible();
+});
+
 // The shape of a long paper: numbered sections, an appendix with one wide table of estimates, and more sections and the
 // references after it, long enough that the table is off screen at the top, the middle, and the last heading.
 const estimates = [
