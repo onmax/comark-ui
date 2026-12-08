@@ -126,6 +126,8 @@ The plugin adds the outline at the end of the document, as a `nav` that looks li
 
 A long outline runs to the bottom of the window, and its links scroll under the title. The list fades out at the bottom while more links sit below, and it scrolls the section being read a third of the way down when it would leave the list's view, unless the reader is pointing at the list. A short outline ends after its last link.
 
+The title is a button that folds the list down to itself and opens it again. The site remembers the choice in `localStorage`, under `comark-outline:folded`, so the outline stays folded on the next page and after a reload.
+
 The outline shows only where it fits, so phones and narrow windows don't get it, and it never prints. A click scrolls to the heading, smoothly unless the reader asks for reduced motion.
 
 | Option | Default | Description |

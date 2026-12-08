@@ -41,7 +41,7 @@ const rail: NodeHandler = async ([, attrs, ...children], state) => {
   const title = attr(rawText(attrs.title));
   const list = (await Promise.all(children.map((child) => state.one(child, state)))).join("");
   const script = scriptTag(state);
-  return `${styles(state)}<nav class="cto cto-rail" aria-label="${title}"><p class="cto-title">${title}</p>${list}</nav>${script}`;
+  return `${styles(state)}<nav class="cto cto-rail" aria-label="${title}"><button type="button" class="cto-title" aria-expanded="true">${title}</button>${list}</nav>${script}`;
 };
 
 /**

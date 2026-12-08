@@ -70,7 +70,7 @@ describe("comark-outline side outline renderers", async () => {
 
   it("renders the outline as a nav in HTML", () => {
     expect(expected).toMatch(
-      /^<nav class="cto cto-rail" aria-label="On this page"><p class="cto-title">On this page<\/p><ul><li><a href="#install-run">Install & run<\/a>/,
+      /^<nav class="cto cto-rail" aria-label="On this page"><button type="button" class="cto-title" aria-expanded="true">On this page<\/button><ul><li><a href="#install-run">Install & run<\/a>/,
     );
   });
 

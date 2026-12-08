@@ -48,6 +48,19 @@ export function start(): () => void {
   const rail = () => document.querySelector<HTMLElement>(".cto-rail");
   // Only the list scrolls, under the title.
   const list = (nav: HTMLElement) => nav.querySelector<HTMLElement>(":scope > ul");
+  // The title folds the list away, and the reader's choice holds on every page of the site. Where storage is off, as in
+  // a sandboxed frame, it holds until the page reloads.
+  const FOLDED = "comark-outline:folded";
+  let folded = false;
+  try {
+    folded = localStorage.getItem(FOLDED) === "1";
+  } catch {
+    // Storage is off.
+  }
+  function fold(nav: HTMLElement) {
+    nav.toggleAttribute("data-folded", folded);
+    nav.querySelector(":scope > .cto-title")?.setAttribute("aria-expanded", String(!folded));
+  }
   const reserve = (on: boolean) => root.toggleAttribute("data-comark-rail", on);
   const length = (value: string) => {
     const number = parseFloat(value) || 0;
@@ -149,7 +162,7 @@ export function start(): () => void {
         : link.removeAttribute("aria-current"),
     );
     const link = links[current];
-    if (link && link !== marked && nav.hasAttribute("data-fits")) {
+    if (link && link !== marked && !folded && nav.hasAttribute("data-fits")) {
       marked = link;
       follow(nav, link);
     }
@@ -233,6 +246,7 @@ export function start(): () => void {
       observed = parent;
     }
     if (!nav) return;
+    fold(nav);
     place(nav);
     mark(nav);
     fade(nav);
@@ -276,6 +290,26 @@ export function start(): () => void {
   document.addEventListener(
     "click",
     (event) => {
+      const title =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>(".cto-rail > .cto-title")
+          : null;
+      const folding = title?.parentElement;
+      if (folding) {
+        folded = !folded;
+        try {
+          if (folded) localStorage.setItem(FOLDED, "1");
+          else localStorage.removeItem(FOLDED);
+        } catch {
+          // Storage is off.
+        }
+        fold(folding);
+        marked = null;
+        mark(folding);
+        fade(folding);
+        clear(folding);
+        return;
+      }
       const link =
         event.target instanceof Element
           ? event.target.closest<HTMLAnchorElement>(".cto-rail a[href^='#']")

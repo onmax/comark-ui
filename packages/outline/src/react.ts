@@ -32,7 +32,11 @@ export function TocRail({ title, children }: RailAttributes & { children?: React
   return createElement(
     "nav",
     { className: "cto cto-rail", "aria-label": title },
-    createElement("p", { className: "cto-title" }, title),
+    createElement(
+      "button",
+      { type: "button", className: "cto-title", "aria-expanded": "true" },
+      title,
+    ),
     children,
   );
 }

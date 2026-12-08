@@ -11,6 +11,6 @@
 </script>
 
 <nav class="cto cto-rail" aria-label={title}>
-  <p class="cto-title">{title}</p>
+  <button type="button" class="cto-title" aria-expanded="true">{title}</button>
   {@render children?.()}
 </nav>
