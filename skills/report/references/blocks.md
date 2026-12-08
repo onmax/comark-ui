@@ -192,8 +192,13 @@ A host renders the report only after you publish it, and a private page may need
 ```sh
 mkdir -p tmp/report-render && cd tmp/report-render
 echo '{ "private": true, "type": "module" }' > package.json
-pnpm add --ignore-workspace comark @comark/html comark-ui playwright
+version=$(npm view comark-ui version) &&
+  pnpm add --ignore-workspace "comark-ui@$version" playwright \
+    "comark@$(npm view "comark-ui@$version" peerDependencies.comark)" \
+    "@comark/html@$(npm view "comark-ui@$version" peerDependencies.@comark/html)"
 node ../../render.mjs ../../report.md out
 ```
+
+The `comark` and `@comark/html` ranges come from the peer ranges of the `comark-ui` you install. An unpinned `comark` can resolve to a release that `comark-ui` doesn't support yet, and the render then fails with `ERR_MODULE_NOT_FOUND`. If the project already uses Comark UI, use its exact installed version in place of `$(npm view comark-ui version)`.
 
 Without its own `package.json`, pnpm walks up to the repository's and can fail on its catalog. The script writes `out/report.html` and screenshots at 900px wide, 1600px tall each: `report-closed-*.png` as the reader first sees it, and `report-open-*.png` with every fold open. When Playwright has no browser downloaded, it uses the newest Chromium in `~/.cache/ms-playwright`.
