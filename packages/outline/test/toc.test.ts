@@ -120,7 +120,7 @@ describe("comark-outline", () => {
     it("fades out over a wide block it has no column beside, at once under reduced motion", async () => {
       const html = await withRail(page);
       expect(html).toContain(
-        ".cto-rail[data-covered]:not(:has(a:focus-visible)){visibility:hidden;opacity:0;pointer-events:none}",
+        ".cto-rail[data-covered]:not(:has(:is(.cto-title,a):focus-visible)){visibility:hidden;opacity:0;pointer-events:none}",
       );
       expect(html).toContain(
         "@media (prefers-reduced-motion:no-preference){.cto-rail{transition:opacity .15s,visibility .15s}}",

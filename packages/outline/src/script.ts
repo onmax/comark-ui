@@ -307,6 +307,7 @@ export function start(): () => void {
         marked = null;
         mark(folding);
         fade(folding);
+        clear(folding);
         return;
       }
       const link =

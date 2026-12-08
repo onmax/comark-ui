@@ -541,3 +541,51 @@ test("the outline stays visible over a wide table while a link has keyboard focu
   await expect(rail).toHaveAttribute("data-covered");
   await expect(rail).toBeVisible();
 });
+
+test("reopening the outline with a mouse makes way for a wide table immediately", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const rail = page.locator(".cto-rail");
+  const title = rail.getByRole("button", { name: "On this page" });
+  await title.click();
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+  const table = page.locator("main > [data-wide]");
+  const gap = (await box(page, ".cto-rail")).bottom + 32;
+  await table.evaluate(async (block, top) => {
+    window.scrollBy(0, block.getBoundingClientRect().top - top);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  }, gap);
+  expect(await reserved(page)).toBe(false);
+  expect(await overlaps(page)).toBe(false);
+
+  await title.click();
+  expect(await overlaps(page)).toBe(true);
+  await expect(rail).toHaveAttribute("data-covered");
+  await expect(rail).toBeHidden();
+});
+
+test("the outline title keeps keyboard focus over a wide table even when folded", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const rail = page.locator(".cto-rail");
+  const title = rail.getByRole("button", { name: "On this page" });
+  await rail.getByRole("link").first().focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(rail.locator(".cto-title:focus-visible")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+
+  await page.locator("main > [data-wide]").evaluate((block) => block.scrollIntoView());
+  await expect(rail).toHaveAttribute("data-covered");
+  await expect(title).toBeVisible();
+  await expect(title).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveAttribute("aria-expanded", "true");
+  await expect(title).toBeVisible();
+  await expect(title).toBeFocused();
+});
