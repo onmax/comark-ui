@@ -1,10 +1,11 @@
 import type { ElementNode, Node } from "comark";
 import { PLATFORM, PLATFORMS, isPlatform, type Platform } from "./platforms.ts";
 import {
+  avatarOf,
   contentOf,
   initialOf,
-  isPicture,
   list,
+  mediaGrid,
   props,
   timeNode,
   type Issue,
@@ -110,11 +111,12 @@ function readMessage(
       rule: "comark/social/missing-sender",
       message: `${name} has no \`from\`, so it shows on the left with no name. Write who sent it, such as \`from="Ada"\`.`,
     });
-  const avatar = text(attrs.avatar);
-  if (avatar && !isPicture(avatar))
+  const writtenAvatar = text(attrs.avatar);
+  const avatar = writtenAvatar ? avatarOf(writtenAvatar)?.src : undefined;
+  if (writtenAvatar && !avatar)
     issues.push({
       rule: "comark/social/invalid-url",
-      message: `${name}: \`avatar\` is "${avatar}", which isn't a picture's address, so the message shows the sender's initial. Write an https address, a path, or a \`data:image/\` URI.`,
+      message: `${name}: \`avatar\` is "${writtenAvatar}", which isn't a picture's address or an account, so the message shows the sender's initial. Write an https address, a path, a \`data:image/\` URI, \`@login\` for a GitHub account, or \`x:handle\` for an account on any network unavatar.io knows.`,
     });
   const writtenTime = text(attrs.time);
   const time = writtenTime ? sentAt(writtenTime, look) : undefined;
@@ -126,7 +128,7 @@ function readMessage(
   const body = readBody(contentOf(node), { platform, host: "" });
   return {
     from,
-    ...(avatar && isPicture(avatar) ? { avatar } : {}),
+    ...(avatar ? { avatar } : {}),
     ...(time ? { time } : {}),
     text: body.text,
     media: body.media,
@@ -187,15 +189,7 @@ export function drawConversation(chat: Conversation, look: Look): ElementNode | 
       ...(message.text.length
         ? [["div", { class: "csl-text" }, ...message.text] satisfies ElementNode]
         : []),
-      ...(message.media.length
-        ? [
-            [
-              "div",
-              { class: "csl-media", "data-count": String(Math.min(message.media.length, 4)) },
-              ...message.media,
-            ] satisfies ElementNode,
-          ]
-        : []),
+      ...(message.media.length ? [mediaGrid(message.media, look.zoomGallery)] : []),
     ];
     const body: Node[] = [];
     if (showSenders && start && !mine && message.from)

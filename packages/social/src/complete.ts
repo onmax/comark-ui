@@ -39,7 +39,7 @@ async function inlinePictures(
       }),
     );
   };
-  if (post.avatar && /^https?:/i.test(post.avatar))
+  if (post.avatar && !post.accountAvatar && /^https?:/i.test(post.avatar))
     picture(post.avatar, AVATAR_LIMIT, "the avatar", (src) => (post.avatar = src));
   if (fetched)
     for (const node of post.media) {

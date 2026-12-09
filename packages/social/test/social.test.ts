@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import chips, { components as chipComponents } from "comark-chips/html";
+import zoom, { components as zoomComponents } from "comark-zoom/html";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import social, { components, type SocialOptions } from "../src/html.ts";
 import { fetchPost } from "../src/index.ts";
@@ -135,6 +136,50 @@ describe("::post", () => {
     );
   });
 
+  it("zooms a post's pictures as one gallery, even where comark-zoom leaves images alone", async () => {
+    const document = await parseMarkdown(
+      '::post{author="Ada"}\n![One](https://example.com/1.png)\n![Two](https://example.com/2.png){zoom=false}\n::\n\n::post{author="Ada"}\n![Alone](https://example.com/3.png)\n::',
+      { plugins: [social({ now: NOW }), zoom({ images: false, size: false })] },
+    );
+    const html = await renderHtmlFromDocument(document, {
+      components: { ...components, ...zoomComponents },
+    });
+    expect(html).toMatch(
+      /<img src="https:\/\/example.com\/1.png" alt="One" data-zoom="" tabindex="0"/,
+    );
+    expect(html).not.toMatch(/<img src="https:\/\/example.com\/2.png"[^>]*data-zoom/);
+    expect(html).not.toMatch(/<img src="https:\/\/example.com\/3.png"[^>]*data-zoom/);
+    expect(html).toContain("<script");
+  });
+
+  it.each([true, false])(
+    "only enables message galleries when zoom follows social (%s)",
+    async (active) => {
+      const pictures = [
+        '::conversation{me="Ada"}',
+        ':::message{from="Grace"}',
+        '![One](/1.png){tabindex="-1"}',
+        "![Two](/2.png){zoom=false}",
+        "![Three](/3.png)",
+        ":::",
+        "::",
+      ].join("\n");
+      const authoring = social();
+      const runtime = zoom({ images: false, size: false });
+      const document = await parseMarkdown(pictures, {
+        plugins: active ? [authoring, runtime] : [runtime, authoring],
+      });
+      const html = await renderHtmlFromDocument(document, {
+        components: { ...components, ...zoomComponents },
+      });
+      expect(html).toMatch(/<img src="\/1.png"[^>]*tabindex="-1"/);
+      expect(html).not.toMatch(/<img src="\/2.png"[^>]*(?:data-zoom|tabindex)/);
+      expect(/<img src="\/3.png"[^>]*data-zoom="" tabindex="0"/.test(html)).toBe(active);
+      expect(html.includes('data-zoom-gallery=""')).toBe(active);
+      expect(html.includes("<script")).toBe(active);
+    },
+  );
+
   it("draws a nested post as the quote, without counts", async () => {
     const { html } = await render(
       '::post{platform="x" author="Ada" likes="1"}\nThis.\n\n:::post{author="Grace" handle="grace" likes="50"}\nOriginal\n:::\n::',
@@ -158,6 +203,32 @@ describe("::post", () => {
       /<img class="csl-avatar" src="https:\/\/example.com\/ada.png" alt="" width="40" height="40" data-zoom="false"/,
     );
     expect(requests).toEqual([]);
+  });
+
+  it("takes an account for the avatar: @login on GitHub, provider:name through unavatar.io", async () => {
+    const { html, meta } = await render(
+      [
+        '::post{author="Ada" avatar="@ada"}\nHi\n::',
+        '::post{platform="x" author="Max" avatar="x:_onmax"}\nHi\n::',
+        '::conversation{me="Ada"}\n:::message{from="Grace" avatar="bluesky:grace.bsky.social"}\nHi\n:::\n::',
+      ].join("\n\n"),
+    );
+    expect(meta.issues).toEqual([]);
+    expect(html).toContain('<img class="csl-avatar" src="https://github.com/ada.png?size=96"');
+    expect(html).toContain('<img class="csl-avatar" src="https://unavatar.io/x/_onmax"');
+    expect(html).toContain(
+      '<img class="csl-avatar" src="https://unavatar.io/bluesky/grace.bsky.social"',
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it("takes a federated Mastodon account for post and message avatars", async () => {
+    const { html, meta } = await render(
+      '::post{author="Ada" avatar="mastodon:ada@example.social"}\nHi\n::\n\n::conversation{me="Ada"}\n:::message{from="Grace" avatar="mastodon:grace@example.social"}\nHi\n:::\n::',
+    );
+    expect(html).toContain('src="https://unavatar.io/mastodon/ada%40example.social"');
+    expect(html).toContain('src="https://unavatar.io/mastodon/grace%40example.social"');
+    expect(meta.issues ?? []).toEqual([]);
   });
 
   it("keeps links and mentions plain where comark-chips runs", async () => {
@@ -323,7 +394,7 @@ describe("::conversation", () => {
     expect(meta.issues).toEqual([
       "`::conversation` 1: `color` isn't a prop of `::conversation`, so it's ignored. Use `me`, `platform`, `title`, or `request`.",
       '`::conversation` 1: `platform` is "myspace", which comark-social doesn\'t know, so the conversation shows a globe for its logo. Write `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, `slack`, `teams`, or `generic`, or leave it out.',
-      "`::conversation` 1, message 1: `avatar` is \"javascript:alert(1)\", which isn't a picture's address, so the message shows the sender's initial. Write an https address, a path, or a `data:image/` URI.",
+      "`::conversation` 1, message 1: `avatar` is \"javascript:alert(1)\", which isn't a picture's address or an account, so the message shows the sender's initial. Write an https address, a path, a `data:image/` URI, `@login` for a GitHub account, or `x:handle` for an account on any network unavatar.io knows.",
       '`::conversation` 1, message 1: `time` is "soon", which isn\'t a date, so it shows as written. Write an ISO date such as 2026-11-28 or 2026-11-28T09:30:00Z.',
       '`::conversation` 1, message 2 has no `from`, so it shows on the left with no name. Write who sent it, such as `from="Ada"`.',
       "`::conversation` 1 holds a `p` outside its messages, and a conversation draws only its `:::message` blocks, so it's left out. Put the words in a `:::message`, or move them out of the conversation.",
@@ -347,6 +418,25 @@ describe("::conversation", () => {
 });
 
 describe("fetch", () => {
+  it.each([
+    ["@ada", "https://github.com/ada.png?size=96", "411"],
+    ["x:ada", "https://unavatar.io/x/ada", "412"],
+  ])(
+    "leaves the account avatar %s for the browser even when fetching the post",
+    async (avatar, src, id) => {
+      const url = `https://x.com/ada/status/${id}`;
+      const api = `https://api.fxtwitter.com/i/status/${id}`;
+      answers.set(api, json({ tweet: { url, text: "Hi", author: { name: "Ada" } } }));
+      const { html, meta } = await render(`::post{url="${url}" avatar="${avatar}"}\n::`, {
+        fetch: true,
+      });
+      expect(html).toContain('<span class="csl-name">Ada</span>');
+      expect(html).toContain(`<img class="csl-avatar" src="${src}"`);
+      expect(requests).toEqual([api]);
+      expect(meta.issues ?? []).toEqual([]);
+    },
+  );
+
   it("keeps non-allowlisted status and image destinations off the default transport", async () => {
     await expect(fetchPost("https://mastodon.example/@ada/123")).rejects.toThrow(
       "require a host-provided request transport",
