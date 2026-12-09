@@ -31,8 +31,8 @@ export type SocialMeta = {
 export interface SocialOptions {
   /**
    * Fills each `::post{url}` on X, Bluesky, or Mastodon from the platform's public API while parsing, and inlines its
-   * avatar and pictures, so the page asks no one for them. Written props win. Default `false`: a post shows only what's
-   * written, and parsing makes no request.
+   * avatar and pictures, except account shorthand avatars, which the reader's browser loads. Written props win.
+   * Default `false`: a post shows only what's written, and parsing makes no request.
    */
   fetch?: boolean;
   /** Egress-enforcing transport for every API and image request, including redirects. Required for Mastodon. */
@@ -87,11 +87,11 @@ export default defineComarkPlugin<SocialOptions | void, SocialMeta>((options) =>
     async post(state) {
       const { tree } = state;
       const data = dataOf(tree);
-      const registered = (name: string) =>
-        Boolean(state.options.plugins?.some((plugin) => plugin.name === name));
+      const plugins = state.options.plugins?.map((plugin) => plugin.name) ?? [];
       const look: Look = {
-        chips: registered("comark-chips"),
-        references: registered("comark-github-references"),
+        chips: plugins.includes("comark-chips"),
+        references: plugins.includes("comark-github-references"),
+        zoomGallery: plugins.indexOf("comark-zoom") > plugins.indexOf("comark-social"),
         locale: settings.locale,
         timeZone: settings.timeZone,
         now: settings.now,

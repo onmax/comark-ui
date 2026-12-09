@@ -132,7 +132,7 @@ describe("::post", () => {
     expect(html).toContain('<a href="https://bsky.app/hashtag/parsers">#parsers</a>');
     expect(html).toContain('<a href="https://example.com/n">the notes</a>');
     expect(html).toMatch(
-      /<div class="csl-media" data-count="2" data-zoom-gallery=""><img src="https:\/\/example.com\/1.png" alt="One" data-zoom="" tabindex="0"\s*\/?><img src="https:\/\/example.com\/2.png" alt="Two" data-zoom="" tabindex="0"\s*\/?><\/div>/,
+      /<div class="csl-media" data-count="2"><img src="https:\/\/example.com\/1.png" alt="One"\s*\/?><img src="https:\/\/example.com\/2.png" alt="Two"\s*\/?><\/div>/,
     );
   });
 
@@ -151,6 +151,34 @@ describe("::post", () => {
     expect(html).not.toMatch(/<img src="https:\/\/example.com\/3.png"[^>]*data-zoom/);
     expect(html).toContain("<script");
   });
+
+  it.each([true, false])(
+    "only enables message galleries when zoom follows social (%s)",
+    async (active) => {
+      const pictures = [
+        '::conversation{me="Ada"}',
+        ':::message{from="Grace"}',
+        '![One](/1.png){tabindex="-1"}',
+        "![Two](/2.png){zoom=false}",
+        "![Three](/3.png)",
+        ":::",
+        "::",
+      ].join("\n");
+      const authoring = social();
+      const runtime = zoom({ images: false, size: false });
+      const document = await parseMarkdown(pictures, {
+        plugins: active ? [authoring, runtime] : [runtime, authoring],
+      });
+      const html = await renderHtmlFromDocument(document, {
+        components: { ...components, ...zoomComponents },
+      });
+      expect(html).toMatch(/<img src="\/1.png"[^>]*tabindex="-1"/);
+      expect(html).not.toMatch(/<img src="\/2.png"[^>]*(?:data-zoom|tabindex)/);
+      expect(/<img src="\/3.png"[^>]*data-zoom="" tabindex="0"/.test(html)).toBe(active);
+      expect(html.includes('data-zoom-gallery=""')).toBe(active);
+      expect(html.includes("<script")).toBe(active);
+    },
+  );
 
   it("draws a nested post as the quote, without counts", async () => {
     const { html } = await render(
@@ -192,6 +220,15 @@ describe("::post", () => {
       '<img class="csl-avatar" src="https://unavatar.io/bluesky/grace.bsky.social"',
     );
     expect(requests).toEqual([]);
+  });
+
+  it("takes a federated Mastodon account for post and message avatars", async () => {
+    const { html, meta } = await render(
+      '::post{author="Ada" avatar="mastodon:ada@example.social"}\nHi\n::\n\n::conversation{me="Ada"}\n:::message{from="Grace" avatar="mastodon:grace@example.social"}\nHi\n:::\n::',
+    );
+    expect(html).toContain('src="https://unavatar.io/mastodon/ada%40example.social"');
+    expect(html).toContain('src="https://unavatar.io/mastodon/grace%40example.social"');
+    expect(meta.issues ?? []).toEqual([]);
   });
 
   it("keeps links and mentions plain where comark-chips runs", async () => {
@@ -381,6 +418,25 @@ describe("::conversation", () => {
 });
 
 describe("fetch", () => {
+  it.each([
+    ["@ada", "https://github.com/ada.png?size=96", "411"],
+    ["x:ada", "https://unavatar.io/x/ada", "412"],
+  ])(
+    "leaves the account avatar %s for the browser even when fetching the post",
+    async (avatar, src, id) => {
+      const url = `https://x.com/ada/status/${id}`;
+      const api = `https://api.fxtwitter.com/i/status/${id}`;
+      answers.set(api, json({ tweet: { url, text: "Hi", author: { name: "Ada" } } }));
+      const { html, meta } = await render(`::post{url="${url}" avatar="${avatar}"}\n::`, {
+        fetch: true,
+      });
+      expect(html).toContain('<span class="csl-name">Ada</span>');
+      expect(html).toContain(`<img class="csl-avatar" src="${src}"`);
+      expect(requests).toEqual([api]);
+      expect(meta.issues ?? []).toEqual([]);
+    },
+  );
+
   it("keeps non-allowlisted status and image destinations off the default transport", async () => {
     await expect(fetchPost("https://mastodon.example/@ada/123")).rejects.toThrow(
       "require a host-provided request transport",
@@ -539,7 +595,7 @@ describe("fetch", () => {
     expect(html).toContain(
       '<a href="https://example.com/notes/2026/parser">example.com/notes/2026/parser</a>',
     );
-    expect(html).toContain('<div class="csl-media" data-count="2" data-zoom-gallery="">');
+    expect(html).toContain('<div class="csl-media" data-count="2">');
   });
 
   it("inlines an official Bluesky video thumbnail after its CDN redirect", async () => {

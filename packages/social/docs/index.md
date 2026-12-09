@@ -155,7 +155,7 @@ Mastodon calls them boosts and favourites.
 
 ### Pictures
 
-Put images in a paragraph of their own to show them in a grid under the text, up to four in view. With [comark-zoom](/zoom), a click opens one, and the zoomed view pages through the post's other pictures with arrows and a strip, like a carousel's. A video shows its thumbnail with a play badge: with `fetch`, or when you write the thumbnail as `![Video](still.jpg){video}`.
+Put images in a paragraph of their own to show them in a grid under the text, up to four in view. With [comark-zoom](/zoom), a click opens one, and the zoomed view pages through the post's other pictures with arrows and a strip, like a carousel's. When registering plugins individually, put `social()` before `zoom()` to enable galleries, even with `zoom({ images: false })`. Use `{zoom=false}` to leave an image out. A video shows its thumbnail with a play badge: with `fetch`, or when you write the thumbnail as `![Video](still.jpg){video}`.
 
 ::example
 ```md
@@ -377,7 +377,7 @@ const markdown = await threadMarkdown(posts);
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `fetch` | `false` | Fills each post with a `url` on X, Bluesky, or Mastodon from the platform while parsing, and inlines its avatar and pictures. |
+| `fetch` | `false` | Fills each post with a `url` on X, Bluesky, or Mastodon from the platform while parsing, and inlines its avatar and pictures. Account shorthand avatars still load in the reader's browser. |
 | `request` | built-in allowlist | A host-provided HTTPS transport that enforces egress policy and does not follow redirects itself. Required for federated Mastodon hosts. |
 | `maxImageSize` | `500000` | The largest picture, in bytes, a fetch inlines. A larger one keeps its address. |
 | `locale` | `en-US` | A BCP 47 tag for the dates and counts. |

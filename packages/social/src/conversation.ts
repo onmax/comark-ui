@@ -112,7 +112,7 @@ function readMessage(
       message: `${name} has no \`from\`, so it shows on the left with no name. Write who sent it, such as \`from="Ada"\`.`,
     });
   const writtenAvatar = text(attrs.avatar);
-  const avatar = writtenAvatar ? avatarOf(writtenAvatar) : undefined;
+  const avatar = writtenAvatar ? avatarOf(writtenAvatar)?.src : undefined;
   if (writtenAvatar && !avatar)
     issues.push({
       rule: "comark/social/invalid-url",
@@ -189,7 +189,7 @@ export function drawConversation(chat: Conversation, look: Look): ElementNode | 
       ...(message.text.length
         ? [["div", { class: "csl-text" }, ...message.text] satisfies ElementNode]
         : []),
-      ...(message.media.length ? [mediaGrid(message.media)] : []),
+      ...(message.media.length ? [mediaGrid(message.media, look.zoomGallery)] : []),
     ];
     const body: Node[] = [];
     if (showSenders && start && !mine && message.from)

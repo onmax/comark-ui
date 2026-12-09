@@ -31,6 +31,7 @@ export interface Post {
   author?: string;
   handle?: string;
   avatar?: string;
+  accountAvatar?: true;
   time?: string;
   counts: Partial<Record<Count, number>>;
   text: Node[];
@@ -106,26 +107,29 @@ export function isPicture(value: string) {
 // An avatar can name an account instead of a picture, as comark-chips' does: `@login` on GitHub, or `provider:name` on
 // any network unavatar.io knows, such as `x:jack` or `bluesky:jay.bsky.team`.
 const GITHUB = /^@([a-z\d][a-z\d-]{0,38})$/i;
-const ACCOUNT = /^([a-z][a-z\d-]*):([\w.-]+)$/i;
+const ACCOUNT = /^([a-z][a-z\d-]*):([\w.-]+(?:@[\w.-]+)?)$/i;
 
 /** The picture an `avatar` prop names: an account's, or the address as written. Undefined when it names neither. */
-export function avatarOf(value: string): string | undefined {
+export function avatarOf(value: string): { src: string; account?: true } | undefined {
   const login = GITHUB.exec(value)?.[1];
-  if (login) return `https://github.com/${login}.png?size=96`;
-  if (isPicture(value)) return value;
+  if (login) return { src: `https://github.com/${login}.png?size=96`, account: true };
+  if (isPicture(value)) return { src: value };
   const [, provider, name] = ACCOUNT.exec(value) ?? [];
   if (!provider || !name) return undefined;
-  return provider.toLowerCase() === "github"
-    ? `https://github.com/${name}.png?size=96`
-    : `https://unavatar.io/${provider.toLowerCase()}/${encodeURIComponent(name)}`;
+  const network = provider.toLowerCase();
+  if (network === "github")
+    return name.includes("@")
+      ? undefined
+      : { src: `https://github.com/${name}.png?size=96`, account: true };
+  return { src: `https://unavatar.io/${network}/${encodeURIComponent(name)}`, account: true };
 }
 
 /**
  * A post's or message's pictures as a grid. Several zoom with comark-zoom as one gallery, paged with the zoomed view's
  * arrows and strip like a carousel, so they're marked here, as a `::gallery`'s are, even where `zoom({ images: false })`.
  */
-export function mediaGrid(media: ElementNode[]): ElementNode {
-  const gallery = media.length > 1;
+export function mediaGrid(media: ElementNode[], zoom: boolean | undefined): ElementNode {
+  const gallery = zoom && media.length > 1;
   return [
     "div",
     {
@@ -134,8 +138,8 @@ export function mediaGrid(media: ElementNode[]): ElementNode {
       ...(gallery ? { "data-zoom-gallery": "" } : {}),
     },
     ...media.map(([tag, attrs, ...children]): ElementNode =>
-      gallery && tag === "img" && !("data-zoom" in attrs)
-        ? [tag, { ...attrs, "data-zoom": "", tabindex: "0" }, ...children]
+      gallery && tag === "img" && !("data-zoom" in attrs) && !(":data-zoom" in attrs)
+        ? [tag, { ...attrs, "data-zoom": "" }, ...children]
         : [tag, attrs, ...children],
     ),
   ];
@@ -164,7 +168,7 @@ export function readPost(
       message: `${name}: \`url\` is "${url}", which isn't an http or https address, so the card links nowhere. Write the post's full address, such as https://x.com/jack/status/20.`,
     });
   const writtenAvatar = text(attrs.avatar);
-  const avatar = avatarOf(writtenAvatar) ?? "";
+  const avatar = writtenAvatar ? avatarOf(writtenAvatar) : undefined;
   if (writtenAvatar && !avatar)
     issues.push({
       rule: "comark/social/invalid-url",
@@ -227,7 +231,8 @@ export function readPost(
     ...(address ? { url: address.href } : {}),
     ...(text(attrs.author) ? { author: text(attrs.author) } : {}),
     ...(text(attrs.handle) ? { handle: text(attrs.handle) } : {}),
-    ...(writtenAvatar ? { avatar } : {}),
+    ...(writtenAvatar ? { avatar: avatar?.src ?? "" } : {}),
+    ...(avatar?.account ? { accountAvatar: true } : {}),
     ...(time ? { time } : {}),
     counts,
     text: body.text,
@@ -300,6 +305,7 @@ export type Look = TimeOptions & {
   chips?: boolean;
   /** Whether comark-github's references run, which leave the card's handles as they are. */
   references?: boolean;
+  zoomGallery?: boolean;
   /** A quoted post: smaller, with no counts. */
   quote?: boolean;
   /** A post in a `::thread`, drawn as a row beside the rail, with no frame or logo of its own. */
@@ -449,7 +455,7 @@ export function drawPost(post: Post, look: Look): ElementNode {
   ];
   const children: Node[] = [head];
   if (post.text.length) children.push(["div", { class: "csl-text" }, ...post.text]);
-  if (post.media.length) children.push(mediaGrid(post.media));
+  if (post.media.length) children.push(mediaGrid(post.media, look.zoomGallery));
   if (post.quote)
     children.push(
       drawPost(post.quote, { ...look, quote: true, thread: false, focal: false, rail: false }),
