@@ -72,6 +72,36 @@ describe("comark-carousel", () => {
     }
   });
 
+  it("keeps an image's own zoom opt-out and link in a captioned slide and a gallery, in either plugin order", async () => {
+    for (const plugins of [
+      [carousel(), zoom()],
+      [zoom(), carousel()],
+    ]) {
+      const html = await createHtmlRenderer({
+        plugins,
+        components: { ...components, ...zoomComponents },
+      })(
+        '::carousel\n:::slide\n![Off](a.png){zoom=false}\n\nA caption.\n:::\n\n:::slide\n![Linked](b.png){link="https://maps.example/b"}\n\nB caption.\n:::\n\n:::slide\n![Main](c.png)\nSee ![Icon](d.png) here.\n:::\n::\n\n::gallery\n![Off](e.png){zoom=false}\nE caption.\n\n![Linked](f.png){link="https://maps.example/f"}\nF caption.\n::',
+      );
+      // An opted-out image leaves the zoom to its slide, and no attribute of its own renders.
+      expect(html).toContain(
+        'aria-label="1 of 3" data-zoom tabindex="0"><img src="a.png" alt="Off"><p>A caption.</p>',
+      );
+      expect(html).toContain(
+        '<img src="b.png" alt="Linked" data-zoom="" tabindex="0" data-zoom-title="B caption." data-zoom-caption="" data-zoom-href="https://maps.example/b">',
+      );
+      // A caption holding another picture isn't a caption, so the whole slide zooms.
+      expect(html).toContain(
+        'aria-label="3 of 3" data-zoom tabindex="0"><p><img src="c.png" alt="Main">',
+      );
+      expect(html).toContain('<img src="e.png" alt="Off">');
+      expect(html).toContain(
+        '<img src="f.png" alt="Linked" data-zoom="" tabindex="0" data-zoom-title="F caption." data-zoom-caption="" data-zoom-href="https://maps.example/f">',
+      );
+      expect(html).not.toMatch(/ (zoom|link)="/);
+    }
+  });
+
   it("inlines styles a site can theme with --cc-* variables, with today's look as the fallback", async () => {
     const style = /<style data-comark-carousel>(.*?)<\/style>/s.exec(
       await render("::carousel\nOne\n\nTwo\n::"),
