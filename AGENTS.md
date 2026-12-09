@@ -28,7 +28,7 @@ How most packages work, so the bullets below don't repeat it:
 - `packages/cards` is `comark-cards`.
   - Its parse plugin replaces each `::card`'s attributes with the ones it renders from, puts its title (`title` or a `#title` slot) in a `card-title` node, and resolves its `icon` through comark-icon's `Icons`. A card with `to` is covered by one stretched link.
   - `::columns` wraps each child that isn't a `:::column` in one.
-- `packages/carousel` is `comark-carousel`. Its parse plugin turns `::carousel` content into explicit `slide` nodes with their position. Its script is built like zoom's, and a carousel is a zoom gallery.
+- `packages/carousel` is `comark-carousel`. Its parse plugin turns `::carousel` content into explicit `slide` nodes with their position. Its script is built like zoom's, and a carousel is a zoom gallery. A slide that is one picture with a caption zooms the picture, not the slide, so the caption heads the zoomed view instead of growing with the photo.
 - `packages/cast` is `comark-cast`.
   - Its parse plugin reads an asciinema v2 or v3 cast from `src` (read like comark-include, under `root` or through `read`) or from a code block inside `::cast`, and replays its output through the small terminal in `src/term.ts`.
   - It replaces the node's children with the final screen, or with `mode="log"` every line printed, as text and `span` nodes with `cca-` color classes or a hex `style`.

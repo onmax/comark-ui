@@ -32,6 +32,9 @@ const WHOLE = {
   compare: "comark-annotate",
 };
 
+// Blocks whose plugin reads an image's own `{zoom=false}` and `{link}` to decide what zooms, so they stay on it.
+const READ_BY_BLOCK = new Set(["carousel", "slide", "gallery"]);
+
 const off = (value: unknown) => value === false || value === "false";
 
 // Marks images with the same attributes a `::zoom` block gets, so every renderer outputs zoomable images unchanged.
@@ -46,6 +49,7 @@ function mark(
   whole: Set<string>,
   skip = false,
   cell = false,
+  owned = false,
 ): boolean {
   let found = false;
   for (const node of nodes) {
@@ -55,14 +59,17 @@ function mark(
     // `{data-zoom}` arrives as a binding, which renderers would output as `data-zoom="true"`.
     let hand = attrs[":data-zoom"] ?? attrs["data-zoom"];
     delete attrs[":data-zoom"];
-    if (tag === "img" && off(attrs.zoom)) {
+    // An image in a carousel keeps them, and its opt-out, for comark-carousel, which may run after this plugin.
+    const mine = tag === "img" && !owned;
+    if (mine && off(attrs.zoom)) {
       hand = false;
       delete attrs.zoom;
     }
     const thumbnail = tag === "img" && thumbnails && cell && !skip && !off(hand);
-    const link = tag === "img" ? rawText(attrs.link) : "";
-    if (tag === "img") delete attrs.link;
-    if (off(hand)) delete attrs["data-zoom"];
+    const link = mine ? rawText(attrs.link) : "";
+    if (mine) delete attrs.link;
+    if (off(hand) && tag === "img" && owned) attrs["data-zoom"] = "false";
+    else if (off(hand)) delete attrs["data-zoom"];
     else if (hand !== undefined || thumbnail || (tag === "img" && images && !skip)) {
       attrs["data-zoom"] = "";
       attrs.tabindex ??= "0";
@@ -82,6 +89,7 @@ function mark(
         whole,
         skip || tag === "a" || whole.has(tag),
         cell || tag === "td" || tag === "th",
+        owned || (whole.has(tag) && READ_BY_BLOCK.has(tag)),
       )
     )
       found = true;

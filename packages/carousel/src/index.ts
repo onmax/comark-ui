@@ -2,8 +2,9 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isContent, isElement } from "../../../shared/nodes.ts";
-import { isPicture, only } from "../../../shared/picture.ts";
-import { gallery } from "./gallery.ts";
+import { imageOf, isPicture, only, readCaptions } from "../../../shared/picture.ts";
+import { textContent } from "comark/utils";
+import { gallery, ownZoom } from "./gallery.ts";
 import { describe, unknownProps, type Walk } from "./walk.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf, propsOf } from "../../../shared/props.ts";
@@ -31,6 +32,39 @@ function standalone(nodes: Node[]): Node[] {
   const inline =
     lifted.some(isPicture) && lifted.some((node) => !Array.isArray(node) && isContent(node));
   return inline ? [["p", {}, ...lifted]] : lifted;
+}
+
+// Every image's own zoom opt-out and link under the nodes, taken off the images (see `ownZoom`). A nested gallery
+// reads its own images' settings.
+function readImages(nodes: Node[], found = new Map<ElementNode, ReturnType<typeof ownZoom>>()) {
+  for (const node of nodes) {
+    if (!isElement(node) || node[0] === "gallery") continue;
+    if (node[0] === "img") found.set(node, ownZoom(node));
+    readImages(childrenOf(node), found);
+  }
+  return found;
+}
+
+// A slide that is one picture with text under it, as a paragraph, the next lines of its own, or comark-figure's
+// figcaption. Its picture and that text, or nothing for any other slide.
+function captioned(nodes: Node[]): { picture: ElementNode; caption: Node[] } | undefined {
+  const [first, ...rest] = nodes.filter(isContent);
+  let shot: { picture: ElementNode; caption: Node[] } | undefined;
+  if (isPicture(first)) shot = { picture: first, caption: [] };
+  else if (isElement(first) && first[0] === "p") {
+    const { pictures, stray } = readCaptions(childrenOf(first));
+    if (pictures.length === 1 && !stray.length) shot = pictures[0];
+  } else if (isElement(first) && first[0] === "figure") {
+    const [picture, caption] = childrenOf(first).filter(isContent);
+    if (isPicture(picture) && isElement(caption) && caption[0] === "figcaption")
+      shot = { picture, caption: childrenOf(caption) };
+  }
+  if (!shot) return;
+  for (const node of rest) {
+    if (!isElement(node) || node[0] !== "p") return;
+    shot.caption.push(...(shot.caption.length ? [" "] : []), ...childrenOf(node));
+  }
+  return shot.caption.length && !hasImage(shot.caption) ? shot : undefined;
 }
 
 const COLUMNS = new Set<unknown>([1, 2, 3, "1", "2", "3"]);
@@ -90,8 +124,24 @@ function carousel(node: ElementNode, walk: Walk) {
     slide[1].index = String(index + 1);
     slide[1].count = String(slides.length);
     if (!zoom) slide[1].zoom = "false";
-    // An image names its zoomed view with its alt text; anything else would show an empty header.
     const titled = slide[1].title !== undefined || slide[1][":title"] !== undefined;
+    const images = readImages(childrenOf(slide));
+    // A captioned picture zooms alone, as a ::gallery cell does, headed by the slide's title or else its caption: a
+    // zoomed copy of the whole slide would grow the caption with the photo and print it on the strip's thumbnail.
+    const shot = zoom ? captioned(childrenOf(slide)) : undefined;
+    const image = shot && imageOf(shot.picture);
+    // An image that opts out leaves the zoom to the whole slide.
+    if (shot && image && !images.get(image)?.off) {
+      const named = text(propsOf(slide, walk.data).title);
+      const heading = named || textContent(["p", {}, ...shot.caption]).trim();
+      const link = shot.picture[0] === "a" ? text(shot.picture[1].href) : images.get(image)?.link;
+      Object.assign(image[1], { "data-zoom": "", tabindex: "0" });
+      if (heading) image[1]["data-zoom-title"] = heading;
+      if (heading && !named) image[1]["data-zoom-caption"] = "";
+      if (link) image[1]["data-zoom-href"] = link;
+      slide[1].zoom = "false";
+    }
+    // An image names its zoomed view with its alt text; anything else would show an empty header.
     if (title && !titled && !hasImage(childrenOf(slide))) slide[1].title = title;
   }
   node[1].count = String(slides.length);

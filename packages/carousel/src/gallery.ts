@@ -7,6 +7,28 @@ import { GALLERY_COLUMNS, parseGalleryColumns } from "./columns.ts";
 import { describe, unknownProps, type Walk } from "./walk.ts";
 import { propsOf } from "../../../shared/props.ts";
 
+const off = (value: unknown) => value === false || value === "false";
+
+/**
+ * Takes an image's own `{zoom=false}` (or `data-zoom=false`) and `{link}`, which this plugin reads to decide what zooms
+ * in a carousel or gallery; comark-zoom leaves them on the image in either plugin order. Removes them so neither
+ * renders as an attribute.
+ */
+export function ownZoom(image: ElementNode) {
+  const [, attrs] = image;
+  const hand = attrs[":data-zoom"] ?? attrs["data-zoom"];
+  const own = { off: off(attrs.zoom) || off(hand), link: text(attrs.link) };
+  // An image zoomed by hand links its zoomed view's header there, as comark-zoom does outside a carousel.
+  if (hand !== undefined && !own.off && own.link) attrs["data-zoom-href"] = own.link;
+  delete attrs.zoom;
+  delete attrs.link;
+  if (own.off) {
+    delete attrs["data-zoom"];
+    delete attrs[":data-zoom"];
+  }
+  return own;
+}
+
 const GALLERY_PROPS = ["columns", "id", "class"];
 const WHY =
   "it holds only images and their captions; caption an image with its title or the line under it.";
@@ -42,17 +64,20 @@ export function gallery(node: ElementNode, walk: Walk) {
         "comark/carousel/gallery-missing-alt",
         `${name}: image ${cells.length + 1} (${clip(text(image[1].src))}) has no alt text; describe it between the brackets, ![alt](${clip(text(image[1].src))}).`,
       );
+    const own = ownZoom(image);
     const title = text(image[1].title);
-    const link = picture[0] === "a" ? text(picture[1].href) : "";
+    const link = picture[0] === "a" ? text(picture[1].href) : own.link;
     const lines = caption.length ? caption : title ? [title] : [];
     // With both, the line is the caption and the title stays on the image as its tooltip.
     if (!caption.length && title) delete image[1].title;
     // The image is what zooms, so the zoomed view grows the photo and names it with the caption in its header; a
     // caption inside the zoomed copy would grow with the photo.
-    Object.assign(image[1], { "data-zoom": "", tabindex: "0" });
-    const heading = textContent(["p", {}, ...lines]).trim();
-    if (heading) Object.assign(image[1], { "data-zoom-title": heading, "data-zoom-caption": "" });
-    if (link) image[1]["data-zoom-href"] = link;
+    if (!own.off) {
+      Object.assign(image[1], { "data-zoom": "", tabindex: "0" });
+      const heading = textContent(["p", {}, ...lines]).trim();
+      if (heading) Object.assign(image[1], { "data-zoom-title": heading, "data-zoom-caption": "" });
+      if (link) image[1]["data-zoom-href"] = link;
+    }
     const cell: ElementNode = ["figure", { class: "cc-cell" }, image];
     if (lines.length) cell.push(["figcaption", {}, ...lines]);
     cells.push(cell);
