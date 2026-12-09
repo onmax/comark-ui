@@ -11,7 +11,9 @@
   "assets": {
     "directory": "./docs/dist/public",
     "binding": "ASSETS",
-    "run_worker_first": true,
+    // Hashed chunks and images skip the Worker: a scraper hitting /_nuxt/* took it from ~5k to ~100k invocations a day.
+    // Negative patterns win, so everything else (pages, /play/fonts/* for its CORS header, /badge.svg) still runs it.
+    "run_worker_first": ["/*", "!/_nuxt/*", "!/og/*", "!/favicon.svg"],
     "html_handling": "drop-trailing-slash"
   },
   "routes": [{ "pattern": "comark-ui.onmax.me", "custom_domain": true }],
