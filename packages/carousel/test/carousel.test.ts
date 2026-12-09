@@ -47,6 +47,31 @@ describe("comark-carousel", () => {
     }
   });
 
+  it("zooms a captioned picture alone, headed by its caption, so the caption doesn't grow with it", async () => {
+    for (const plugins of [
+      [carousel(), zoom()],
+      [zoom(), carousel()],
+    ]) {
+      const html = await createHtmlRenderer({
+        plugins,
+        components: { ...components, ...zoomComponents },
+      })(
+        '::carousel\n:::slide\n![Station](a.png)\n\n**Hua Hin**, by [train](/t).\n:::\n\n:::slide{title="Beef"}\n[![Beef](b.png)](https://maps.example/b)\nChiang Mai.\n:::\n\n:::slide\n![Train](c.png)\n:::\n::',
+      );
+      expect(html).toContain(
+        '<div class="cc-slide" role="group" aria-roledescription="slide" aria-label="1 of 3"><img src="a.png" alt="Station" data-zoom="" tabindex="0" data-zoom-title="Hua Hin, by train." data-zoom-caption=""><p><strong>Hua Hin</strong>, by <a href="/t">train</a>.</p></div>',
+      );
+      // The slide's title heads it instead, as a title, and a linked picture keeps its link.
+      expect(html).toContain(
+        '<img src="b.png" alt="Beef" data-zoom="" tabindex="0" data-zoom-title="Beef" data-zoom-href="https://maps.example/b">',
+      );
+      // A picture with nothing under it still zooms as its slide.
+      expect(html).toContain(
+        'aria-label="3 of 3" data-zoom tabindex="0"><img src="c.png" alt="Train"></div>',
+      );
+    }
+  });
+
   it("inlines styles a site can theme with --cc-* variables, with today's look as the fallback", async () => {
     const style = /<style data-comark-carousel>(.*?)<\/style>/s.exec(
       await render("::carousel\nOne\n\nTwo\n::"),

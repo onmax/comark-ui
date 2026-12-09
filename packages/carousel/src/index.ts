@@ -2,7 +2,8 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isContent, isElement } from "../../../shared/nodes.ts";
-import { isPicture, only } from "../../../shared/picture.ts";
+import { imageOf, isPicture, only, readCaptions } from "../../../shared/picture.ts";
+import { textContent } from "comark/utils";
 import { gallery } from "./gallery.ts";
 import { describe, unknownProps, type Walk } from "./walk.ts";
 import { report } from "../../../shared/issues.ts";
@@ -31,6 +32,28 @@ function standalone(nodes: Node[]): Node[] {
   const inline =
     lifted.some(isPicture) && lifted.some((node) => !Array.isArray(node) && isContent(node));
   return inline ? [["p", {}, ...lifted]] : lifted;
+}
+
+// A slide that is one picture with text under it, as a paragraph, the next lines of its own, or comark-figure's
+// figcaption. Its picture and that text, or nothing for any other slide.
+function captioned(nodes: Node[]): { picture: ElementNode; caption: Node[] } | undefined {
+  const [first, ...rest] = nodes.filter(isContent);
+  let shot: { picture: ElementNode; caption: Node[] } | undefined;
+  if (isPicture(first)) shot = { picture: first, caption: [] };
+  else if (isElement(first) && first[0] === "p") {
+    const { pictures, stray } = readCaptions(childrenOf(first));
+    if (pictures.length === 1 && !stray.length) shot = pictures[0];
+  } else if (isElement(first) && first[0] === "figure") {
+    const [picture, caption] = childrenOf(first).filter(isContent);
+    if (isPicture(picture) && isElement(caption) && caption[0] === "figcaption")
+      shot = { picture, caption: childrenOf(caption) };
+  }
+  if (!shot) return;
+  for (const node of rest) {
+    if (!isElement(node) || node[0] !== "p" || hasImage(childrenOf(node))) return;
+    shot.caption.push(...(shot.caption.length ? [" "] : []), ...childrenOf(node));
+  }
+  return shot.caption.length ? shot : undefined;
 }
 
 const COLUMNS = new Set<unknown>([1, 2, 3, "1", "2", "3"]);
@@ -90,8 +113,21 @@ function carousel(node: ElementNode, walk: Walk) {
     slide[1].index = String(index + 1);
     slide[1].count = String(slides.length);
     if (!zoom) slide[1].zoom = "false";
-    // An image names its zoomed view with its alt text; anything else would show an empty header.
     const titled = slide[1].title !== undefined || slide[1][":title"] !== undefined;
+    // A captioned picture zooms alone, as a ::gallery cell does, headed by the slide's title or else its caption: a
+    // zoomed copy of the whole slide would grow the caption with the photo and print it on the strip's thumbnail.
+    const shot = zoom ? captioned(childrenOf(slide)) : undefined;
+    if (shot) {
+      const image = imageOf(shot.picture);
+      const named = text(propsOf(slide, walk.data).title);
+      const heading = named || textContent(["p", {}, ...shot.caption]).trim();
+      Object.assign(image[1], { "data-zoom": "", tabindex: "0" });
+      if (heading) image[1]["data-zoom-title"] = heading;
+      if (heading && !named) image[1]["data-zoom-caption"] = "";
+      if (shot.picture[0] === "a") image[1]["data-zoom-href"] = text(shot.picture[1].href);
+      slide[1].zoom = "false";
+    }
+    // An image names its zoomed view with its alt text; anything else would show an empty header.
     if (title && !titled && !hasImage(childrenOf(slide))) slide[1].title = title;
   }
   node[1].count = String(slides.length);
