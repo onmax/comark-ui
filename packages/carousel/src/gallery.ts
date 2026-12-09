@@ -16,10 +16,16 @@ const off = (value: unknown) => value === false || value === "false";
  */
 export function ownZoom(image: ElementNode) {
   const [, attrs] = image;
-  const own = { off: off(attrs.zoom) || off(attrs["data-zoom"]), link: text(attrs.link) };
+  const hand = attrs[":data-zoom"] ?? attrs["data-zoom"];
+  const own = { off: off(attrs.zoom) || off(hand), link: text(attrs.link) };
+  // An image zoomed by hand links its zoomed view's header there, as comark-zoom does outside a carousel.
+  if (hand !== undefined && !own.off && own.link) attrs["data-zoom-href"] = own.link;
   delete attrs.zoom;
   delete attrs.link;
-  if (off(attrs["data-zoom"])) delete attrs["data-zoom"];
+  if (own.off) {
+    delete attrs["data-zoom"];
+    delete attrs[":data-zoom"];
+  }
   return own;
 }
 

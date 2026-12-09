@@ -81,8 +81,10 @@ describe("comark-carousel", () => {
         plugins,
         components: { ...components, ...zoomComponents },
       })(
-        '::carousel\n:::slide\n![Off](a.png){zoom=false}\n\nA caption.\n:::\n\n:::slide\n![Linked](b.png){link="https://maps.example/b"}\n\nB caption.\n:::\n\n:::slide\n![Main](c.png)\nSee ![Icon](d.png) here.\n:::\n::\n\n::gallery\n![Off](e.png){zoom=false}\nE caption.\n\n![Linked](f.png){link="https://maps.example/f"}\nF caption.\n::',
+        '::carousel\n:::slide\n![Off](a.png){zoom=false}\n\nA caption.\n:::\n\n:::slide\n![Linked](b.png){link="https://maps.example/b"}\n\nB caption.\n:::\n\n:::slide\n![Main](c.png)\nSee ![Icon](d.png) here.\n:::\n::\n\n::gallery\n![Off](e.png){zoom=false}\nE caption.\n\n![Linked](f.png){link="https://maps.example/f"}\nF caption.\n::\n\n::carousel\n![Photo](g.png){data-zoom link="https://maps.example/g"}\n\n![Other](h.png)\n::',
       );
+      // An image zoomed by hand in a slide of its own keeps its link.
+      expect(html).toMatch(/<img src="g.png" alt="Photo"[^>]* data-zoom-href="https:\/\/maps.example\/g"/);
       // An opted-out image leaves the zoom to its slide, and no attribute of its own renders.
       expect(html).toContain(
         'aria-label="1 of 3" data-zoom tabindex="0"><img src="a.png" alt="Off"><p>A caption.</p>',
