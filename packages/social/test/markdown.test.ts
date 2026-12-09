@@ -285,10 +285,10 @@ describe("postMarkdown", () => {
     expect(html).toContain(
       '<span class="csl-video"><img src="./Ada-media-2%20(1).png" alt="Video"',
     );
-    expect(html).toContain('<img src="https://pbs.twimg.com/b.png" alt="">');
-    expect(html).toContain('<img src="./Ada-media-3%20(1).png" alt="Step 1] of &quot;2&quot;">');
+    expect(html).toContain('<img src="https://pbs.twimg.com/b.png" alt="" data-zoom="" tabindex="0">');
+    expect(html).toContain('<img src="./Ada-media-3%20(1).png" alt="Step 1] of &quot;2&quot;" data-zoom="" tabindex="0">');
     expect(html).toContain('<img class="csl-avatar" src="./Grace-avatar-0 (1).png"');
-    expect(html).toContain('<div class="csl-media" data-count="4">');
+    expect(html).toContain('<div class="csl-media" data-count="4" data-zoom-gallery="">');
   });
 
   it("nests deeper with colons, and leaves out a quote's own quote", async () => {

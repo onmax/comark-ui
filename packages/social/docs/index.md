@@ -119,7 +119,7 @@ A `generic` post shows a globe for its logo and leaves `@handles` and `#tags` as
 
 ### Author
 
-Use the `author`, `handle`, and `avatar` props to say who wrote it. `handle` shows with an `@` on platforms that have one; a Mastodon handle on another server keeps its `@server`. Without `avatar`, the card shows the author's initial.
+Use the `author`, `handle`, and `avatar` props to say who wrote it. `handle` shows with an `@` on platforms that have one; a Mastodon handle on another server keeps its `@server`. `avatar` is a picture's address, or an account as in [comark-chips](/chips): `@login` for a GitHub account's picture, or `provider:name`, such as `x:jack` or `bluesky:jay.bsky.team`, for an account on any network [unavatar.io](https://unavatar.io) knows, which the reader's browser loads from there. Without `avatar`, the card shows the author's initial.
 
 ::example
 ```md
@@ -155,7 +155,7 @@ Mastodon calls them boosts and favourites.
 
 ### Pictures
 
-Put images in a paragraph of their own to show them in a grid under the text, up to four in view. A video shows its thumbnail with a play badge: with `fetch`, or when you write the thumbnail as `![Video](still.jpg){video}`.
+Put images in a paragraph of their own to show them in a grid under the text, up to four in view. With [comark-zoom](/zoom), a click opens one, and the zoomed view pages through the post's other pictures with arrows and a strip, like a carousel's. A video shows its thumbnail with a play badge: with `fetch`, or when you write the thumbnail as `![Video](still.jpg){video}`.
 
 ::example
 ```md
@@ -340,7 +340,7 @@ const markdown = await threadMarkdown(posts);
 | `platform` | from `url`, else `generic` | `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, `slack`, `teams`, or `generic`. |
 | `author` | — | The name the platform shows. |
 | `handle` | — | The account, with or without its `@`. On LinkedIn, Discord, Slack, Teams, and generic posts, any text, such as a headline. |
-| `avatar` | — | The author's picture: an https address, a path, or a `data:image/` URI. |
+| `avatar` | — | The author's picture: an https address, a path, a `data:image/` URI, `@login` for a GitHub account, or `provider:name` for an account on any network unavatar.io knows. |
 | `time` | — | When it was posted, as an ISO date or instant. |
 | `replies` | — | Replies, or comments on LinkedIn. On Discord, Slack, and Teams, a thread's replies. |
 | `reposts` | — | Reposts, or boosts on Mastodon. |
@@ -370,7 +370,7 @@ const markdown = await threadMarkdown(posts);
 | Prop | Default | Description |
 | --- | --- | --- |
 | `from` | — | Who sent it. |
-| `avatar` | — | The sender's picture: an https address, a path, or a `data:image/` URI. |
+| `avatar` | — | The sender's picture: an https address, a path, a `data:image/` URI, `@login` for a GitHub account, or `provider:name` for an account on any network unavatar.io knows. |
 | `time` | — | When it was sent, as an ISO date or instant. |
 
 ### Options

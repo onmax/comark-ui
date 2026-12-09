@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import chips, { components as chipComponents } from "comark-chips/html";
+import zoom, { components as zoomComponents } from "comark-zoom/html";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import social, { components, type SocialOptions } from "../src/html.ts";
 import { fetchPost } from "../src/index.ts";
@@ -131,8 +132,22 @@ describe("::post", () => {
     expect(html).toContain('<a href="https://bsky.app/hashtag/parsers">#parsers</a>');
     expect(html).toContain('<a href="https://example.com/n">the notes</a>');
     expect(html).toMatch(
-      /<div class="csl-media" data-count="2"><img src="https:\/\/example.com\/1.png" alt="One"\s*\/?><img src="https:\/\/example.com\/2.png" alt="Two"\s*\/?><\/div>/,
+      /<div class="csl-media" data-count="2" data-zoom-gallery=""><img src="https:\/\/example.com\/1.png" alt="One" data-zoom="" tabindex="0"\s*\/?><img src="https:\/\/example.com\/2.png" alt="Two" data-zoom="" tabindex="0"\s*\/?><\/div>/,
     );
+  });
+
+  it("zooms a post's pictures as one gallery, even where comark-zoom leaves images alone", async () => {
+    const document = await parseMarkdown(
+      '::post{author="Ada"}\n![One](https://example.com/1.png)\n![Two](https://example.com/2.png){zoom=false}\n::\n\n::post{author="Ada"}\n![Alone](https://example.com/3.png)\n::',
+      { plugins: [social({ now: NOW }), zoom({ images: false, size: false })] },
+    );
+    const html = await renderHtmlFromDocument(document, {
+      components: { ...components, ...zoomComponents },
+    });
+    expect(html).toMatch(/<img src="https:\/\/example.com\/1.png" alt="One" data-zoom="" tabindex="0"/);
+    expect(html).not.toMatch(/<img src="https:\/\/example.com\/2.png"[^>]*data-zoom/);
+    expect(html).not.toMatch(/<img src="https:\/\/example.com\/3.png"[^>]*data-zoom/);
+    expect(html).toContain("<script");
   });
 
   it("draws a nested post as the quote, without counts", async () => {
@@ -156,6 +171,23 @@ describe("::post", () => {
     );
     expect(pictured.html).toMatch(
       /<img class="csl-avatar" src="https:\/\/example.com\/ada.png" alt="" width="40" height="40" data-zoom="false"/,
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it("takes an account for the avatar: @login on GitHub, provider:name through unavatar.io", async () => {
+    const { html, meta } = await render(
+      [
+        '::post{author="Ada" avatar="@ada"}\nHi\n::',
+        '::post{platform="x" author="Max" avatar="x:_onmax"}\nHi\n::',
+        '::conversation{me="Ada"}\n:::message{from="Grace" avatar="bluesky:grace.bsky.social"}\nHi\n:::\n::',
+      ].join("\n\n"),
+    );
+    expect(meta.issues).toEqual([]);
+    expect(html).toContain('<img class="csl-avatar" src="https://github.com/ada.png?size=96"');
+    expect(html).toContain('<img class="csl-avatar" src="https://unavatar.io/x/_onmax"');
+    expect(html).toContain(
+      '<img class="csl-avatar" src="https://unavatar.io/bluesky/grace.bsky.social"',
     );
     expect(requests).toEqual([]);
   });
@@ -323,7 +355,7 @@ describe("::conversation", () => {
     expect(meta.issues).toEqual([
       "`::conversation` 1: `color` isn't a prop of `::conversation`, so it's ignored. Use `me`, `platform`, `title`, or `request`.",
       '`::conversation` 1: `platform` is "myspace", which comark-social doesn\'t know, so the conversation shows a globe for its logo. Write `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, `slack`, `teams`, or `generic`, or leave it out.',
-      "`::conversation` 1, message 1: `avatar` is \"javascript:alert(1)\", which isn't a picture's address, so the message shows the sender's initial. Write an https address, a path, or a `data:image/` URI.",
+      "`::conversation` 1, message 1: `avatar` is \"javascript:alert(1)\", which isn't a picture's address or an account, so the message shows the sender's initial. Write an https address, a path, a `data:image/` URI, `@login` for a GitHub account, or `x:handle` for an account on any network unavatar.io knows.",
       '`::conversation` 1, message 1: `time` is "soon", which isn\'t a date, so it shows as written. Write an ISO date such as 2026-11-28 or 2026-11-28T09:30:00Z.',
       '`::conversation` 1, message 2 has no `from`, so it shows on the left with no name. Write who sent it, such as `from="Ada"`.',
       "`::conversation` 1 holds a `p` outside its messages, and a conversation draws only its `:::message` blocks, so it's left out. Put the words in a `:::message`, or move them out of the conversation.",
@@ -505,7 +537,7 @@ describe("fetch", () => {
     expect(html).toContain(
       '<a href="https://example.com/notes/2026/parser">example.com/notes/2026/parser</a>',
     );
-    expect(html).toContain('<div class="csl-media" data-count="2">');
+    expect(html).toContain('<div class="csl-media" data-count="2" data-zoom-gallery="">');
   });
 
   it("inlines an official Bluesky video thumbnail after its CDN redirect", async () => {

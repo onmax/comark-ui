@@ -36,7 +36,11 @@ export const componentInfo = {
       },
       author: { type: "string", description: "The name the author shows." },
       handle: { type: "string", description: "The account, such as @jack." },
-      avatar: { type: "string", description: "The address of the author's picture." },
+      avatar: {
+        type: "string",
+        description:
+          "The author's picture: its address, @login for a GitHub account, or provider:name, such as x:jack, for an account unavatar.io knows.",
+      },
       time: {
         type: "string",
         description: "When it was posted, as an ISO date or instant, such as 2026-11-12T10:24:00Z.",
@@ -112,7 +116,7 @@ export const componentInfo = {
       avatar: {
         type: "string",
         description:
-          "The address of the sender's picture. One message's avatar shows by all of theirs.",
+          "The sender's picture: its address, @login for a GitHub account, or provider:name for an account unavatar.io knows. One message's avatar shows by all of theirs.",
       },
       time: {
         type: "string",

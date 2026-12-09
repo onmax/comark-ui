@@ -103,6 +103,44 @@ export function isPicture(value: string) {
   return !scheme || Boolean(webUrl(value)) || value.startsWith("data:image/");
 }
 
+// An avatar can name an account instead of a picture, as comark-chips' does: `@login` on GitHub, or `provider:name` on
+// any network unavatar.io knows, such as `x:jack` or `bluesky:jay.bsky.team`.
+const GITHUB = /^@([a-z\d][a-z\d-]{0,38})$/i;
+const ACCOUNT = /^([a-z][a-z\d-]*):([\w.-]+)$/i;
+
+/** The picture an `avatar` prop names: an account's, or the address as written. Undefined when it names neither. */
+export function avatarOf(value: string): string | undefined {
+  const login = GITHUB.exec(value)?.[1];
+  if (login) return `https://github.com/${login}.png?size=96`;
+  if (isPicture(value)) return value;
+  const [, provider, name] = ACCOUNT.exec(value) ?? [];
+  if (!provider || !name) return undefined;
+  return provider.toLowerCase() === "github"
+    ? `https://github.com/${name}.png?size=96`
+    : `https://unavatar.io/${provider.toLowerCase()}/${encodeURIComponent(name)}`;
+}
+
+/**
+ * A post's or message's pictures as a grid. Several zoom with comark-zoom as one gallery, paged with the zoomed view's
+ * arrows and strip like a carousel, so they're marked here, as a `::gallery`'s are, even where `zoom({ images: false })`.
+ */
+export function mediaGrid(media: ElementNode[]): ElementNode {
+  const gallery = media.length > 1;
+  return [
+    "div",
+    {
+      class: "csl-media",
+      "data-count": String(Math.min(media.length, 4)),
+      ...(gallery ? { "data-zoom-gallery": "" } : {}),
+    },
+    ...media.map(([tag, attrs, ...children]): ElementNode =>
+      gallery && tag === "img" && !("data-zoom" in attrs)
+        ? [tag, { ...attrs, "data-zoom": "", tabindex: "0" }, ...children]
+        : [tag, attrs, ...children],
+    ),
+  ];
+}
+
 /** Reads a written `::post` or `:::post`, and its quoted post, into what the card draws. */
 export function readPost(
   node: ElementNode,
@@ -126,12 +164,11 @@ export function readPost(
       message: `${name}: \`url\` is "${url}", which isn't an http or https address, so the card links nowhere. Write the post's full address, such as https://x.com/jack/status/20.`,
     });
   const writtenAvatar = text(attrs.avatar);
-  const avatarOk = isPicture(writtenAvatar);
-  const avatar = avatarOk ? writtenAvatar : "";
-  if (!avatarOk)
+  const avatar = avatarOf(writtenAvatar) ?? "";
+  if (writtenAvatar && !avatar)
     issues.push({
       rule: "comark/social/invalid-url",
-      message: `${name}: \`avatar\` is "${writtenAvatar}", which isn't a picture's address, so the card shows the author's initial. Write an https address, a path, or a \`data:image/\` URI.`,
+      message: `${name}: \`avatar\` is "${writtenAvatar}", which isn't a picture's address or an account, so the card shows the author's initial. Write an https address, a path, a \`data:image/\` URI, \`@login\` for a GitHub account, or \`x:handle\` for an account on any network unavatar.io knows.`,
     });
   const written = text(attrs.platform).toLowerCase();
   if (written && !isPlatform(written))
@@ -412,12 +449,7 @@ export function drawPost(post: Post, look: Look): ElementNode {
   ];
   const children: Node[] = [head];
   if (post.text.length) children.push(["div", { class: "csl-text" }, ...post.text]);
-  if (post.media.length)
-    children.push([
-      "div",
-      { class: "csl-media", "data-count": String(Math.min(post.media.length, 4)) },
-      ...post.media,
-    ]);
+  if (post.media.length) children.push(mediaGrid(post.media));
   if (post.quote)
     children.push(
       drawPost(post.quote, { ...look, quote: true, thread: false, focal: false, rail: false }),

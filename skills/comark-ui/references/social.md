@@ -22,7 +22,7 @@ Has anyone measured the old parser?
 | `platform` | `x`, `bluesky`, `mastodon`, `threads`, `linkedin`, `discord`, `slack`, `teams`, or `generic`, when `url` doesn't say or there is none. |
 | `author` | The name the platform shows. |
 | `handle` | The account, with or without its `@`. On LinkedIn, Discord, Slack, Teams, and other sites, shown as written, such as a job title or a username. |
-| `avatar` | The author's picture: an https address, a path, or a `data:image/` URI. Without one the card shows the initial. |
+| `avatar` | The author's picture: an https address, a path, a `data:image/` URI, `@login` for a GitHub account, or `provider:name` (`x:jack`, `bluesky:jay.bsky.team`) for an account on any network unavatar.io knows. Without one the card shows the initial. |
 | `time` | When it was posted, as an ISO date or instant. It shows as a short date with the full date on hover. |
 | `replies`, `reposts`, `quotes`, `likes`, `views`, `bookmarks` | Counts as `1234`, `1,234`, or `1.2K`. Each platform shows them in its order and words: Mastodon's `reposts` are boosts and its `likes` favourites, and LinkedIn's `likes` are reactions. |
 
