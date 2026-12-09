@@ -81,7 +81,11 @@ describe("comark-carousel", () => {
         plugins,
         components: { ...components, ...zoomComponents },
       })(
-        '::carousel\n:::slide\n![Off](a.png){zoom=false}\n\nA caption.\n:::\n\n:::slide\n![Linked](b.png){link="https://maps.example/b"}\n\nB caption.\n:::\n\n:::slide\n![Main](c.png)\nSee ![Icon](d.png) here.\n:::\n::\n\n::gallery\n![Off](e.png){zoom=false}\nE caption.\n\n![Linked](f.png){link="https://maps.example/f"}\nF caption.\n::\n\n::carousel\n![Photo](g.png){data-zoom link="https://maps.example/g"}\n\n![Other](h.png)\n::',
+        '::carousel\n:::slide\n![Off](a.png){zoom=false}\n\nA caption.\n:::\n\n:::slide\n![Linked](b.png){link="https://maps.example/b"}\n\nB caption.\n:::\n\n:::slide\n![Main](c.png)\nSee ![Icon](d.png) here.\n:::\n::\n\n::gallery\n![Off](e.png){zoom=false}\nE caption.\n\n![Linked](f.png){link="https://maps.example/f"}\nF caption.\n::\n\n::carousel\n![Photo](g.png){data-zoom link="https://maps.example/g"}\n\n![Other](h.png)\n::\n\n::carousel\n:::slide\n::::gallery\n![Nested](i.png){link="https://maps.example/i"}\nI caption.\n::::\n:::\n::',
+      );
+      // A gallery in a slide still reads its own images' links.
+      expect(html).toMatch(
+        /<img src="i.png" alt="Nested"[^>]* data-zoom-href="https:\/\/maps.example\/i"/,
       );
       // An image zoomed by hand in a slide of its own keeps its link.
       expect(html).toMatch(

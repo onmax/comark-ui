@@ -34,10 +34,11 @@ function standalone(nodes: Node[]): Node[] {
   return inline ? [["p", {}, ...lifted]] : lifted;
 }
 
-// Every image's own zoom opt-out and link under the nodes, taken off the images (see `ownZoom`).
+// Every image's own zoom opt-out and link under the nodes, taken off the images (see `ownZoom`). A nested gallery
+// reads its own images' settings.
 function readImages(nodes: Node[], found = new Map<ElementNode, ReturnType<typeof ownZoom>>()) {
   for (const node of nodes) {
-    if (!isElement(node)) continue;
+    if (!isElement(node) || node[0] === "gallery") continue;
     if (node[0] === "img") found.set(node, ownZoom(node));
     readImages(childrenOf(node), found);
   }
