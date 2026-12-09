@@ -29,6 +29,7 @@ import * as qr from "comark-qr/react";
 import * as sources from "comark-sources/react";
 import * as steps from "comark-steps/react";
 import * as table from "comark-table/react";
+import * as files from "comark-files/react";
 import * as tabs from "comark-tabs/react";
 import * as tests from "comark-tests/react";
 import * as gitGraph from "comark-git-graph/react";
@@ -105,6 +106,7 @@ export default (options?: PresetOptions): Preset<AnyComponent> =>
       sources,
       steps,
       table,
+      files,
       tabs,
       tests,
       gitGraph,

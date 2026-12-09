@@ -53,6 +53,7 @@ export const components = {
   ...lazy(() => import("comark-qr/vue"), ["Qr"]),
   ...lazy(() => import("comark-sources/vue"), ["Sources"]),
   ...lazy(() => import("comark-steps/vue"), ["Steps", "Step"]),
+  ...lazy(() => import("comark-files/vue"), ["Files", "FilesIcon"]),
   ...lazy(() => import("comark-tabs/vue"), ["Tabs", "TabsItem"]),
   ...lazy(() => import("comark-outline/vue"), ["Toc", "TocRail"]),
   ...lazy(() => import("comark-tests/vue"), ["Tests"]),

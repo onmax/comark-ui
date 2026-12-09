@@ -35,6 +35,7 @@ import type { QuizOptions } from "comark-quiz";
 import readingTime, { type ReadingTimeOptions } from "comark-reading-time";
 import type { TableOptions } from "comark-table";
 import type { TabsOptions } from "comark-tabs";
+import type { FilesOptions } from "comark-files";
 import type { TestsOptions } from "comark-tests";
 import type { BundleOptions } from "comark-bundle";
 import type { TimeOptions } from "comark-time";
@@ -117,6 +118,8 @@ export type PresetOptions = {
   details?: DetailsOptions | boolean;
   links?: { external?: ExternalOptions | boolean; anchors?: AnchorsOptions | boolean } | boolean;
   fileTree?: FileTreeOptions | boolean;
+  /** `::files` as a file browser: the tree of fenced code blocks' paths beside the selected file. Markdown files show as prose. */
+  files?: FilesOptions | boolean;
   fields?: boolean;
   properties?: PropertiesOptions | boolean;
   /**
@@ -231,6 +234,7 @@ export type Renderer<C> = {
   sources: Part<C>;
   steps: Part<C>;
   tabs: Part<C, TabsOptions>;
+  files: Part<C, FilesOptions>;
   outline: Part<C, OutlineOptions>;
   tests: Part<C, TestsOptions>;
   gitGraph: Part<C>;
@@ -300,6 +304,7 @@ const TAGS: [keyof PresetOptions, string[]][] = [
   ],
   ["sources", words("ol sup")],
   ["table", words("button div span")],
+  ["files", words("a button div header li nav section span ul")],
   ["tabs", words("div tabs-item")],
   ["tests", words("details div summary")],
   ["gitGraph", words("b code div span")],
@@ -414,6 +419,7 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
   add(renderer.quiz, options.quiz);
   parse(readingTime, options.readingTime);
   add(renderer.tabs, options.tabs, { iconResolver: icons, ...optionsOf(options.tabs) });
+  add(renderer.files, options.files, { iconResolver: icons, ...optionsOf(options.files) });
   add(renderer.magicMove, options.magicMove);
   add(renderer.outline, options.outline);
   parse(xref, options.xref);

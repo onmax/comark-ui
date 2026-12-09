@@ -34,6 +34,7 @@ export const packageOrder = [
   "code",
   "details",
   "file-tree",
+  "files",
   "fields",
   "badge",
   "code-notes",

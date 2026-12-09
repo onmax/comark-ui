@@ -88,6 +88,7 @@ describe("tags", () => {
         tableLayout: false,
         tests: false,
         gitGraph: false,
+        files: false,
         bundle: false,
       };
       expect(html(isolated).tags).not.toContain("div");
