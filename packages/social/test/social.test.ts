@@ -144,7 +144,9 @@ describe("::post", () => {
     const html = await renderHtmlFromDocument(document, {
       components: { ...components, ...zoomComponents },
     });
-    expect(html).toMatch(/<img src="https:\/\/example.com\/1.png" alt="One" data-zoom="" tabindex="0"/);
+    expect(html).toMatch(
+      /<img src="https:\/\/example.com\/1.png" alt="One" data-zoom="" tabindex="0"/,
+    );
     expect(html).not.toMatch(/<img src="https:\/\/example.com\/2.png"[^>]*data-zoom/);
     expect(html).not.toMatch(/<img src="https:\/\/example.com\/3.png"[^>]*data-zoom/);
     expect(html).toContain("<script");
