@@ -419,7 +419,6 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
   add(renderer.quiz, options.quiz);
   parse(readingTime, options.readingTime);
   add(renderer.tabs, options.tabs, { iconResolver: icons, ...optionsOf(options.tabs) });
-  add(renderer.files, options.files, { iconResolver: icons, ...optionsOf(options.files) });
   add(renderer.magicMove, options.magicMove);
   add(renderer.outline, options.outline);
   parse(xref, options.xref);
@@ -429,6 +428,7 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
   add(renderer.time, options.time);
   add(renderer.zoom, options.zoom);
   add(renderer.motion, options.motion);
+  add(renderer.files, options.files, { iconResolver: icons, ...optionsOf(options.files) });
   // After every plugin that writes code blocks, and before code, which reads the lines it draws.
   if (options.shiki) plugins.push(shiki(options.shiki));
   add(renderer.code, options.code, { iconResolver: icons, ...optionsOf(options.code) });

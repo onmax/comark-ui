@@ -1,6 +1,6 @@
 {
   "name": "comark-files",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "A folder of files in Markdown: the file tree beside the selected file, prose for Markdown and highlighted code for the rest. A Comark plugin.",
   "keywords": [
     "comark",

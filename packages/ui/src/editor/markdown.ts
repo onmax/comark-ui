@@ -930,7 +930,7 @@ async function readPage(markdown: string, { plugins = [], registerDefaultPlugins
     name: "editor-source-key",
     // After the frontmatter plugin's `pre` takes the frontmatter off, as the plugins that derive ids read it.
     post(state) {
-      key = hash(state.markdown);
+      key ??= hash(state.markdown);
     },
   }));
   const tree = await parseMarkdown(markdown, {

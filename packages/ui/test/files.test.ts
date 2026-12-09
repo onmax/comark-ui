@@ -1,0 +1,138 @@
+import { parseMarkdown } from "comark";
+import { textContent } from "comark/utils";
+import { describe, expect, it } from "vite-plus/test";
+import { childrenOf, isElement, walk } from "../../../shared/nodes.ts";
+import html from "../src/html.ts";
+
+const offline = { icon: { fetch: false as const }, chips: { download: false } };
+const file = (info: string, source: string) => `\`\`\`\`${info}\n${source}\n\`\`\`\``;
+const folder = (...files: string[]) => `::files\n${files.join("\n\n")}\n::`;
+
+describe("::files in the preset", () => {
+  it("keeps file source in languages that otherwise become document blocks", async () => {
+    const sources = [
+      ["csv", "data.csv", "name,count\na,1"],
+      ["tsv", "data.tsv", "name\tcount\na\t1"],
+      ["mermaid", "flow.mmd", "graph TD; A-->B;"],
+      ["git-graph", "history.log", "* abc1234 (HEAD -> main) Initial commit"],
+      ["math", "formula.tex", "x^2"],
+      ["", "plain.txt", "No language"],
+    ];
+    const { nodes, meta } = await parseMarkdown(
+      folder(...sources.map(([lang, path, source]) => file(`${lang} [${path}]`, source!))),
+      html(offline),
+    );
+    const code: unknown[] = [];
+    walk(nodes, (node) => {
+      if (node[0] === "pre") code.push([node[1].language ?? "", textContent(node)]);
+    });
+    expect(code).toEqual(sources.map(([lang, , source]) => [lang, source]));
+    expect(meta.issues ?? []).toEqual([]);
+  });
+
+  it("scopes headings and footnotes to each file and leaves them out of the outline", async () => {
+    const markdown = "## Install\n\n[Install](#install) and a note[^one].\n\n[^one]: Note.";
+    const { nodes } = await parseMarkdown(
+      `::toc\n::\n\n## Install\n\n${folder(file("md [a.md]", markdown), file("md [b.md]", markdown))}`,
+      html(offline),
+    );
+    const ids: string[] = [];
+    walk(nodes, (node) => {
+      if (typeof node[1].id === "string") ids.push(node[1].id);
+    });
+    expect(new Set(ids).size).toBe(ids.length);
+    const toc = nodes.find((node) => isElement(node) && node[0] === "toc");
+    expect(toc && textContent(toc).trim()).toBe("Install");
+    let panels = 0;
+    walk(nodes, (panel) => {
+      if (panel[1].class !== "cfs-panel") return;
+      panels++;
+      const local = new Set<string>();
+      const links: string[] = [];
+      walk(childrenOf(panel), (node) => {
+        if (typeof node[1].id === "string") local.add(node[1].id);
+        if (typeof node[1].href === "string" && node[1].href.startsWith("#"))
+          links.push(node[1].href.slice(1));
+      });
+      expect(links.length).toBeGreaterThanOrEqual(3);
+      expect(links.every((id) => local.has(id))).toBe(true);
+    });
+    expect(panels).toBe(2);
+  });
+
+  it("keeps literal Markdown placeholders and leaves all code text intact", async () => {
+    const { nodes } = await parseMarkdown(
+      folder(
+        file(
+          "md [a.md]",
+          [
+            "A :word and {name}",
+            "",
+            "    echo {name}",
+            "",
+            "> ```js",
+            "> const x = {name};",
+            "> ```",
+            "",
+            "``use ` and {name}``",
+            "",
+            "[elsewhere](https://example.com/{name})",
+          ].join("\n"),
+        ),
+      ),
+      html(offline),
+    );
+    const code: string[] = [];
+    let prose = "";
+    walk(nodes, (node) => {
+      if (node[1].class === "cfs-source") return false;
+      if (node[1].class === "cfs-prose") prose = textContent(node);
+      if (node[0] === "code") code.push(textContent(node));
+    });
+    expect(code).toEqual(["echo {name}", "const x = {name};", "use ` and {name}"]);
+    expect(prose).toContain("A :word and {name}");
+  });
+
+  it("keeps code-note markers in file source and attaches notes to the surrounding document's fence", async () => {
+    const { nodes, meta } = await parseMarkdown(
+      [
+        folder(file("md [a.md]", "```js\nx = 1\n```"), file("js [a.js]", "y = 2 // <1>")),
+        file("js", "z = 3 // <1>"),
+        "1. The note.",
+      ].join("\n\n"),
+      html(offline),
+    );
+    const source: string[] = [];
+    let markerCount = 0;
+    walk(nodes, (node) => {
+      if (node[1].class === "cfs-source") source.push(textContent(node));
+      if (node[1].class === "cn-marker" && node[1]["aria-label"] === "Note 1") markerCount++;
+    });
+    expect(source).toContain("y = 2 // <1>");
+    expect(markerCount).toBe(1);
+    expect(meta.issues ?? []).toEqual([]);
+  });
+
+  it.each([
+    [{ maxBlocks: 1 }, "comark/shiki/too-many-blocks"],
+    [{ maxSource: 5 }, "comark/shiki/source-too-long"],
+  ])("shares the highlight budget across file previews and sources (%j)", async (limits, rule) => {
+    const calls: string[] = [];
+    const { meta } = await parseMarkdown(
+      folder(file("md [a.md]", "```js\nx = 1\n```"), file("md [b.md]", "```js\ny = 2\n```")),
+      html({
+        ...offline,
+        shiki: {
+          ...limits,
+          themes: { light: "test" },
+          highlighter: (lang) => {
+            calls.push(lang);
+            return { codeToTokens: (content) => ({ tokens: [[{ content }]] }) };
+          },
+        },
+      }),
+    );
+    expect(calls).toEqual(["js"]);
+    expect(Object.values(meta.issueRules)).toEqual([rule, rule, rule]);
+  });
+});

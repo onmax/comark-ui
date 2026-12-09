@@ -44,10 +44,11 @@ interface FileEntry {
 
 const PROPS = ["selected", "title"];
 const ICONS = { folder: "vscode-icons:default-folder-opened", file: "vscode-icons:default-file" };
-// A document's own output, which a file shown in a panel must not repeat: the styles, the motion runtime, and the
-// wrappers and rails drawn around a whole page. This plugin's own name keeps a `::files` in a file plain text.
+// Document-wide output and passes that must run only once, on the tree that includes the panels.
 const DOCUMENT_PLUGINS = new Set([
   "comark-files",
+  "comark-ui-shiki",
+  "shiki",
   "comark-ui-typeset",
   "motion",
   "comark-comments",
@@ -59,41 +60,46 @@ const MARKDOWN_LANGUAGES = new Set(["md", "markdown"]);
 const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const NOTE = /\s+#\s+(.*)$/;
 const LEADING = /^(?:\.?\/)+/;
+const SOURCE_LANGUAGE = "data-cfs-language";
+const FENCE_LANGUAGE = /^[^\s[{}"'<>`]+/;
 
-/**
- * A file is plain Markdown, where `{name}` is text and `:word` is no component, but Comark reads the first as
- * attributes and drops it. Both are escaped outside code.
- */
-function plain(markdown: string) {
-  let fence: string | undefined;
-  return markdown
-    .split("\n")
-    .map((line) => {
-      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (fence) {
-        if (marker?.[1]?.[0] === fence[0] && marker[1].length >= fence.length && !marker[2]?.trim())
-          fence = undefined;
-        return line;
-      }
-      if (marker) {
-        fence = marker[1];
-        return line;
-      }
-      return line
-        .split(/(`[^`]*`)/)
-        .map((part, at) =>
-          at % 2
-            ? part
-            : part
-                .replaceAll("{", "\\{")
-                .replace(
-                  /(^|[\s(])(:+)(?=[a-z$])/gi,
-                  (_, before: string, colons: string) => before + colons.replaceAll(":", "\\:"),
-                ),
-        )
-        .join("");
-    })
-    .join("\n");
+const plainMarkdown = defineComarkPlugin(() => ({
+  name: "comark-files-plain-markdown",
+  markdownItPlugins: [
+    (md) =>
+      md.disable(
+        [
+          "comark_inline_props",
+          "comark_inline_component",
+          "comark_inline_span",
+          "comark_block",
+          "comark_block_shorthand",
+          "comark_block_yaml",
+          "comark_block_slots",
+        ],
+        true,
+      ),
+  ],
+}))();
+
+function scopeFragments(nodes: Node[], prefix: string) {
+  const ids = new Map<string, string>();
+  walk(nodes, ([, attrs]) => {
+    if (typeof attrs.id !== "string" || !attrs.id) return;
+    const scoped = `${prefix}-${attrs.id}`;
+    ids.set(attrs.id, scoped);
+    attrs.id = scoped;
+  });
+  walk(nodes, ([, attrs]) => {
+    if (typeof attrs.href !== "string" || !attrs.href.startsWith("#")) return;
+    const fragment = attrs.href.slice(1);
+    let decoded = fragment;
+    try {
+      decoded = decodeURIComponent(fragment);
+    } catch {}
+    const scoped = ids.get(decoded) ?? ids.get(fragment);
+    if (scoped) attrs.href = `#${encodeURIComponent(scoped)}`;
+  });
 }
 
 // An icon of its own tag, so comark-icon's plugin leaves it alone, or the plain glyph the styles draw.
@@ -206,6 +212,7 @@ async function build(
   issues: FilesIssue[],
 ) {
   const name = `\`::files\` ${number}`;
+  const uid = `${prefix}-${number}`;
   const props = propsOf(node, dataOf(state.tree));
   for (const key of Object.keys(node[1])) {
     const prop = key.replace(/^:/, "");
@@ -226,6 +233,13 @@ async function build(
         message: `${name}: only code blocks go inside. Move ${what} out, or put it in a file's fence.`,
       });
       continue;
+    }
+    const language = text(child[1][SOURCE_LANGUAGE]);
+    delete child[1][SOURCE_LANGUAGE];
+    if (language) {
+      child[1].language = language;
+      const code = childrenOf(child)[0];
+      if (isElement(code)) code[1].class = `language-${language}`;
     }
     const title = text(child[1].filename);
     // A note rides in the brackets after the path, or after them as the block's meta: ```md [a.md] # the note.
@@ -265,8 +279,9 @@ async function build(
       const head = FRONTMATTER.exec(source);
       entry.front = head?.[1]?.trim() || undefined;
       entry.prose = (
-        await parseMarkdown(plain(head ? source.slice(head[0].length) : source), parser)
+        await parseMarkdown(head ? source.slice(head[0].length) : source, parser)
       ).nodes;
+      scopeFragments(entry.prose, `${uid}-${entry.id}`);
     }
     entries.push(entry);
   }
@@ -302,7 +317,6 @@ async function build(
     const folder = resolved.get(ICONS.folder);
     if (folder && "src" in folder) folderIcon = folder;
   }
-  const uid = `${prefix}-${number}`;
   const title = text(props.title);
   node[1] = { uid, count: String(entries.length), ...(title && { title }) };
   node.splice(2, node.length - 2);
@@ -356,6 +370,33 @@ export default defineComarkPlugin<FilesOptions, FilesMeta>((options = {}) => {
     : {};
   return {
     name: "comark-files",
+    markdownItPlugins: [
+      (md) => {
+        md.core.ruler.after("block", "comark_files_source", ({ tokens }) => {
+          let level: number | undefined;
+          for (const token of tokens) {
+            if (level === undefined) {
+              if (token.type === "mdc_block_open" && token.tag === "files") level = token.level;
+              continue;
+            }
+            if (token.level <= level) {
+              level = undefined;
+              continue;
+            }
+            if (token.type !== "fence" || token.level !== level + 1) continue;
+            // Comark builds both token types into a `pre`. Hide the language from document fence converters,
+            // while letting Comark read the filename, highlighted lines and meta as usual.
+            token.type = "fenced_code_block";
+            const info = token.info.trim();
+            const language = FENCE_LANGUAGE.exec(info)?.[0];
+            if (language) {
+              token.attrSet(SOURCE_LANGUAGE, language);
+              token.info = info.slice(language.length);
+            }
+          }
+        });
+      },
+    ],
     async post(state) {
       const blocks: ElementNode[] = [];
       walk(state.tree.nodes, (node) => {
@@ -366,9 +407,11 @@ export default defineComarkPlugin<FilesOptions, FilesMeta>((options = {}) => {
       if (!blocks.length) return;
       const parser: ParserOptions = {
         ...state.options,
-        plugins: (state.options.plugins ?? []).filter(
-          (plugin) => !DOCUMENT_PLUGINS.has(plugin.name),
-        ),
+        autoClose: false,
+        plugins: [
+          ...(state.options.plugins ?? []).filter((plugin) => !DOCUMENT_PLUGINS.has(plugin.name)),
+          plainMarkdown,
+        ],
       };
       const prefix = `cfs-${hash(state.markdown)}`;
       const issues: FilesIssue[] = [];
