@@ -140,14 +140,14 @@ async function renderDemo(slug: string, source: string) {
   const document = await parseMarkdown(source, { plugins: plugins() });
   if (document.meta.issues.length)
     throw new Error(`The ${slug} demo:\n${document.meta.issues.join("\n")}`);
-  // Tabs show their strip, code blocks their buttons, and players their controls once their script runs, which a card
-  // doesn't have. A video there drops the browser's controls, which would otherwise show over its own.
+  // Code blocks show their buttons and players their controls once their script runs, which a card doesn't have. A
+  // video there drops the browser's controls, which would otherwise show over its own. Tabs and magic move take their
+  // strip from the card's `data-*-ready`, below.
   let html = (await renderHtmlFromDocument(document, { components }))
     .replace(
       /<iframe\b[^>]*><\/iframe>/g,
       `<span class="demo-player"><span class="demo-play">${playIcon}</span></span>`,
     )
-    .replaceAll('<div class="ct"', '<div class="ct" data-tabs-ready')
     .replace(/<div class="ck"(?![\w-])/g, '<div class="ck" data-code-ready')
     .replace(
       /<span class="cm cm-video"([^>]*)><video([^>]*?) controls/g,
@@ -177,7 +177,9 @@ async function demoCard({ id, pkg, page, label, source }: Demo) {
     `<article class="demo demo-${pkg.slug.replaceAll("/", "-")}" data-package="${pkg.slug}" data-example="${id}">` +
     `<a class="demo-link" href="/${page}" draggable="false" tabindex="-1">${icon(pkg.icon)}<strong>${escapeHtml(pkg.label)}</strong>${label ? `<span>${escapeHtml(label.toLowerCase())}</span>` : ""}</a>` +
     `<button type="button" class="demo-copy" data-copy="${command}" tabindex="-1" title="Copy ${command}" aria-label="Copy ${command}">${copyIcon}${checkIcon}</button>` +
-    `<div class="demo-screen" inert><div class="demo-page">${still}</div></div></article>`
+    // A block's scripted layout applies under an ancestor marked ready (shared/scripted.ts), so tabs and magic move
+    // show their strip and first panel, as a reader sees them.
+    `<div class="demo-screen" inert><div class="demo-page" data-tabs-ready data-magic-move-ready>${still}</div></div></article>`
   );
 }
 
@@ -216,23 +218,89 @@ const extra: Demo[] = (isElement(block) ? childrenOf(block) : []).filter(isEleme
   };
 });
 
+// The examples the canvas shows: one card per thing worth seeing at a glance. An example whose still is plain text, a
+// row of code, or a copy of another card's look stays on its page and in the playground.
+const onCanvas = new Set([
+  "annotate-before-after",
+  "annotate-marks",
+  "annotate-margin-notes",
+  "annotate-side-notes",
+  "badge-inline",
+  "bundle-two-builds",
+  "cards-link-cards",
+  "cards-states",
+  "cast-log",
+  "cast-test-run",
+  "charts-area",
+  "charts-heatmap",
+  "charts-sankey",
+  "charts-target-line",
+  "charts-waterfall",
+  "charts-with-notes",
+  "chips-links",
+  "chips-mentions",
+  "code-collapsed-lines",
+  "code-line-markers",
+  "code-notes-typescript",
+  "colors-palette",
+  "comments-pen",
+  "comments-sign-in-copy-review",
+  "critic-suggested-edits",
+  "diagrams-graphviz",
+  "diff-suggested-change",
+  "embed-video",
+  "figure-in-a-list",
+  "file-tree-indented",
+  "file-tree-what-changed",
+  "footnotes-references",
+  "git-graph-release-branches",
+  "github-callouts",
+  "icon-logos",
+  "keys-shortcuts",
+  "magic-move-refactor",
+  "mark-highlight",
+  "math-inline-and-display",
+  "mermaid-sequence",
+  "metrics-stats",
+  "metrics-tiles",
+  "qr-preview-link",
+  "quiz-lesson",
+  "quiz-question",
+  "recipes-carousel",
+  "recipes-pull-request",
+  "recipes-review",
+  "recipes-zoom",
+  "sources-citations",
+  "steps-headings",
+  "table-colors",
+  "tabs-icons",
+  "tests-failing-run",
+  "xref-tables",
+]);
+
 const recipeInstall = (page: string) =>
   rawText(frontmatter(new URL(`docs/pages/${page}.md`, repo)).install).replace(/^pnpm add /, "");
-const cards: Demo[] = (await loadExamples(packageOrder)).map((example) => {
-  const pkg = packages.find((pkg) => pkg.slug === example.group);
-  if (pkg) return { ...example, pkg };
-  // A recipe links to its page and copies its install command.
-  return {
-    ...example,
-    pkg: {
-      slug: example.page,
-      label: "recipe",
-      icon: "book-open",
-      npm: recipeInstall(example.page),
-    },
-    label: example.page.slice("recipes/".length),
-  };
-});
+const examples = await loadExamples(packageOrder);
+const missing = [...onCanvas].filter((id) => !examples.some((example) => example.id === id));
+if (missing.length)
+  throw new Error(`The canvas names examples no page has: ${missing.join(", ")}.`);
+const cards: Demo[] = examples
+  .filter((example) => onCanvas.has(example.id))
+  .map((example) => {
+    const pkg = packages.find((pkg) => pkg.slug === example.group);
+    if (pkg) return { ...example, pkg };
+    // A recipe links to its page and copies its install command.
+    return {
+      ...example,
+      pkg: {
+        slug: example.page,
+        label: "recipe",
+        icon: "book-open",
+        npm: recipeInstall(example.page),
+      },
+      label: example.page.slice("recipes/".length),
+    };
+  });
 
 // The repository's stars, read once per build. Offline or rate-limited, the button just says GitHub. The field stays in
 // landing.json as null then, so the type LandingHero.vue reads from it keeps `stars`.
