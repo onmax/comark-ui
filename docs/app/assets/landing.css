@@ -67,15 +67,22 @@
   --ck-surface: var(--ui-bg-muted);
 }
 
-.docs-content .ck:not(.ct .ck) {
+.docs-content .ck:not([data-code-header] .ck) {
   box-shadow: none;
 }
 
-.docs-content .ck:not(.ct .ck)::after {
+.docs-content .ck:not([data-code-header] .ck)::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px var(--ui-border);
   pointer-events: none;
+}
+
+/* @vite-hub/docs joins a code group's block to the tab strip above it, but only for comark-tabs. Magic move draws the
+   same strip, so its block joins it too: open at the top, and unclipped, since its buttons sit up in the strip. */
+.docs-content .cmv .ck {
+  border-radius: 0 0 calc(var(--ui-radius) * 2) calc(var(--ui-radius) * 2);
+  overflow: visible;
 }

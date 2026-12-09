@@ -1,5 +1,5 @@
 // Every example the docs show, as one list: each package page's `::examples` panels, then each recipe's first
-// `::example`. The landing's canvas and the playground both read it, so neither has an example the other lacks.
+// `::example`. The playground offers all of them, and the landing's canvas the ones `onCanvas` in docs/landing.ts picks.
 import { fileURLToPath } from "node:url";
 import { registerSource, splitSource, useSource, glob } from "@vite-hub/source";
 import { parseMarkdown } from "comark";
