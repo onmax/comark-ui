@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import diffPlugin, { components } from "../packages/diff/src/html.ts";
@@ -254,4 +255,73 @@ function close() {
       });
     for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test.describe("a pull's scope as a file browser", () => {
+  const source = readFileSync("packages/diff/test/fixtures/pull.md", "utf8");
+  const render = async () =>
+    renderHtmlFromDocument(await parseMarkdown(source, { plugins: [diffPlugin()] }), {
+      components,
+    });
+  // The files of the first scope a reader sees.
+  const shown = (page: Page) =>
+    page
+      .locator("#cd-scope-1x1 .cd-pull-file")
+      .evaluateAll((files) =>
+        files
+          .filter((file) => file.checkVisibility())
+          .map((file) => file.getAttribute("data-path")),
+      );
+
+  test("a row of the tree shows its file alone, and a reveal opens a hidden one", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.setContent(`${prose}<main class="prose">${await render()}</main>`);
+    const selected = () =>
+      page.evaluate(() => (window as unknown as { selected: unknown[] }).selected);
+    await page.evaluate(() => {
+      const heard: unknown[] = [];
+      (window as unknown as { selected: unknown[] }).selected = heard;
+      document.addEventListener("comark:select", (event) =>
+        heard.push((event as CustomEvent).detail),
+      );
+    });
+    expect(await shown(page)).toEqual(["src/upload.ts"]);
+
+    const tree = page.getByRole("navigation", { name: "Files in Retry" });
+    await tree.getByRole("link", { name: /retry\.ts/ }).click();
+    expect(await shown(page)).toEqual(["src/retry.ts"]);
+    await expect(tree.getByRole("link", { name: /retry\.ts/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // The other scope keeps its own file.
+    await expect(page.locator("#cd-1xfile4")).toBeVisible();
+
+    // A host's comment pin finds its line by the saved selector, then reveals it.
+    const pin = page.locator("#cd-1xfile1 > div > table > tbody > tr:nth-of-type(5)");
+    await expect(pin).toBeHidden();
+    await pin.evaluate((row) => row.dispatchEvent(new Event("comark:reveal", { bubbles: true })));
+    await expect(pin).toBeVisible();
+    expect(await shown(page)).toEqual(["src/upload.ts"]);
+    expect(await selected()).toEqual([
+      { path: "src/retry.ts", id: "cd-1xfile2" },
+      { path: "src/upload.ts", id: "cd-1xfile1" },
+    ]);
+  });
+
+  test("every file shows without the script and in print", async ({ browser, page }) => {
+    const html = `${prose}<main class="prose">${await render()}</main>`;
+    const all = ["src/upload.ts", "src/retry.ts", "src/new.ts"];
+    const still = await browser.newPage({ javaScriptEnabled: false });
+    await still.setContent(html);
+    expect(await shown(still)).toEqual(all);
+    await still.close();
+
+    await page.setContent(html);
+    expect(await shown(page)).toEqual(["src/upload.ts"]);
+    await page.emulateMedia({ media: "print" });
+    expect(await shown(page)).toEqual(all);
+  });
 });

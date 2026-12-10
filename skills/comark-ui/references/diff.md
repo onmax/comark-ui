@@ -39,7 +39,7 @@ A line a block highlights, like `` ```ts {2} ``, stays highlighted. `meta.issues
 
 ## Pull requests
 
-`::pull` draws a pull request's whole diff, every file, in one block that starts closed: a card with the title and the counts until the reader opens it. Paste `git diff` output into a ```` ```diff ```` fence inside, as it is. Each file comes out highlighted in its language, lockfiles and builds start closed, and every line carries `data-path`, `data-old`, and `data-new`, so a host can pin a comment to it.
+`::pull` draws a pull request's whole diff, every file, in one block that starts closed: a card with the title and the counts until the reader opens it. Paste `git diff` output into a ```` ```diff ```` fence inside, as it is. Each file comes out highlighted in its language, lockfiles and builds start closed, and every line carries `data-path`, `data-old`, and `data-new`, so a host can pin a comment to it. With its script, each scope shows its tree beside one file at a time; without it, and in print, every file shows in turn.
 
 `````md
 ::pull{title="Retry failed uploads" href="https://github.com/acme/app/pull/42"}
@@ -72,4 +72,4 @@ diff --git a/src/upload.ts b/src/upload.ts
 ## Register
 
 - In `comark-ui`: on, in `comark-ui/html` only.
-- Alone: `pnpm add comark @comark/html comark-diff`, then `createHtmlRenderer({ plugins: [diff()], components })` with both from `comark-diff/html`. It renders only to HTML, takes no options, and needs no script. Add Comark's `shiki` plugin, in any order, to keep the code's highlighting.
+- Alone: `pnpm add comark @comark/html comark-diff`, then `createHtmlRenderer({ plugins: [diff()], components })` with both from `comark-diff/html`. It renders only to HTML and takes no options. `::diff` needs no script; `::pull` inlines one, once per page, that shows one file of each scope at a time, and `scripts` from `comark-diff/html` holds it for a page's Content Security Policy. Add Comark's `shiki` plugin, in any order, to keep the code's highlighting.

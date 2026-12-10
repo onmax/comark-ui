@@ -33,6 +33,7 @@ const document = [
   "::question{#first}\nWhich runs first?\n\n- [x] A promise\n- [ ] A timer\n::",
   "```mermaid\nflowchart LR\n  A --> B\n```",
   "::files\n```ts [src/a.ts]\nconst a = 1\n```\n\n```md [README.md]\n# Hi\n```\n::",
+  "::pull\n```diff\ndiff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new\n```\n::",
 ].join("\n\n");
 
 const scriptsIn = (out: string) =>
@@ -67,8 +68,8 @@ describe("preset scripts", () => {
     const out = await createHtmlRenderer(preset)(document);
     const written = new Set(scriptsIn(out));
     // Zoom, carousel, annotate, charts, sources, table, code, tabs, magic move, media, embed, quiz, outline,
-    // properties, time, Mermaid, files, and motion.
-    expect(written.size).toBe(18);
+    // properties, time, Mermaid, files, pull, and motion.
+    expect(written.size).toBe(19);
     expect(preset.scripts.toSorted()).toEqual([...written].toSorted());
     expect(preset.scripts).toContain(mermaidScript);
   });
