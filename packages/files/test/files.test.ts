@@ -93,12 +93,29 @@ describe("comark-files", () => {
     expect(html.indexOf("cfs-row")).toBeLessThan(html.indexOf("package.json"));
   });
 
+  it("marks the parts of the shared tree-and-pane shell", async () => {
+    const html = await markup(small);
+    expect(html).toContain('<div class="cfs-body" data-browser>');
+    const panels = [
+      ...html.matchAll(
+        /<section class="cfs-panel" id="([^"]+)"[^>]* data-panel data-path="([^"]+)"/g,
+      ),
+    ];
+    expect(panels.map(([, , path]) => path)).toEqual([
+      "skills/review/SKILL.md",
+      "skills/review/run.ts",
+      "package.json",
+    ]);
+    for (const [, id] of panels)
+      expect(html).toMatch(new RegExp(`<a class="cfs-row" href="#${id}" data-file=`));
+  });
+
   it("shows the first file, and the one `selected` names", async () => {
     const first = await markup(small);
     expect(first.match(/ data-inactive/g)).toHaveLength(2);
-    expect(first).toMatch(/<section class="cfs-panel" id="[^"]+-file-1" data-markdown>/);
+    expect(first).toMatch(/<section class="cfs-panel" id="[^"]+-file-1" data-markdown data-panel /);
     const chosen = await markup(small.replace("::files", '::files{selected="package.json"}'));
-    expect(chosen).toMatch(/<section class="cfs-panel" id="[^"]+-file-3">/);
+    expect(chosen).toMatch(/<section class="cfs-panel" id="[^"]+-file-3" data-panel /);
     expect(chosen).toMatch(/<section class="cfs-panel"[^>]*id="[^"]+-file-1"[^>]* data-inactive/);
   });
 
@@ -149,7 +166,7 @@ describe("comark-files", () => {
     expect(html).toContain("Support reply");
     expect(html.match(/<div class="cfs"/g)).toHaveLength(1);
     // The default file is the one asked for.
-    expect(html).toMatch(/<section class="cfs-panel" id="[^"]+-file-2" data-markdown>/);
+    expect(html).toMatch(/<section class="cfs-panel" id="[^"]+-file-2" data-markdown data-panel /);
     expect(html).toContain('aria-current="page"');
   });
 

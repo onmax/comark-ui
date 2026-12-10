@@ -1,4 +1,5 @@
 import { theme } from "comark-zoom/theme";
+import { browserCss } from "../../../shared/browser.ts";
 import { scripted } from "../../../shared/scripted.ts";
 import { shikiDark } from "../../../shared/shiki.ts";
 
@@ -28,21 +29,16 @@ export const css = `@layer comark{${[
   ".cfs-title{display:flex;gap:.625rem;align-items:center;padding:.625rem .875rem;border-bottom:1px solid var(--_comark-border);background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background));font:500 .875rem/1.25rem var(--_comark-font)}",
   ".cfs-heading{flex:1;min-width:0;overflow-wrap:anywhere}",
   ".cfs-count{flex:none;color:var(--_comark-muted);font:400 .8125rem/1.25rem var(--_comark-font);font-variant-numeric:tabular-nums}",
-  // The tree is a column beside the file once the block has the room; narrower, it sits above the file and scrolls.
-  ".cfs-body{display:grid;grid-template-columns:minmax(0,1fr)}",
-  "@container (min-width:42rem){.cfs-body{grid-template-columns:minmax(0,14rem) minmax(0,1fr)}.cfs-tree{border-right:1px solid var(--_comark-border);border-bottom:0}}",
+  // The shared shell puts the tree in a column beside the file once the block has the room; narrower, it sits above the
+  // file and scrolls.
+  browserCss(".cfs", "14rem"),
+  "@container (min-width:42rem){.cfs-tree{border-right:1px solid var(--_comark-border);border-bottom:0}}",
   ".cfs-tree{box-sizing:border-box;max-height:11rem;margin:0;padding:.5rem;overflow:auto;border-bottom:1px solid var(--_comark-border);background:color-mix(in srgb,var(--_comark-accent) 30%,var(--_comark-background));font:.8125rem/1.25rem var(--_comark-font);scrollbar-width:thin}",
   "@container (min-width:42rem){.cfs-tree{max-height:none}}",
-  ".cfs-tree ul{margin:0;padding:0;list-style:none}",
-  ".cfs-tree ul ul{padding-left:.75rem}",
-  ".cfs-tree li{margin:0;padding:0}",
   ".cfs-row{display:flex;gap:.375rem;align-items:center;padding:.125rem .375rem;border-radius:calc(var(--_comark-radius) - 2px);color:var(--_comark-muted);font-family:" +
     mono +
     ";font-size:.75rem;text-decoration:none}",
   "a.cfs-row{color:var(--_comark-foreground)}",
-  "a.cfs-row:hover{background:var(--_comark-accent)}",
-  "a.cfs-row:focus-visible{outline:2px solid var(--_comark-ring);outline-offset:-2px}",
-  "a.cfs-row[aria-current=page]{background:var(--_comark-accent);font-weight:600}",
   ".cfs-row .ci{flex:none;font-size:.875rem}",
   ".cfs-glyph{flex:none;width:.875rem;height:.875rem;background:currentColor;color:var(--_comark-muted);mask:center/contain no-repeat}",
   `.cfs-glyph[data-kind=file]{mask-image:${file}}`,
@@ -78,7 +74,6 @@ export const css = `@layer comark{${[
   ".cfs-panel[data-markdown] .cfs-source pre{white-space:pre-wrap;overflow-wrap:anywhere}",
   // With the script, one file shows beside the tree, and a tall one scrolls inside the card.
   scripted("data-files-ready", ".cfs", [
-    "& .cfs-panel[data-inactive]{display:none}",
     "& .cfs-panel+.cfs-panel{border-top:0}",
     "& .cfs-views{display:flex}",
     "@container (min-width:42rem){& .cfs-body{max-height:var(--cfs-max-height,34rem)}& .cfs-main{overflow:auto}}",

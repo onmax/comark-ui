@@ -1,0 +1,116 @@
+// Bundled by comark-files, for every block that shows a tree of files beside one file at a time.
+//
+// The shell is a DOM contract, not markup: each block writes its own elements and classes. Its grid carries
+// `data-browser` and has two children, a `nav` holding the tree as nested `ul`s and an element holding the panels. A
+// file's row in the tree is an `a[data-file]` linking to its panel's id, and each panel is a `[data-panel]` with the
+// file's `data-path`, marked `data-inactive` unless it's the one shown. The block's root sets
+// `container-type:inline-size`, since the tree moves beside the panels once the root is 42rem wide.
+import { scripted } from "./scripted.ts";
+
+declare global {
+  interface Window {
+    __comarkBrowser?: { users: number; stop: () => void };
+  }
+}
+
+/**
+ * The shell's layout under the block's `root`, with the tree `tree` wide beside the panels: the grid, the tree's
+ * lists, the chosen file's row, and, once {@link browse} runs, one panel at a time. The block's own rules draw the rest.
+ */
+export function browserCss(root: string, tree: string): string {
+  const shell = `${root} [data-browser]`;
+  const file = `${shell}>nav a[data-file]`;
+  return [
+    `${shell}{display:grid;grid-template-columns:minmax(0,1fr)}`,
+    `@container (min-width:42rem){${shell}{grid-template-columns:minmax(0,${tree}) minmax(0,1fr)}}`,
+    `${shell}>nav ul{margin:0;padding:0;list-style:none}`,
+    `${shell}>nav ul ul{padding-left:.75rem}`,
+    `${shell}>nav li{margin:0;padding:0}`,
+    `${file}:hover{background:var(--_comark-accent)}`,
+    `${file}:focus-visible{outline:2px solid var(--_comark-ring);outline-offset:-2px}`,
+    `${file}[aria-current=page]{background:var(--_comark-accent);font-weight:600}`,
+    scripted("data-browser-ready", root, [
+      "& [data-browser]>*>[data-panel][data-inactive]{display:none}",
+    ]),
+  ].join("");
+}
+
+/**
+ * Shows one panel at a time in every `[data-browser]` on the page, the one its tree's link chose or the address names,
+ * and marks that link `aria-current`. Returns a function that stops it. Every caller shares one set of listeners,
+ * which stop with the last caller. The HTML renderers inline it, so every other dependency must stay inside its body.
+ */
+export function browse(): () => void {
+  const running = window.__comarkBrowser;
+  if (running) {
+    running.users++;
+    return running.stop;
+  }
+  const listeners = new AbortController();
+  document.documentElement.setAttribute("data-browser-ready", "");
+
+  // Only the browser's own parts, so a browser inside a panel keeps its own.
+  const panelsOf = (root: Element) => [
+    ...root.querySelectorAll<HTMLElement>(":scope>*>[data-panel]"),
+  ];
+  const linksOf = (root: Element) => [
+    ...root.querySelectorAll<HTMLAnchorElement>(":scope>nav a[data-file]"),
+  ];
+
+  function select(root: Element, id: string) {
+    const panels = panelsOf(root);
+    for (const panel of panels) panel.toggleAttribute("data-inactive", panel.id !== id);
+    for (const link of linksOf(root)) {
+      if (link.hash === `#${id}`) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    panels[0]?.parentElement?.scrollTo({ top: 0 });
+  }
+
+  const setup = (node: ParentNode) => {
+    const roots = [...node.querySelectorAll("[data-browser]")];
+    if (node instanceof Element && node.matches("[data-browser]")) roots.unshift(node);
+    for (const root of roots) {
+      const panels = panelsOf(root);
+      const open = panels.find((panel) => !panel.hasAttribute("data-inactive"));
+      // A link to a file in the address opens it.
+      const linked = panels.find((panel) => `#${panel.id}` === location.hash);
+      const id = (linked ?? open)?.id;
+      if (id) select(root, id);
+    }
+  };
+  setup(document);
+  // The HTML renderer inlines the script after the first block, so the page's later ones arrive after it.
+  const added = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) if (node instanceof Element) setup(node);
+  });
+  added.observe(document.documentElement, { childList: true, subtree: true });
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!(event.target instanceof Element) || event.defaultPrevented) return;
+      const link = event.target.closest<HTMLAnchorElement>("[data-browser]>nav a[data-file]");
+      const root = link?.closest("[data-browser]");
+      if (!link || !root) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      select(root, link.hash.slice(1));
+    },
+    { signal: listeners.signal },
+  );
+
+  const state = {
+    users: 1,
+    stop: () => {
+      if (--state.users > 0) return;
+      listeners.abort();
+      added.disconnect();
+      document.documentElement.removeAttribute("data-browser-ready");
+      window.__comarkBrowser = undefined;
+    },
+  };
+  window.__comarkBrowser = state;
+  return state.stop;
+}
