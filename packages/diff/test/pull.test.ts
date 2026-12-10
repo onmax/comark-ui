@@ -76,14 +76,14 @@ describe("::pull", () => {
         /<nav class="cd-tree"[^>]*><ul><li><span class="cd-tree-row">.*?<span class="cd-tree-name">src<\/span><\/span><ul>/,
       );
       expect(html).toMatch(
-        /<a class="cd-tree-row" href="#cd-\w+">.*?<span class="cd-tree-name">retry.ts<\/span><span class="cd-size" data-size="xs" title="3 lines changed">XS<\/span><\/a>/,
+        /<a class="cd-tree-row" href="#cd-\w+" data-file="src\/retry.ts">.*?<span class="cd-tree-name">retry.ts<\/span><span class="cd-size" data-size="xs" title="3 lines changed">XS<\/span><\/a>/,
       );
       expect(html).not.toMatch(/<a class="cd-tree-row"(?:(?!<\/a>).)*cd-(?:status|counts)/);
       expect(html).toContain(
         '<details class="cd-pull-file" data-comark-frame data-not-typeset id="cd-',
       );
-      expect(html).toContain('data-path="src/upload.ts" open>');
-      expect(html).toMatch(/data-path="pnpm-lock.yaml"><summary/);
+      expect(html).toContain('data-path="src/upload.ts" open data-panel>');
+      expect(html).toMatch(/data-path="pnpm-lock.yaml" data-panel data-inactive><summary/);
       expect(html).toContain('<abbr class="cd-status" data-status="added" title="Added">A</abbr>');
       expect(html).toContain(
         'aria-label="Removed line 12"><span class="cd-sign" aria-hidden="true">−</span>',
@@ -142,7 +142,7 @@ describe("::pull", () => {
     const { html } = await run(pull(), true);
     expect(html).toMatch(/<table class="cd-code shiki [^"]*"/);
     expect(html).toContain("<ins>retry</ins>");
-    expect(html).toMatch(/data-path="src\/upload.ts" open>.*?<span style="color:/s);
+    expect(html).toMatch(/data-path="src\/upload.ts" open data-panel>.*?<span style="color:/s);
   });
 
   it("keeps header-like hunk rows and decodes Git paths", async () => {

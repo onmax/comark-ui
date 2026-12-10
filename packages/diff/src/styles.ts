@@ -1,4 +1,5 @@
 import { dark, theme } from "comark-zoom/theme";
+import { browserCss } from "../../../shared/browser.ts";
 import { shikiDark } from "../../../shared/shiki.ts";
 
 export const css = `@layer comark{${[
@@ -74,12 +75,15 @@ export const css = `@layer comark{${[
   ".cd-scopes a:is(:hover,:focus-visible){border-bottom-color:var(--_comark-foreground);color:var(--_comark-foreground)}",
   ".cd-scopes .cd-meta{font-size:.75rem;line-height:1rem}",
   // A scope reads its title and summary across the top, then its tree of files and its changes, the tree in a column
-  // beside the changes once the block has the room.
+  // beside the changes once the block has the room. The shared shell lays them out and, with its script, shows one file.
   ".cd-scope{padding:.75rem 0 0}",
   ".cd-scope+.cd-scope{margin-top:1rem}",
   ".cd-scope-head{max-width:48rem;margin:0 0 .75rem}",
-  ".cd-scope-body{display:grid;gap:.75rem}",
-  "@container (min-width:42rem){.cd-scope-body{grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:1rem}.cd-tree{position:sticky;top:1rem;align-self:start}}",
+  browserCss(".cd-pull", "13rem"),
+  // Printed, every file shows, as without the script.
+  "@media print{:root .cd-pull [data-browser]>*>[data-panel][data-inactive]{display:block}}",
+  ".cd-scope-body{gap:.75rem}",
+  "@container (min-width:42rem){.cd-scope-body{gap:1rem}.cd-tree{position:sticky;top:1rem;align-self:start}}",
   ".cd-scope-title{margin:0;font:600 .875rem/1.25rem var(--_comark-font)}",
   ".cd-scope-head>.cd-meta{margin-top:.125rem;font-size:.75rem}",
   ".cd-scope-summary{margin:.5rem 0 0;color:var(--_comark-muted);font-size:.8125rem;line-height:1.25rem}",
@@ -87,12 +91,8 @@ export const css = `@layer comark{${[
   ".cd-scope-summary>*>:first-child{margin-top:0}",
   ".cd-scope-summary>*>:last-child{margin-bottom:0}",
   ".cd-tree{margin:0;font:.8125rem/1.25rem var(--_comark-font)}",
-  ".cd-tree ul{margin:0;padding:0;list-style:none}",
-  ".cd-tree ul ul{padding-left:.75rem}",
-  ".cd-tree li{margin:0;padding:0}",
   ".cd-tree-row{display:flex;gap:.375rem;align-items:center;padding:.125rem .375rem;border-radius:calc(var(--_comark-radius) - 2px);color:var(--_comark-muted);text-decoration:none}",
   "a.cd-tree-row{color:var(--_comark-foreground)}",
-  "a.cd-tree-row:hover{background:var(--_comark-accent)}",
   ".cd-tree-row .cd-icon{width:.875rem;height:.875rem;margin:0}",
   ".cd-tree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--cd-font,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:.75rem}",
   // A file's size in the tree: quiet while small, amber from M, red from L.

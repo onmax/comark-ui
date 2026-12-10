@@ -3,7 +3,8 @@ import { escapeHtml } from "comark/utils";
 import { readPull, type PullFile, type PullRow } from "./pull.ts";
 import { readDiff } from "./read.ts";
 import { css } from "./styles.ts";
-import { attr, once } from "../../../shared/html.ts";
+import { browse } from "../../../shared/browser.ts";
+import { attr, inlineScript, once } from "../../../shared/html.ts";
 import { pathTree, type PathTree } from "../../../shared/path-tree.ts";
 
 export { default } from "./index.ts";
@@ -11,6 +12,15 @@ export type { DiffMeta } from "./index.ts";
 
 const pullCounts = new WeakMap<object, number>();
 const styles = once(`<style data-comark-diff>${css}</style>`);
+const inline = inlineScript(`(${browse.toString()})()`);
+// Only `::pull` has a script: the shared shell's, which shows one file of each scope at a time.
+const runtime = once(`<script>${inline}</script>`);
+
+/**
+ * The inline scripts this renderer writes, each exactly as it goes in its `<script>`. They're the same on every
+ * render, so a page with a strict Content Security Policy can allow them by hash or add its nonce.
+ */
+export const scripts: string[] = [inline];
 // Comark restores shared render state after each node, so rows render one at a time to keep the output deterministic.
 async function each<T>(items: T[], render: (item: T) => Promise<string>) {
   let html = "";
@@ -116,8 +126,10 @@ async function rowHtml(row: PullRow, state: State) {
   return `<tr class="cd-${row.kind}"${row.old === undefined ? "" : ` data-old="${row.old}"`}${row.new === undefined ? "" : ` data-new="${row.new}"`}><td class="cd-num"${line === undefined ? "" : ` data-line="${line}"`}${label}>${sign}</td><td class="cd-line">${await state.flow(["p", {}, ...row.nodes], state)}${row.eof ? NO_NEWLINE : ""}</td></tr>`;
 }
 
-// Each file folds on its own, open unless it's generated, with its rows in the table `::diff` draws.
-async function fileHtml(file: PullFile, state: State) {
+// Each file folds on its own, open unless it's generated, with its rows in the table `::diff` draws. It's a panel of the
+// shared shell, the first of its scope shown. Hosts pin comments with selectors that end at its id, so the element and
+// everything inside it stay as they are; the shell adds only `data-panel` and `data-inactive`.
+async function fileHtml(file: PullFile, state: State, shown: boolean) {
   const head =
     `<summary class="cd-pull-file-head">${CHEVRON}${file.from ? `<span class="cd-path cd-from">${escapeHtml(file.from)} →</span>` : ""}${pathHtml(file.path)}` +
     `${counts(file.added, file.removed)}${letter(file)}</summary>`;
@@ -132,7 +144,7 @@ async function fileHtml(file: PullFile, state: State) {
   const body = note
     ? `<p class="cd-note">${note}</p>`
     : `<div class="cd-scroll" tabindex="0" role="region" aria-label="${attr(`Changes in ${file.path}`)}"><table class="${attr(classes)}"${file.code.style ? ` style="${attr(file.code.style)}"` : ""}><tbody>${await each(file.rows, (row) => rowHtml(row, state))}</tbody></table></div>`;
-  return `<details class="cd-pull-file" data-comark-frame data-not-typeset id="${file.id}" data-path="${attr(file.path)}"${file.generated ? "" : " open"}>${head}${body}</details>`;
+  return `<details class="cd-pull-file" data-comark-frame data-not-typeset id="${file.id}" data-path="${attr(file.path)}"${file.generated ? "" : " open"} data-panel${shown ? "" : " data-inactive"}>${head}${body}</details>`;
 }
 
 function treeHtml(folder: PathTree<PullFile>): string {
@@ -145,15 +157,15 @@ function treeHtml(folder: PathTree<PullFile>): string {
   const files = folder.files
     .map(
       (file) =>
-        `<li><a class="cd-tree-row" href="#${file.id}">${FILE}<span class="cd-tree-name">${escapeHtml(file.path.slice(file.path.lastIndexOf("/") + 1))}</span>${size(file)}</a></li>`,
+        `<li><a class="cd-tree-row" href="#${file.id}" data-file="${attr(file.path)}">${FILE}<span class="cd-tree-name">${escapeHtml(file.path.slice(file.path.lastIndexOf("/") + 1))}</span>${size(file)}</a></li>`,
     )
     .join("");
   return `<ul>${folders}${files}</ul>`;
 }
 
 // One disclosure, closed unless the block sets `open`, so a long change doesn't push the rest of the document down.
-// Open, it reads like a review guide: the scopes in a row, then each scope with its summary and a tree of its files
-// beside them, and the files' changes.
+// Open, it reads like a review guide: the scopes in a row, then each scope with its summary, and a file browser of its
+// changes in the shell of `shared/browser.ts`: the tree beside one file at a time, or every file in turn with no script.
 const pull: NodeHandler = async (node, state) => {
   const instance = (pullCounts.get(state.context) ?? 0) + 1;
   pullCounts.set(state.context, instance);
@@ -198,11 +210,12 @@ const pull: NodeHandler = async (node, state) => {
       ? `<nav class="cd-tree" data-not-typeset aria-label="${attr(`Files${scope.title ? ` in ${scope.title}` : ""}`)}">${treeHtml(pathTree(scope.files, (file) => file.path))}</nav>`
       : "";
     const head = heading || summary ? `<div class="cd-scope-head">${heading}${summary}</div>` : "";
-    return `<section class="cd-scope" id="${ids[at]}">${head}<div class="cd-scope-body">${tree}<div class="cd-files">${await each(scope.files, (file) => fileHtml(file, state))}</div></div></section>`;
+    const files = await each(scope.files, (file) => fileHtml(file, state, file === scope.files[0]));
+    return `<section class="cd-scope" id="${ids[at]}">${head}<div class="cd-scope-body" data-browser>${tree}<div class="cd-files">${files}</div></div></section>`;
   });
   return (
     `${styles(state)}<details class="cd-pull"${model.open ? " open" : ""}>${head}` +
-    `<div class="cd-pull-body">${nav}${scopes}</div></details>`
+    `<div class="cd-pull-body">${nav}${scopes}</div></details>${runtime(state)}`
   );
 };
 
