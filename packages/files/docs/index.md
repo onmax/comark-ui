@@ -135,6 +135,30 @@ Without the script, every file reads in turn, and the tree's links jump to them.
 | `Tab` | Moves focus through the tree's files, then the file's buttons and code. |
 | `Enter` | Opens the focused file, or turns on the focused view. |
 
+## For hosts
+
+A page that shows the browser, such as a review tool, can open a file and follow which one the reader opens.
+
+To open the file that holds an element, dispatch a bubbling `comark:reveal` event from it. The browser around it shows that file, or does nothing when the file is already shown or the element isn't in a browser:
+
+```ts
+const line = document.querySelector("#review-file-2 pre");
+line?.dispatchEvent(new Event("comark:reveal", { bubbles: true }));
+line?.scrollIntoView();
+```
+
+Each time the file shown changes, by a click in the tree, a link in the address, or a reveal, the browser dispatches `comark:select`. It bubbles, and its `detail` holds the file's `path` and its panel's `id`:
+
+```ts
+document.addEventListener("comark:select", (event) => {
+  const { path, id } = (event as CustomEvent<{ path: string; id: string }>).detail;
+  history.replaceState(null, "", `#${id}`);
+  console.log(`Showing ${path}`);
+});
+```
+
+Both need the script. Without it every file is already shown.
+
 ## API
 
 ### Props
@@ -154,6 +178,13 @@ Pass options under `files` in `comarkUi()`, or to `files()` when you use it alon
 | --- | --- | --- |
 | `iconResolver` | — | Resolves each file's icon, from `createIcons()` in [comark-icon](/icon). Without it, every entry gets a plain glyph and nothing is fetched. `comarkUi()` passes the resolver built from the `icon` options. |
 | `icons` | Iconify's vscode-icons | Icons by file name or extension, such as `{ ".vue": "logos:vue" }`, on top of the built-in ones. |
+
+### Events
+
+| Event | Detail | Description |
+| --- | --- | --- |
+| `comark:reveal` | — | Dispatch it, bubbling, from an element to open the file that holds it. |
+| `comark:select` | `{ path, id }` | The file shown changed. It fires on the browser's `div` and bubbles up to the page. |
 
 ### Your own renderer
 

@@ -36,9 +36,11 @@ export function browserCss(root: string, tree: string): string {
 }
 
 /**
- * Shows one panel at a time in every `[data-browser]` on the page, the one its tree's link chose or the address names,
- * and marks that link `aria-current`. Returns a function that stops it. Every caller shares one set of listeners,
- * which stop with the last caller. The HTML renderers inline it, so every other dependency must stay inside its body.
+ * Shows one panel at a time in every `[data-browser]` on the page, the one its tree's link chose, the address names, or
+ * a host revealed with a `comark:reveal` event, and marks that link `aria-current`. Each change of the file shown
+ * dispatches `comark:select` on the browser, with the panel's `path` and `id`. Returns a function that stops it. Every
+ * caller shares one set of listeners, which stop with the last caller. The HTML renderers inline it, so every other
+ * dependency must stay inside its body.
  */
 export function browse(): () => void {
   const running = window.__comarkBrowser;
@@ -57,15 +59,42 @@ export function browse(): () => void {
     ...root.querySelectorAll<HTMLAnchorElement>(":scope>nav a[data-file]"),
   ];
 
+  // Shows the panel `id` and, when that changes the file shown, tells the host which one it is.
   function select(root: Element, id: string) {
     const panels = panelsOf(root);
+    const shown = panels.find((panel) => !panel.hasAttribute("data-inactive"));
     for (const panel of panels) panel.toggleAttribute("data-inactive", panel.id !== id);
     for (const link of linksOf(root)) {
       if (link.hash === `#${id}`) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     panels[0]?.parentElement?.scrollTo({ top: 0 });
+    const panel = panels.find((candidate) => candidate.id === id);
+    if (panel && panel !== shown)
+      root.dispatchEvent(
+        new CustomEvent("comark:select", {
+          bubbles: true,
+          detail: { path: panel.getAttribute("data-path"), id },
+        }),
+      );
   }
+
+  // Opens the hidden panel that holds `target`, in the browser nearest it. True when it opened one.
+  function reveal(target: Element): boolean {
+    const panel = target.closest<HTMLElement>("[data-panel]");
+    const root = panel?.parentElement?.parentElement;
+    if (!panel?.hasAttribute("data-inactive") || !root?.matches("[data-browser]")) return false;
+    select(root, panel.id);
+    return true;
+  }
+
+  const addressed = () => {
+    try {
+      return document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    } catch {
+      return null;
+    }
+  };
 
   const setup = (node: ParentNode) => {
     const roots = [...node.querySelectorAll("[data-browser]")];
@@ -73,8 +102,9 @@ export function browse(): () => void {
     for (const root of roots) {
       const panels = panelsOf(root);
       const open = panels.find((panel) => !panel.hasAttribute("data-inactive"));
-      // A link to a file in the address opens it.
-      const linked = panels.find((panel) => `#${panel.id}` === location.hash);
+      // A link in the address to a file, or to anything in one, opens it.
+      const target = addressed();
+      const linked = target && panels.find((panel) => panel.contains(target));
       const id = (linked ?? open)?.id;
       if (id) select(root, id);
     }
@@ -97,6 +127,22 @@ export function browse(): () => void {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       select(root, link.hash.slice(1));
+    },
+    { signal: listeners.signal },
+  );
+  // A host opens the file that holds an element by dispatching a bubbling `comark:reveal` from it.
+  document.addEventListener(
+    "comark:reveal",
+    (event) => {
+      if (event.target instanceof Element) reveal(event.target);
+    },
+    { signal: listeners.signal },
+  );
+  window.addEventListener(
+    "hashchange",
+    () => {
+      const target = addressed();
+      if (target && reveal(target)) target.scrollIntoView();
     },
     { signal: listeners.signal },
   );

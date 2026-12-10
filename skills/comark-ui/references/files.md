@@ -39,6 +39,12 @@ Each fenced code block inside `::files` is a file, titled with its path in brack
 - `{name}` and `:word` inside a Markdown file stay text, so a skill file can be shown as written.
 - Write explanation outside the block.
 
+## For hosts
+
+- Dispatch a bubbling `comark:reveal` event from any element in a file to show that file. It does nothing when the file is already shown.
+- Each change of the file shown (a click in the tree, a link in the address, or a reveal) dispatches a bubbling `comark:select` on the browser, with `detail: { path, id }`.
+- Both need the script.
+
 ## Register
 
 - In `comark-ui`: on, under the key `files`. The preset passes its shared icon resolver, so each file gets its type's icon from Iconify's vscode-icons set. Without a resolver, every entry gets a plain glyph and nothing is fetched.
