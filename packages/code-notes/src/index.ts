@@ -1,5 +1,9 @@
 import type { ComarkParseTokensState, ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
+import {
+  previewCodeNotes,
+  type PreviewCodeNotesState,
+} from "../../../shared/preview-code-notes.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash } from "../../../shared/text.ts";
 import { report } from "../../../shared/issues.ts";
@@ -208,7 +212,8 @@ export default defineComarkPlugin<void, CodeNotesMeta>(() => {
     markdownItPost(state) {
       parses.set(state, read(state.tokens));
     },
-    post(state) {
+    async post(state) {
+      await (state as PreviewCodeNotesState)[previewCodeNotes]?.(state);
       const fences = parses.get(state) ?? [];
       const { tree } = state;
       const issues: Issue[] = [];

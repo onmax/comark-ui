@@ -1,11 +1,16 @@
-import type { ElementNode, Node, ParserOptions } from "comark";
+import type { ComarkParsePostState, ElementNode, Node, ParserOptions } from "comark";
 import { defineComarkPlugin, parseMarkdown } from "comark";
 import { textContent } from "comark/utils";
 import type { IconData, Icons } from "comark-icon";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
 import { childrenOf, isContent, isElement, walk } from "../../../shared/nodes.ts";
 import { report, type Issue } from "../../../shared/issues.ts";
+import type { MarkdownExit } from "../../../shared/markdown-it.ts";
 import { pathTree, type PathTree } from "../../../shared/path-tree.ts";
+import {
+  previewCodeNotes,
+  type PreviewCodeNotesState,
+} from "../../../shared/preview-code-notes.ts";
 import { dataOf, propsOf } from "../../../shared/props.ts";
 import { clip, hash, text } from "../../../shared/text.ts";
 
@@ -62,11 +67,25 @@ const NOTE = /\s+#\s+(.*)$/;
 const LEADING = /^(?:\.?\/)+/;
 const SOURCE_LANGUAGE = "data-cfs-language";
 const FENCE_LANGUAGE = /^[^\s[{}"'<>`]+/;
+const ID_REFERENCES = [
+  "aria-activedescendant",
+  "aria-controls",
+  "aria-describedby",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
+  "aria-labelledby",
+  "aria-owns",
+  "for",
+  "form",
+  "headers",
+  "list",
+];
 
 const plainMarkdown = defineComarkPlugin(() => ({
   name: "comark-files-plain-markdown",
   markdownItPlugins: [
-    (md) =>
+    (md: MarkdownExit) =>
       md.disable(
         [
           "comark_inline_props",
@@ -91,6 +110,11 @@ function scopeFragments(nodes: Node[], prefix: string) {
     attrs.id = scoped;
   });
   walk(nodes, ([, attrs]) => {
+    for (const key of ID_REFERENCES) {
+      const value = attrs[key];
+      if (typeof value === "string")
+        attrs[key] = value.replace(/[^\t\n\f\r ]+/g, (id) => ids.get(id) ?? id);
+    }
     if (typeof attrs.href !== "string" || !attrs.href.startsWith("#")) return;
     const fragment = attrs.href.slice(1);
     let decoded = fragment;
@@ -100,6 +124,70 @@ function scopeFragments(nodes: Node[], prefix: string) {
     const scoped = ids.get(decoded) ?? ids.get(fragment);
     if (scoped) attrs.href = `#${encodeURIComponent(scoped)}`;
   });
+}
+
+function previewParser(state: PreviewCodeNotesState) {
+  const plugins = state.options.plugins ?? [];
+  const notes = plugins.find((plugin) => plugin.name === "comark-code-notes");
+  const defer =
+    notes?.post && plugins.indexOf(notes) > plugins.findIndex((p) => p.name === "comark-files");
+  const pending = new Map<
+    string,
+    (prose: ElementNode, outer: ComarkParsePostState) => Promise<void>
+  >();
+  const parser: ParserOptions = {
+    ...state.options,
+    autoClose: false,
+    plugins: [...plugins.filter((plugin) => !DOCUMENT_PLUGINS.has(plugin.name)), plainMarkdown],
+  };
+  if (defer) {
+    state[previewCodeNotes] = async (outer) => {
+      const panels: ElementNode[] = [];
+      walk(outer.tree.nodes, (node) => {
+        if (typeof node[1].id !== "string" || !pending.has(node[1].id)) return;
+        panels.push(node);
+        return false;
+      });
+      for (const panel of panels) {
+        const prose = childrenOf(panel).find(
+          (node): node is ElementNode => isElement(node) && node[1].class === "cfs-prose",
+        );
+        if (prose) await pending.get(String(panel[1].id))?.(prose, outer);
+      }
+    };
+  }
+  return async (source: string, prefix: string) => {
+    const post = defer ? notes?.post : undefined;
+    const preview = await parseMarkdown(
+      source,
+      post
+        ? {
+            ...parser,
+            plugins: parser.plugins?.map((plugin) =>
+              plugin === notes
+                ? {
+                    ...plugin,
+                    post(nested: ComarkParsePostState) {
+                      pending.set(prefix, async (prose, outer) => {
+                        nested.tree = {
+                          ...nested.tree,
+                          nodes: childrenOf(prose),
+                          meta: outer.tree.meta,
+                        };
+                        await post(nested);
+                        scopeFragments(nested.tree.nodes, prefix);
+                        prose.splice(2, prose.length - 2, ...nested.tree.nodes);
+                      });
+                    },
+                  }
+                : plugin,
+            ),
+          }
+        : parser,
+    );
+    if (!pending.has(prefix)) scopeFragments(preview.nodes, prefix);
+    return preview.nodes;
+  };
 }
 
 // An icon of its own tag, so comark-icon's plugin leaves it alone, or the plain glyph the styles draw.
@@ -207,7 +295,7 @@ async function build(
   prefix: string,
   options: FilesOptions,
   fileIcons: Record<string, string>,
-  parser: ParserOptions,
+  preview: ReturnType<typeof previewParser>,
   state: { tree: Parameters<typeof dataOf>[0] },
   issues: FilesIssue[],
 ) {
@@ -278,10 +366,10 @@ async function build(
       const source = textContent(child);
       const head = FRONTMATTER.exec(source);
       entry.front = head?.[1]?.trim() || undefined;
-      entry.prose = (
-        await parseMarkdown(head ? source.slice(head[0].length) : source, parser)
-      ).nodes;
-      scopeFragments(entry.prose, `${uid}-${entry.id}`);
+      entry.prose = await preview(
+        head ? source.slice(head[0].length) : source,
+        `${uid}-${entry.id}`,
+      );
     }
     entries.push(entry);
   }
@@ -371,7 +459,7 @@ export default defineComarkPlugin<FilesOptions, FilesMeta>((options = {}) => {
   return {
     name: "comark-files",
     markdownItPlugins: [
-      (md) => {
+      (md: MarkdownExit) => {
         md.core.ruler.after("block", "comark_files_source", ({ tokens }) => {
           let level: number | undefined;
           for (const token of tokens) {
@@ -405,18 +493,11 @@ export default defineComarkPlugin<FilesOptions, FilesMeta>((options = {}) => {
         return false;
       });
       if (!blocks.length) return;
-      const parser: ParserOptions = {
-        ...state.options,
-        autoClose: false,
-        plugins: [
-          ...(state.options.plugins ?? []).filter((plugin) => !DOCUMENT_PLUGINS.has(plugin.name)),
-          plainMarkdown,
-        ],
-      };
+      const preview = previewParser(state);
       const prefix = `cfs-${hash(state.markdown)}`;
       const issues: FilesIssue[] = [];
       for (const [at, node] of blocks.entries())
-        await build(node, at + 1, prefix, options, fileIcons, parser, state, issues);
+        await build(node, at + 1, prefix, options, fileIcons, preview, state, issues);
       report(state.tree.meta, issues);
     },
   };

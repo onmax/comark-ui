@@ -113,6 +113,47 @@ describe("::files in the preset", () => {
     expect(meta.issues ?? []).toEqual([]);
   });
 
+  it("highlights an annotated preview before drawing its linked markers", async () => {
+    const markdown = "```js\nx = 1 // <1>\n```\n\n1. The note.";
+    const highlighted: string[] = [];
+    const { nodes, meta } = await parseMarkdown(
+      folder(file("md [a.md]", markdown), file("md [b.md]", markdown)),
+      html({
+        ...offline,
+        shiki: {
+          maxBlocks: 1,
+          themes: { light: "test" },
+          highlighter: () => ({
+            codeToTokens: (content) => {
+              highlighted.push(content);
+              return { tokens: [[{ content, color: "#123456" }]] };
+            },
+          }),
+        },
+      }),
+    );
+    expect(highlighted).toEqual(["x = 1"]);
+    expect(Object.values(meta.issueRules)).toEqual(Array(3).fill("comark/shiki/too-many-blocks"));
+    const markerIds: string[] = [];
+    walk(nodes, (node) => {
+      if (node[1].class !== "cfs-prose") return;
+      const ids = new Set<string>();
+      const links: string[] = [];
+      let colored = false;
+      walk(childrenOf(node), ([, attrs]) => {
+        if (typeof attrs.id === "string") ids.add(attrs.id);
+        if (typeof attrs.href === "string") links.push(attrs.href.slice(1));
+        if (attrs.style === "color:#123456") colored = true;
+        if (attrs["aria-label"] === "Note 1" && typeof attrs.id === "string")
+          markerIds.push(attrs.id);
+      });
+      expect(colored).toBe(markerIds.length === 1);
+      expect(links).toHaveLength(2);
+      expect(links.every((id) => ids.has(id))).toBe(true);
+    });
+    expect(new Set(markerIds).size).toBe(2);
+  });
+
   it.each([
     [{ maxBlocks: 1 }, "comark/shiki/too-many-blocks"],
     [{ maxSource: 5 }, "comark/shiki/source-too-long"],

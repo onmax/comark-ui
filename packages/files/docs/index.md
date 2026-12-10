@@ -189,7 +189,7 @@ const render = createHtmlRenderer({ plugins: [files()], components });
 
 For Vue, React, or Svelte, import from `comark-files/vue`, `comark-files/react`, or `comark-files/svelte`. Svelte needs 5.20 or later. [Renderers](/guide/renderers) covers server rendering and using it with other plugins.
 
-Register comark-files after the plugins your Markdown files use, so the prose of each file is parsed with them. When you render on a server, import `comark-files/style.css` with your own styles so the browser is styled before the components mount.
+Put `files()` before `shiki()` so Shiki can highlight the file sources and Markdown previews. If you also use code notes, put `codeNotes()` after `shiki()`. When you render on a server, import `comark-files/style.css` with your own styles so the browser is styled before the components mount.
 
 ## Theme
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createHtmlRenderer } from "@comark/html";
+import shiki from "@comark/plugin-shiki";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import files, { components } from "../src/html.ts";
@@ -18,6 +19,33 @@ const markup = async (markdown: string) =>
     .replace(/\s+/g, " ");
 const fixture = (name: string) =>
   readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
+
+it("highlights standalone preview fences with Shiki after files", async () => {
+  const { nodes } = await parseMarkdown(
+    "::files\n````md [a.md]\n```js\nconst example = 1\n```\n````\n::",
+    { plugins: [files(), shiki()] },
+  );
+  const tree = JSON.stringify(nodes);
+  expect(tree).toMatch(/"class":"cfs-prose".*"shiki.*"class":"cfs-source"/);
+});
+
+it("scopes HTML ID references to the preview and leaves external IDs alone", async () => {
+  const output = await markup(
+    [
+      "::files",
+      "```md [a.md]",
+      '<details><summary aria-describedby="why outside" aria-labelledby="title">Why</summary><p id="why">Explanation</p><p id="title">Title</p></details>',
+      "```",
+      "::",
+    ].join("\n"),
+  );
+  const why = /<p id="([^"]+-why)">/.exec(output)?.[1];
+  const title = /<p id="([^"]+-title)">/.exec(output)?.[1];
+  expect(why).toBeDefined();
+  expect(title).toBeDefined();
+  expect(output).toContain(`aria-describedby="${why} outside"`);
+  expect(output).toContain(`aria-labelledby="${title}"`);
+});
 
 const small = [
   "::files",
