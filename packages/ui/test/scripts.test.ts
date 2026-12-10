@@ -32,6 +32,7 @@ const document = [
   '::embed{url="https://x.com/_onmax/status/2116191062418997278" title="A post"}\n::',
   "::question{#first}\nWhich runs first?\n\n- [x] A promise\n- [ ] A timer\n::",
   "```mermaid\nflowchart LR\n  A --> B\n```",
+  "::files\n```ts [src/a.ts]\nconst a = 1\n```\n\n```md [README.md]\n# Hi\n```\n::",
 ].join("\n\n");
 
 const scriptsIn = (out: string) =>
@@ -66,8 +67,8 @@ describe("preset scripts", () => {
     const out = await createHtmlRenderer(preset)(document);
     const written = new Set(scriptsIn(out));
     // Zoom, carousel, annotate, charts, sources, table, code, tabs, magic move, media, embed, quiz, outline,
-    // properties, time, Mermaid, and motion.
-    expect(written.size).toBe(17);
+    // properties, time, Mermaid, files, and motion.
+    expect(written.size).toBe(18);
     expect(preset.scripts.toSorted()).toEqual([...written].toSorted());
     expect(preset.scripts).toContain(mermaidScript);
   });

@@ -71,6 +71,7 @@
     "comark-fields": "workspace:*",
     "comark-figure": "workspace:*",
     "comark-file-tree": "workspace:*",
+    "comark-files": "workspace:*",
     "comark-footnotes": "workspace:*",
     "comark-git-graph": "workspace:*",
     "comark-github": "workspace:*",
@@ -127,6 +128,7 @@
     "comark-fields": "workspace:^",
     "comark-figure": "workspace:^",
     "comark-file-tree": "workspace:^",
+    "comark-files": "workspace:^",
     "comark-footnotes": "workspace:^",
     "comark-git-graph": "workspace:^",
     "comark-github": "workspace:^",
@@ -223,6 +225,9 @@
       "optional": true
     },
     "comark-file-tree": {
+      "optional": true
+    },
+    "comark-files": {
       "optional": true
     },
     "comark-footnotes": {

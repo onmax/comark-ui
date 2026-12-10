@@ -33,6 +33,7 @@ import * as quiz from "comark-quiz/html";
 import * as sources from "comark-sources/html";
 import * as steps from "comark-steps/html";
 import * as table from "comark-table/html";
+import * as files from "comark-files/html";
 import * as tabs from "comark-tabs/html";
 import * as tests from "comark-tests/html";
 import * as gitGraph from "comark-git-graph/html";
@@ -124,6 +125,7 @@ export default (options?: PresetOptions): Preset<NodeHandler> =>
       embed,
       fields,
       fileTree,
+      files,
       github,
       icon,
       links,

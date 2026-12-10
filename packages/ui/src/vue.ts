@@ -29,6 +29,7 @@ import * as qr from "comark-qr/vue";
 import * as sources from "comark-sources/vue";
 import * as steps from "comark-steps/vue";
 import * as table from "comark-table/vue";
+import * as files from "comark-files/vue";
 import * as tabs from "comark-tabs/vue";
 import * as tests from "comark-tests/vue";
 import * as gitGraph from "comark-git-graph/vue";
@@ -101,6 +102,7 @@ export const components = {
   ...qr.components,
   ...sources.components,
   ...steps.components,
+  ...files.components,
   ...tabs.components,
   ...outline.components,
   ...tests.components,
@@ -149,6 +151,7 @@ export default (options?: PresetOptions): Preset<Component> =>
       sources,
       steps,
       table,
+      files,
       tabs,
       tests,
       gitGraph,

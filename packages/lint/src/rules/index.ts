@@ -17,6 +17,7 @@ import diff from "./diff.ts";
 import embed from "./embed.ts";
 import footnotes from "./footnotes.ts";
 import fields from "./fields.ts";
+import files from "./files.ts";
 import fileTree from "./file-tree.ts";
 import github from "./github.ts";
 import bundle from "./bundle.ts";
@@ -90,4 +91,5 @@ export const catalog = {
   ...gitGraph,
   ...bundle,
   ...social,
+  ...files,
 } satisfies Record<string, RuleInfo>;

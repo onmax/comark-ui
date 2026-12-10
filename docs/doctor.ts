@@ -15,6 +15,7 @@ import include from "../packages/include/src/index.ts";
 import { lint, type Diagnostic, type Rule } from "../packages/lint/src/index.ts";
 import { catalog, type RuleInfo } from "../packages/lint/src/rules/index.ts";
 import table from "../packages/table/src/index.ts";
+import filesBlock from "../packages/files/src/index.ts";
 import tabs from "../packages/tabs/src/index.ts";
 import tests from "../packages/tests/src/index.ts";
 import bundle from "../packages/bundle/src/index.ts";
@@ -41,6 +42,7 @@ const icons = createIcons({ collections: { lucide }, fetch: false });
 const files = fileURLToPath(new URL("docs/doctor-include/", repo));
 const offline: Record<string, ReturnType<typeof browserPlugins>[number]> = {
   "comark-icon": icon(icons),
+  "comark-files": filesBlock({ iconResolver: icons }),
   "comark-tabs": tabs({ iconResolver: icons }),
   "comark-cards": cards({ iconResolver: icons }),
   "comark-diagrams": diagrams({ draw: false }),

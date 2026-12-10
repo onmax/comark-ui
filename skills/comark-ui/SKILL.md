@@ -108,6 +108,7 @@ Read the reference for each block you use before you write it. Mix the blocks fr
 | --- | --- | --- |
 | Content a reader may skip, such as a long log, behind a summary | `::details`, `::accordion`, `::collapsible` | [details](references/details.md) |
 | Folders and files, with what a change added, removed, or changed | `::file-tree` | [file-tree](references/file-tree.md) |
+| A folder of files to browse, such as a skill with its references, each file read in full | `::files` | [files](references/files.md) |
 | A component's props or a function's options, with types and defaults | `::field` | [fields](references/fields.md) |
 | A version, status, or deprecation tag in a heading or a sentence | `:badge` | [badge](references/badge.md) |
 | Links to the next pages as cards, or blocks side by side | `::card-group`, `::columns` | [cards](references/cards.md) |

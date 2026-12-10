@@ -4,6 +4,7 @@ import { readPull, type PullFile, type PullRow } from "./pull.ts";
 import { readDiff } from "./read.ts";
 import { css } from "./styles.ts";
 import { attr, once } from "../../../shared/html.ts";
+import { pathTree, type PathTree } from "../../../shared/path-tree.ts";
 
 export { default } from "./index.ts";
 export type { DiffMeta } from "./index.ts";
@@ -134,37 +135,8 @@ async function fileHtml(file: PullFile, state: State) {
   return `<details class="cd-pull-file" data-comark-frame data-not-typeset id="${file.id}" data-path="${attr(file.path)}"${file.generated ? "" : " open"}>${head}${body}</details>`;
 }
 
-type Folder = { name: string; folders: Map<string, Folder>; files: PullFile[] };
-
-// The scope's files as a tree of folders, a folder with nothing but one folder in it joined to it, as `a/b`.
-function treeOf(files: PullFile[]): Folder {
-  const root: Folder = { name: "", folders: new Map(), files: [] };
-  for (const file of files) {
-    const parts = file.path.split("/");
-    let folder = root;
-    for (const part of parts.slice(0, -1)) {
-      let next = folder.folders.get(part);
-      if (!next) folder.folders.set(part, (next = { name: part, folders: new Map(), files: [] }));
-      folder = next;
-    }
-    folder.files.push(file);
-  }
-  const join = (folder: Folder): Folder => {
-    let current = folder;
-    while (current.files.length === 0 && current.folders.size === 1) {
-      const [only] = current.folders.values();
-      current = { ...only!, name: `${current.name}/${only!.name}` };
-    }
-    return {
-      ...current,
-      folders: new Map([...current.folders].map(([key, each]) => [key, join(each)])),
-    };
-  };
-  return { ...root, folders: new Map([...root.folders].map(([key, each]) => [key, join(each)])) };
-}
-
-function treeHtml(folder: Folder): string {
-  const folders = [...folder.folders.values()]
+function treeHtml(folder: PathTree<PullFile>): string {
+  const folders = folder.folders
     .map(
       (each) =>
         `<li><span class="cd-tree-row">${FOLDER}<span class="cd-tree-name">${escapeHtml(each.name)}</span></span>${treeHtml(each)}</li>`,
@@ -223,7 +195,7 @@ const pull: NodeHandler = async (node, state) => {
       ? `<div class="cd-scope-summary">${await state.flow(["div", {}, ...scope.summary], state)}</div>`
       : "";
     const tree = scope.files.length
-      ? `<nav class="cd-tree" data-not-typeset aria-label="${attr(`Files${scope.title ? ` in ${scope.title}` : ""}`)}">${treeHtml(treeOf(scope.files))}</nav>`
+      ? `<nav class="cd-tree" data-not-typeset aria-label="${attr(`Files${scope.title ? ` in ${scope.title}` : ""}`)}">${treeHtml(pathTree(scope.files, (file) => file.path))}</nav>`
       : "";
     const head = heading || summary ? `<div class="cd-scope-head">${heading}${summary}</div>` : "";
     return `<section class="cd-scope" id="${ids[at]}">${head}<div class="cd-scope-body">${tree}<div class="cd-files">${await each(scope.files, (file) => fileHtml(file, state))}</div></div></section>`;

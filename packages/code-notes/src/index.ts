@@ -1,5 +1,9 @@
 import type { ComarkParseTokensState, ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
+import {
+  previewCodeNotes,
+  type PreviewCodeNotesState,
+} from "../../../shared/preview-code-notes.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { hash } from "../../../shared/text.ts";
 import { report } from "../../../shared/issues.ts";
@@ -38,6 +42,7 @@ const AFTER_WORDS = new RegExp(String.raw`((?://|#|--|;|%).*?\S)\s+(${MARKERS})\
 const BLOCK_WORDS = new RegExp(String.raw`^(.*?)(/\*|<!--)(.*?)\s+(${MARKERS})\s*(\*/|-->)\s*$`);
 
 const MARKDOWN = new Set(["md", "mdc", "markdown", "comark"]);
+const FENCE_ORDER = "data-cn-fence";
 
 const textOf = (node: Node): string =>
   !Array.isArray(node) ? node : isElement(node) ? childrenOf(node).map(textOf).join("") : "";
@@ -85,6 +90,7 @@ function read(tokens: ComarkParseTokensState["tokens"]) {
     const notes = tokens[index + 1]?.type === "ordered_list_open";
     // A fence with no list after it keeps its markers as code; it may show the syntax itself.
     if (notes) token.content = code;
+    token.attrSet(FENCE_ORDER, String(count));
     fences.push({
       name,
       code: (notes ? code : token.content).replace(/\n+$/, ""),
@@ -206,13 +212,14 @@ export default defineComarkPlugin<void, CodeNotesMeta>(() => {
     markdownItPost(state) {
       parses.set(state, read(state.tokens));
     },
-    post(state) {
+    async post(state) {
+      const previewState: PreviewCodeNotesState = state;
+      await previewState[previewCodeNotes]?.(state);
       const fences = parses.get(state) ?? [];
       const { tree } = state;
       const issues: Issue[] = [];
       const names = (state.options.plugins ?? []).map((plugin) => plugin.name);
       const shikiLater = names.indexOf("shiki") > names.indexOf("comark-code-notes");
-      let preOrder = 0;
       const walk = (nodes: Node[], start: number) => {
         for (let index = start; index < nodes.length; index++) {
           const node = nodes[index];
@@ -222,8 +229,9 @@ export default defineComarkPlugin<void, CodeNotesMeta>(() => {
             walk(node as Node[], 2);
             continue;
           }
-          preOrder++;
-          const fence = fences.find((candidate) => candidate.order === preOrder);
+          const order = node[1][FENCE_ORDER];
+          delete node[1][FENCE_ORDER];
+          const fence = fences.find((candidate) => candidate.order === Number(order));
           if (!fence || !fence.markers.size) continue;
           if (!fence.notes) {
             issues.push({

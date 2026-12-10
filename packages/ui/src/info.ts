@@ -26,6 +26,7 @@ import { componentInfo as quiz } from "comark-quiz/info";
 import { componentInfo as sources } from "comark-sources/info";
 import { componentInfo as steps } from "comark-steps/info";
 import { componentInfo as table } from "comark-table/info";
+import { componentInfo as files } from "comark-files/info";
 import { componentInfo as tabs } from "comark-tabs/info";
 import { componentInfo as tests } from "comark-tests/info";
 import { componentInfo as time } from "comark-time/info";
@@ -60,6 +61,7 @@ const INFO: [keyof PresetOptions, Record<string, ComponentInfo>][] = [
   ["sources", sources],
   ["steps", steps],
   ["quiz", quiz],
+  ["files", files],
   ["tabs", tabs],
   ["magicMove", magicMove],
   ["outline", outline],

@@ -30,6 +30,7 @@ import * as qr from "comark-qr/svelte";
 import * as sources from "comark-sources/svelte";
 import * as steps from "comark-steps/svelte";
 import * as table from "comark-table/svelte";
+import * as files from "comark-files/svelte";
 import * as tabs from "comark-tabs/svelte";
 import * as tests from "comark-tests/svelte";
 import * as gitGraph from "comark-git-graph/svelte";
@@ -77,6 +78,7 @@ export default (options) =>
       sources,
       steps,
       table,
+      files,
       tabs,
       tests,
       gitGraph,
