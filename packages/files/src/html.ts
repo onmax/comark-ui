@@ -4,6 +4,7 @@ import { start } from "./client.ts";
 import { iconHtml, iconStyles } from "comark-icon/html";
 import { css } from "./styles.ts";
 import { attr, inlineScript, once } from "../../../shared/html.ts";
+import { rawText } from "../../../shared/text.ts";
 
 export { default } from "./index.ts";
 export type { FilesMeta, FilesOptions } from "./index.ts";
@@ -23,10 +24,10 @@ export const runtime = once(`<style data-comark-files>${css}</style><script>${in
 // The browser's own elements are written here, not left to Comark's renderer, which indents every line inside the
 // elements it draws, the lines of a `pre` included. Only a file's prose and code go through it, with no wrapper to indent.
 async function draw(node: Node, state: Parameters<NodeHandler>[1]): Promise<string> {
-  if (typeof node === "string") return escapeHtml(node);
+  if (!Array.isArray(node)) return escapeHtml(node);
   const [tag, attrs, ...children] = node;
   if (tag === "files-icon") return icon(node, state);
-  const classes = typeof attrs.class === "string" ? attrs.class : "";
+  const classes = rawText(attrs.class);
   const inner =
     classes === "cfs-prose" || classes === "cfs-source"
       ? await state.flow(["div", {}, ...children], state)

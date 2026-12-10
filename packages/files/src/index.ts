@@ -12,7 +12,7 @@ import {
   type PreviewCodeNotesState,
 } from "../../../shared/preview-code-notes.ts";
 import { dataOf, propsOf } from "../../../shared/props.ts";
-import { clip, hash, text } from "../../../shared/text.ts";
+import { clip, hash, rawText, text } from "../../../shared/text.ts";
 
 export type FilesOptions = {
   /**
@@ -104,19 +104,21 @@ const plainMarkdown = defineComarkPlugin(() => ({
 function scopeFragments(nodes: Node[], prefix: string) {
   const ids = new Map<string, string>();
   walk(nodes, ([, attrs]) => {
-    if (typeof attrs.id !== "string" || !attrs.id) return;
-    const scoped = `${prefix}-${attrs.id}`;
-    ids.set(attrs.id, scoped);
+    const id = rawText(attrs.id);
+    if (!id) return;
+    const scoped = `${prefix}-${id}`;
+    ids.set(id, scoped);
     attrs.id = scoped;
   });
   walk(nodes, ([, attrs]) => {
     for (const key of ID_REFERENCES) {
-      const value = attrs[key];
-      if (typeof value === "string")
-        attrs[key] = value.replace(/[^\t\n\f\r ]+/g, (id) => ids.get(id) ?? id);
+      const value = rawText(attrs[key]);
+      const scoped = value.replace(/[^\t\n\f\r ]+/g, (id) => ids.get(id) ?? id);
+      if (scoped !== value) attrs[key] = scoped;
     }
-    if (typeof attrs.href !== "string" || !attrs.href.startsWith("#")) return;
-    const fragment = attrs.href.slice(1);
+    const href = rawText(attrs.href);
+    if (!href.startsWith("#")) return;
+    const fragment = href.slice(1);
     let decoded = fragment;
     try {
       decoded = decodeURIComponent(fragment);
@@ -144,7 +146,7 @@ function previewParser(state: PreviewCodeNotesState) {
     state[previewCodeNotes] = async (outer) => {
       const panels: ElementNode[] = [];
       walk(outer.tree.nodes, (node) => {
-        if (typeof node[1].id !== "string" || !pending.has(node[1].id)) return;
+        if (!pending.has(rawText(node[1].id))) return;
         panels.push(node);
         return false;
       });
@@ -152,11 +154,11 @@ function previewParser(state: PreviewCodeNotesState) {
         const prose = childrenOf(panel).find(
           (node): node is ElementNode => isElement(node) && node[1].class === "cfs-prose",
         );
-        if (prose) await pending.get(String(panel[1].id))?.(prose, outer);
+        if (prose) await pending.get(rawText(panel[1].id))?.(prose, outer);
       }
     };
   }
-  return async (source: string, prefix: string) => {
+  return async (source: string, prefix: string, path: string) => {
     const post = defer ? notes?.post : undefined;
     const preview = await parseMarkdown(
       source,
@@ -169,12 +171,24 @@ function previewParser(state: PreviewCodeNotesState) {
                     ...plugin,
                     post(nested: ComarkParsePostState) {
                       pending.set(prefix, async (prose, outer) => {
+                        const meta: Partial<FilesMeta> = {
+                          ...nested.tree.meta,
+                          issues: [],
+                          issueRules: {},
+                        };
                         nested.tree = {
                           ...nested.tree,
                           nodes: childrenOf(prose),
-                          meta: outer.tree.meta,
+                          meta,
                         };
                         await post(nested);
+                        const issues = (meta.issues ?? []).flatMap((message) => {
+                          const rule = meta.issueRules?.[message];
+                          return rule
+                            ? [{ rule, message: `In ${JSON.stringify(path)}: ${message}` }]
+                            : [];
+                        });
+                        if (issues.length) report(outer.tree.meta, issues);
                         scopeFragments(nested.tree.nodes, prefix);
                         prose.splice(2, prose.length - 2, ...nested.tree.nodes);
                       });
@@ -225,11 +239,14 @@ function treeNodes(
       },
       iconNode(file.icon, "file"),
       ["span", { class: "cfs-name" }, file.path.slice(file.path.lastIndexOf("/") + 1)],
-      ...(file.note ? [["span", { class: "cfs-note" }, file.note] as Node] : []),
+      ...fileNote(file),
     ],
   ]);
   return [...folders, ...files];
 }
+
+const fileNote = (file: FileEntry): Node[] =>
+  file.note ? [["span", { class: "cfs-note" }, file.note]] : [];
 
 function panelNode(file: FileEntry, uid: string, selected: boolean): Node {
   const at = file.path.lastIndexOf("/") + 1;
@@ -238,53 +255,44 @@ function panelNode(file: FileEntry, uid: string, selected: boolean): Node {
     { type: "button", class: "cfs-view", "data-view": name },
     label,
   ];
+  const directory: Node[] = at ? [["span", { class: "cfs-dir" }, file.path.slice(0, at)]] : [];
+  const views: Node[] = file.markdown
+    ? [
+        [
+          "span",
+          { class: "cfs-views", role: "group", "aria-label": "View" },
+          view("preview", "Preview"),
+          view("source", "Source"),
+        ],
+      ]
+    : [];
   const head: Node = [
     "header",
     { class: "cfs-head", "data-not-typeset": "" },
     [
       "span",
       { class: "cfs-path" },
-      ...(at ? [["span", { class: "cfs-dir" }, file.path.slice(0, at)] as Node] : []),
+      ...directory,
       ["span", { class: "cfs-name" }, file.path.slice(at)],
     ],
-    ...(file.note ? [["span", { class: "cfs-note" }, file.note] as Node] : []),
-    ...(file.markdown
-      ? [
-          [
-            "span",
-            { class: "cfs-views", role: "group", "aria-label": "View" },
-            view("preview", "Preview"),
-            view("source", "Source"),
-          ] as Node,
-        ]
-      : []),
+    ...fileNote(file),
+    ...views,
   ];
-  const body: Node[] = file.markdown
-    ? [
-        ...(file.front
-          ? [
-              [
-                "div",
-                { class: "cfs-front", "data-not-typeset": "" },
-                ...file.front.split("\n").map((line): Node => ["div", {}, line || " "]),
-              ] as Node,
-            ]
-          : []),
-        ["div", { class: "cfs-prose" }, ...file.prose],
-        ["div", { class: "cfs-source" }, file.pre],
-      ]
-    : [["div", { class: "cfs-source" }, file.pre]];
-  return [
-    "section",
-    {
-      class: "cfs-panel",
-      id: `${uid}-${file.id}`,
-      ...(file.markdown && { "data-markdown": "" }),
-      ...(selected ? {} : { "data-inactive": "" }),
-    },
-    head,
-    ...body,
-  ];
+  const body: Node[] = [];
+  const attrs: ElementNode[1] = { class: "cfs-panel", id: `${uid}-${file.id}` };
+  if (file.markdown) {
+    attrs["data-markdown"] = "";
+    if (file.front)
+      body.push([
+        "div",
+        { class: "cfs-front", "data-not-typeset": "" },
+        ...file.front.split("\n").map((line): Node => ["div", {}, line || " "]),
+      ]);
+    body.push(["div", { class: "cfs-prose" }, ...file.prose]);
+  }
+  if (!selected) attrs["data-inactive"] = "";
+  body.push(["div", { class: "cfs-source" }, file.pre]);
+  return ["section", attrs, head, ...body];
 }
 
 const plural = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
@@ -315,7 +323,7 @@ async function build(
     if (!isElement(child) || child[0] !== "pre") {
       const what = isElement(child)
         ? `the \`${child[0]}\` block`
-        : `the text "${clip(child as string)}"`;
+        : `the text "${clip(textContent(child))}"`;
       issues.push({
         rule: "comark/files/content-outside-fence",
         message: `${name}: only code blocks go inside. Move ${what} out, or put it in a file's fence.`,
@@ -369,6 +377,7 @@ async function build(
       entry.prose = await preview(
         head ? source.slice(head[0].length) : source,
         `${uid}-${entry.id}`,
+        path,
       );
     }
     entries.push(entry);

@@ -213,7 +213,8 @@ export default defineComarkPlugin<void, CodeNotesMeta>(() => {
       parses.set(state, read(state.tokens));
     },
     async post(state) {
-      await (state as PreviewCodeNotesState)[previewCodeNotes]?.(state);
+      const previewState: PreviewCodeNotesState = state;
+      await previewState[previewCodeNotes]?.(state);
       const fences = parses.get(state) ?? [];
       const { tree } = state;
       const issues: Issue[] = [];

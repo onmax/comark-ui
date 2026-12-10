@@ -2,6 +2,7 @@ import { parseMarkdown } from "comark";
 import { textContent } from "comark/utils";
 import { describe, expect, it } from "vite-plus/test";
 import { childrenOf, isElement, walk } from "../../../shared/nodes.ts";
+import { lint } from "../../lint/src/index.ts";
 import html from "../src/html.ts";
 
 const offline = { icon: { fetch: false as const }, chips: { download: false } };
@@ -9,6 +10,25 @@ const file = (info: string, source: string) => `\`\`\`\`${info}\n${source}\n\`\`
 const folder = (...files: string[]) => `::files\n${files.join("\n\n")}\n::`;
 
 describe("::files in the preset", () => {
+  it("names each Markdown file in its code-note diagnostics", async () => {
+    const markdown = "```js\nx = 1 // <2>\n```\n\n1. The note.";
+    const warnings = (
+      await lint(
+        folder(file("md [guide.md]", markdown), file("md [docs/install.md]", markdown)),
+        html(offline),
+      )
+    ).filter(({ rule }) => rule.startsWith("comark/code-notes/"));
+    expect(warnings).toHaveLength(4);
+    for (const path of ["guide.md", "docs/install.md"]) {
+      expect(
+        warnings
+          .filter(({ message }) => message.includes(JSON.stringify(path)))
+          .map(({ rule }) => rule)
+          .sort(),
+      ).toEqual(["comark/code-notes/marker-without-note", "comark/code-notes/note-without-marker"]);
+    }
+  });
+
   it("keeps file source in languages that otherwise become document blocks", async () => {
     const sources = [
       ["csv", "data.csv", "name,count\na,1"],
