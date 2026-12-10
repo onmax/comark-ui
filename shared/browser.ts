@@ -36,9 +36,11 @@ export function browserCss(root: string, tree: string): string {
 }
 
 /**
- * Shows one panel at a time in every `[data-browser]` on the page, the one its tree's link chose or the address names,
- * and marks that link `aria-current`. Returns a function that stops it. Every caller shares one set of listeners,
- * which stop with the last caller. The HTML renderers inline it, so every other dependency must stay inside its body.
+ * Shows one panel at a time in every `[data-browser]` on the page, the one its tree's link chose, the address names, or
+ * a host revealed with a `comark:reveal` event, and marks that link `aria-current`. Each change of the file shown
+ * dispatches `comark:select` on the browser, with the panel's `path` and `id`. Returns a function that stops it. Every
+ * caller shares one set of listeners, which stop with the last caller. The HTML renderers inline it, so every other
+ * dependency must stay inside its body.
  */
 export function browse(): () => void {
   const running = window.__comarkBrowser;
@@ -57,15 +59,40 @@ export function browse(): () => void {
     ...root.querySelectorAll<HTMLAnchorElement>(":scope>nav a[data-file]"),
   ];
 
+  // Shows the panel `id` and, when that changes the file shown, tells the host which one it is.
   function select(root: Element, id: string) {
     const panels = panelsOf(root);
+    const shown = panels.find((panel) => !panel.hasAttribute("data-inactive"));
     for (const panel of panels) panel.toggleAttribute("data-inactive", panel.id !== id);
     for (const link of linksOf(root)) {
       if (link.hash === `#${id}`) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     panels[0]?.parentElement?.scrollTo({ top: 0 });
+    const panel = panels.find((candidate) => candidate.id === id);
+    if (panel && panel !== shown)
+      root.dispatchEvent(
+        new CustomEvent("comark:select", {
+          bubbles: true,
+          detail: { path: panel.getAttribute("data-path"), id },
+        }),
+      );
   }
+
+  function reveal(panel: Element, root: Element): boolean {
+    if (!panel.hasAttribute("data-inactive") || panel.parentElement?.parentElement !== root)
+      return false;
+    select(root, panel.id);
+    return true;
+  }
+
+  const addressed = () => {
+    try {
+      return document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    } catch {
+      return null;
+    }
+  };
 
   const setup = (node: ParentNode) => {
     const roots = [...node.querySelectorAll("[data-browser]")];
@@ -73,13 +100,13 @@ export function browse(): () => void {
     for (const root of roots) {
       const panels = panelsOf(root);
       const open = panels.find((panel) => !panel.hasAttribute("data-inactive"));
-      // A link to a file in the address opens it.
-      const linked = panels.find((panel) => `#${panel.id}` === location.hash);
+      // A link in the address to a file, or to anything in one, opens it.
+      const target = addressed();
+      const linked = target && panels.find((panel) => panel.contains(target));
       const id = (linked ?? open)?.id;
       if (id) select(root, id);
     }
   };
-  setup(document);
   // The HTML renderer inlines the script after the first block, so the page's later ones arrive after it.
   const added = new MutationObserver((records) => {
     for (const record of records)
@@ -100,6 +127,39 @@ export function browse(): () => void {
     },
     { signal: listeners.signal },
   );
+  // A host opens the file that holds an element by dispatching a bubbling `comark:reveal` from it.
+  document.addEventListener(
+    "comark:reveal",
+    (event) => {
+      if (!(event.target instanceof Element)) return;
+      const root = event.target.closest("[data-browser]");
+      const panel = event.target.closest("[data-panel]");
+      if (root && panel) reveal(panel, root);
+    },
+    { signal: listeners.signal },
+  );
+  window.addEventListener(
+    "hashchange",
+    () => {
+      const target = addressed();
+      if (!target) return;
+      const panels: Element[] = [];
+      for (
+        let panel = target.closest("[data-panel]");
+        panel;
+        panel = panel.parentElement?.closest("[data-panel]") ?? null
+      ) {
+        panels.push(panel);
+      }
+      let opened = false;
+      for (const panel of panels.reverse()) {
+        const root = panel.closest("[data-browser]");
+        if (root && reveal(panel, root)) opened = true;
+      }
+      if (opened) target.scrollIntoView();
+    },
+    { signal: listeners.signal },
+  );
 
   const state = {
     users: 1,
@@ -112,5 +172,6 @@ export function browse(): () => void {
     },
   };
   window.__comarkBrowser = state;
+  setup(document);
   return state.stop;
 }
