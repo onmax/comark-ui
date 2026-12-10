@@ -259,8 +259,8 @@ function close() {
 
 test.describe("a pull's scope as a file browser", () => {
   const source = readFileSync("packages/diff/test/fixtures/pull.md", "utf8");
-  const render = async () =>
-    renderHtmlFromDocument(await parseMarkdown(source, { plugins: [diffPlugin()] }), {
+  const render = async (markdown = source) =>
+    renderHtmlFromDocument(await parseMarkdown(markdown, { plugins: [diffPlugin()] }), {
       components,
     });
   // The files of the first scope a reader sees.
@@ -310,6 +310,67 @@ test.describe("a pull's scope as a file browser", () => {
       { path: "src/upload.ts", id: "cd-1xfile1" },
     ]);
   });
+
+  test("a saved pin reveals a folded file even when it is already selected", async ({ page }) => {
+    await page.setContent(
+      `${prose}<main class="prose">${await render(source.replace(" open}", "}"))}</main>`,
+    );
+
+    const pull = page.locator(".cd-pull");
+    const lockfile = page.locator("#cd-1xfile4");
+    const pin = lockfile.locator(":scope > div > table > tbody > tr:nth-of-type(2)");
+    const reveal = () =>
+      pin.evaluate((row) => row.dispatchEvent(new Event("comark:reveal", { bubbles: true })));
+    await expect(pull).toHaveJSProperty("open", false);
+    await expect(lockfile).toHaveJSProperty("open", false);
+    await expect(page.locator('a[data-file="pnpm-lock.yaml"]')).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await reveal();
+    await expect(pin).toBeVisible();
+
+    await lockfile.locator("summary").click();
+    await page.getByRole("link", { name: /logo\.png/ }).click();
+    await expect(pin).toBeHidden();
+    await reveal();
+    await expect(pin).toBeVisible();
+    await expect(page.getByRole("link", { name: /pnpm-lock\.yaml/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  for (const activation of ["click", "keyboard"] as const) {
+    test(`tree ${activation} brings the selected file header into view`, async ({ page }) => {
+      const patch = ["first.ts", "second.ts"]
+        .map((path) =>
+          [
+            `diff --git a/${path} b/${path}`,
+            `--- a/${path}`,
+            `+++ b/${path}`,
+            "@@ -0,0 +1,200 @@",
+            ...Array.from({ length: 200 }, (_, index) => `+// Line ${index + 1}`),
+          ].join("\n"),
+        )
+        .join("\n");
+      const markdown = `::pull{open}\n\`\`\`diff\n${patch}\n\`\`\`\n::`;
+      await page.setViewportSize({ width: 1000, height: 800 });
+      await page.setContent(`${prose}<main class="prose">${await render(markdown)}</main>`);
+      await page.evaluate(() => window.scrollTo(0, 2000));
+      await expect(page.locator("#cd-1xfile1 > summary")).not.toBeInViewport();
+
+      const link = page.getByRole("link", { name: /second\.ts/ });
+      await expect(link).toBeInViewport();
+      if (activation === "click") await link.click();
+      else {
+        await link.evaluate((element) => element.focus({ preventScroll: true }));
+        await page.keyboard.press("Enter");
+      }
+      await expect(link).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#cd-1xfile2 > summary")).toBeInViewport();
+    });
+  }
 
   test("every file shows without the script and in print", async ({ browser, page }) => {
     const html = `${prose}<main class="prose">${await render()}</main>`;

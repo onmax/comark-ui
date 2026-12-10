@@ -157,7 +157,7 @@ Each file's `details` keeps its `id`, such as `cd-1xfile3`, and the same markup 
 
 ### Open the file a comment is in
 
-A comment's line may sit in a file its scope hides. Dispatch a bubbling `comark:reveal` event from the line to show that file, then scroll to it:
+A comment's line may sit in a hidden file, a folded file, or a closed pull. Dispatch a bubbling `comark:reveal` event from the line to select the file and open its disclosures, then scroll to the line:
 
 ```ts
 const line = document.querySelector("#cd-1xfile3 > div > table > tbody > tr:nth-of-type(12)");
@@ -204,7 +204,7 @@ const hashes = await Promise.all(
 
 | Event | Detail | Description |
 | --- | --- | --- |
-| `comark:reveal` | — | Dispatch it, bubbling, from an element in a file to show that file. |
+| `comark:reveal` | — | Dispatch it, bubbling, from an element in a file to show that file and open its enclosing disclosures without scrolling the page. |
 | `comark:select` | `{ path, id }` | A scope shows another file. It fires on `.cd-scope-body` and bubbles up to the page. |
 
 ### Issues

@@ -77,6 +77,7 @@ export function browse(): () => void {
           detail: { path: panel.getAttribute("data-path"), id },
         }),
       );
+    return panel;
   }
 
   function reveal(panel: Element, root: Element): boolean {
@@ -123,7 +124,8 @@ export function browse(): () => void {
       if (!link || !root) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
-      select(root, link.hash.slice(1));
+      const panel = select(root, link.hash.slice(1));
+      if (panel instanceof HTMLDetailsElement) panel.scrollIntoView({ block: "start" });
     },
     { signal: listeners.signal },
   );
@@ -134,7 +136,17 @@ export function browse(): () => void {
       if (!(event.target instanceof Element)) return;
       const root = event.target.closest("[data-browser]");
       const panel = event.target.closest("[data-panel]");
-      if (root && panel) reveal(panel, root);
+      if (!root || !panel || panel.parentElement?.parentElement !== root) return;
+      if (panel instanceof HTMLDetailsElement) {
+        for (
+          let disclosure: HTMLDetailsElement | null = panel;
+          disclosure;
+          disclosure = disclosure.parentElement?.closest("details") ?? null
+        ) {
+          disclosure.open = true;
+        }
+      }
+      reveal(panel, root);
     },
     { signal: listeners.signal },
   );
