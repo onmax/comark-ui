@@ -94,9 +94,9 @@ How most packages work, so the bullets below don't repeat it:
   - A Markdown list inside gets an issue, because Comark turns names in it into markup.
   - Folders are `<details open>`.
 - `packages/files` is `comark-files`.
-  - Its parse plugin turns the fenced code blocks inside `::files`, each titled `[path]` with an optional `# note`, into a `files` node: a `header`, and a `div.cfs-body` with a `nav` tree built by `shared/path-tree.ts` (which comark-diff's `::pull` tree shares) and one `section.cfs-panel` per file. Its attributes are `uid` and `count`.
+  - Its parse plugin turns the fenced code blocks inside `::files`, each titled `[path]` with an optional `# note`, into a `files` node: a `header`, and a `div.cfs-body` with a `nav` tree built by `shared/path-tree.ts` (which comark-diff's `::pull` tree shares) and one `section.cfs-panel` per file. The body, rows, and panels carry the attributes of the shell in `shared/browser.ts`. Its attributes are `uid` and `count`.
   - A Markdown file is parsed a second time with the page's plugins minus the document-level ones, so its prose renders inside the panel. `plain()` escapes `{` and `:word` first, so `{name}` and `:ref` in a skill file stay text. The source `pre` stays beside it for the Source view.
-  - Icons are `files-icon` nodes, not `icon`, so comark-icon's plugin doesn't try to resolve them. It lays out as `::pull` does (container query at 42rem), and its script only shows one panel and sets `aria-current` and `data-view`.
+  - Icons are `files-icon` nodes, not `icon`, so comark-icon's plugin doesn't try to resolve them. The shell's CSS and script lay out the tree beside the file from 42rem, show one panel, and set `aria-current`; the package's own script only sets `data-view`.
 - `packages/footnotes` is `comark-footnotes`, named `footnotes` so it replaces `comark/plugins/footnotes`.
   - markdown-it-footnote's block and inline rules mark definitions, references, and inline notes with `cfn-` tags. `post` numbers them and writes core's nodes and unprefixed classes (`footnote-ref`, `footnotes`), so styles made for core keep working. It's the one package whose classes don't carry its prefix.
   - A streaming parse reuses numbered references, so a WeakMap keeps what each stood for.
@@ -258,6 +258,7 @@ How most packages work, so the bullets below don't repeat it:
   - `picture.ts`: an image alone in its block, or a link around one, and its caption, for carousel, figure, and xref.
   - `scripted.ts`: the rules a block's layout takes once its script runs, for carousel, magic-move, table, and tabs.
   - `shiki.ts`: `shikiDark`, the styles that turn Shiki's tokens with the page's dark mode, for code, diff, and ui.
+  - `browser.ts`: the tree-and-pane shell of comark-files, a DOM contract rather than markup. A block marks its grid `data-browser`, with a `nav` tree whose file rows are `a[data-file]` and one `[data-panel]` with its `data-path` per file, the hidden ones `data-inactive`. `browserCss(root, tree)` lays it out, and `browse()`, which the HTML renderer inlines, shows one panel at a time on every block that uses it.
   - `code-motion.ts`: the code mover of magic-move and tabs. `file-icons.ts`: the VS Code icon per file name, for file-tree and tabs. `annotation-info.ts`: the `componentInfo` of `::annotation`, which annotate and charts share.
   - `styles.ts`: the `addStyles(name, css)` every `client.ts` wraps.
   - `disk.ts`: the root-guarded reader behind `include`, `table`, `tests`, and `cast`.

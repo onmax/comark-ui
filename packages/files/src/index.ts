@@ -291,6 +291,8 @@ function panelNode(file: FileEntry, uid: string, selected: boolean): Node {
     body.push(["div", { class: "cfs-prose" }, ...file.prose]);
   }
   if (!selected) attrs["data-inactive"] = "";
+  attrs["data-panel"] = "";
+  attrs["data-path"] = file.path;
   body.push(["div", { class: "cfs-source" }, file.pre]);
   return ["section", attrs, head, ...body];
 }
@@ -427,7 +429,7 @@ async function build(
     ]);
   node.push([
     "div",
-    { class: "cfs-body" },
+    { class: "cfs-body", "data-browser": "" },
     [
       "nav",
       { class: "cfs-tree", "data-not-typeset": "", "aria-label": "Files" },

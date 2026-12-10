@@ -1,6 +1,7 @@
 import type { Node, NodeHandler } from "comark";
 import { escapeHtml } from "comark/utils";
-import { start } from "./client.ts";
+import { views } from "./client.ts";
+import { browse } from "../../../shared/browser.ts";
 import { iconHtml, iconStyles } from "comark-icon/html";
 import { css } from "./styles.ts";
 import { attr, inlineScript, once } from "../../../shared/html.ts";
@@ -9,7 +10,7 @@ import { rawText } from "../../../shared/text.ts";
 export { default } from "./index.ts";
 export type { FilesMeta, FilesOptions } from "./index.ts";
 
-const inline = inlineScript(`(${start.toString()})("")`);
+const inline = inlineScript(`(${browse.toString()})();(${views.toString()})("")`);
 
 // The styles come inline before the script, so the script has nothing to add.
 /**
