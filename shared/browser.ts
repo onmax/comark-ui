@@ -79,11 +79,9 @@ export function browse(): () => void {
       );
   }
 
-  // Opens the hidden panel that holds `target`, in the browser nearest it. True when it opened one.
-  function reveal(target: Element): boolean {
-    const panel = target.closest<HTMLElement>("[data-panel]");
-    const root = panel?.parentElement?.parentElement;
-    if (!panel?.hasAttribute("data-inactive") || !root?.matches("[data-browser]")) return false;
+  function reveal(panel: Element, root: Element): boolean {
+    if (!panel.hasAttribute("data-inactive") || panel.parentElement?.parentElement !== root)
+      return false;
     select(root, panel.id);
     return true;
   }
@@ -109,7 +107,6 @@ export function browse(): () => void {
       if (id) select(root, id);
     }
   };
-  setup(document);
   // The HTML renderer inlines the script after the first block, so the page's later ones arrive after it.
   const added = new MutationObserver((records) => {
     for (const record of records)
@@ -134,7 +131,10 @@ export function browse(): () => void {
   document.addEventListener(
     "comark:reveal",
     (event) => {
-      if (event.target instanceof Element) reveal(event.target);
+      if (!(event.target instanceof Element)) return;
+      const root = event.target.closest("[data-browser]");
+      const panel = event.target.closest("[data-panel]");
+      if (root && panel) reveal(panel, root);
     },
     { signal: listeners.signal },
   );
@@ -142,7 +142,21 @@ export function browse(): () => void {
     "hashchange",
     () => {
       const target = addressed();
-      if (target && reveal(target)) target.scrollIntoView();
+      if (!target) return;
+      const panels: Element[] = [];
+      for (
+        let panel = target.closest("[data-panel]");
+        panel;
+        panel = panel.parentElement?.closest("[data-panel]") ?? null
+      ) {
+        panels.push(panel);
+      }
+      let opened = false;
+      for (const panel of panels.reverse()) {
+        const root = panel.closest("[data-browser]");
+        if (root && reveal(panel, root)) opened = true;
+      }
+      if (opened) target.scrollIntoView();
     },
     { signal: listeners.signal },
   );
@@ -158,5 +172,6 @@ export function browse(): () => void {
     },
   };
   window.__comarkBrowser = state;
+  setup(document);
   return state.stop;
 }

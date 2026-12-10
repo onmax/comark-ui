@@ -17,25 +17,33 @@ const source = [
 ].join("\n");
 
 let stop = () => {};
+let events: AbortController;
 
 const shown = () =>
   [...document.querySelectorAll("[data-panel]:not([data-inactive])")].map((panel) =>
     panel.getAttribute("data-path"),
   );
 
-async function mount() {
-  const html = await createHtmlRenderer({ plugins: [files()], components })(source);
+async function mount(markdown = source, beforeStart?: () => void) {
+  const html = await createHtmlRenderer({ plugins: [files()], components })(markdown);
   document.body.innerHTML = html.replace(/<style[^>]*>.*?<\/style><script>.*?<\/script>/s, "");
-  stop = start(css);
+  events = new AbortController();
   const selected: unknown[] = [];
-  document.addEventListener("comark:select", (event) =>
-    selected.push((event as CustomEvent).detail),
+  document.addEventListener(
+    "comark:select",
+    (event) => selected.push((event as CustomEvent).detail),
+    { signal: events.signal },
   );
+  beforeStart?.();
+  stop = start(css);
   return selected;
 }
 afterEach(() => {
+  events?.abort();
   stop();
+  stop = () => {};
   document.body.innerHTML = "";
+  history.replaceState(null, "", location.pathname);
 });
 
 it("shows the file whose row is clicked and marks the row", async () => {
@@ -75,9 +83,58 @@ it("opens the file that holds a revealed element and tells the host", async () =
 it("opens the file the address links to", async () => {
   const selected = await mount();
   const hidden = document.querySelector('[data-path="src/b.ts"]')!;
-  location.hash = `#${hidden.id}`;
+  history.replaceState(null, "", `#${hidden.id}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   expect(shown()).toEqual(["src/b.ts"]);
   expect(selected).toEqual([{ path: "src/b.ts", id: hidden.id }]);
-  location.hash = "";
+});
+
+async function mountNested() {
+  const selected = await mount(`${source}\n\n${source}`, () => {
+    const [outer, inner] = document.querySelectorAll("[data-browser]");
+    outer!.querySelector('[data-path="src/b.ts"]')!.append(inner!);
+  });
+  const inner = document.querySelector("[data-browser] [data-browser]")!;
+  return { selected, inner, outerHidden: inner.parentElement! };
+}
+
+it("keeps a reveal inside its nearest browser", async () => {
+  const { selected, outerHidden, inner } = await mountNested();
+  inner.querySelector("nav a")!.dispatchEvent(new Event("comark:reveal", { bubbles: true }));
+  expect(outerHidden.hasAttribute("data-inactive")).toBe(true);
+  expect(selected).toEqual([]);
+});
+
+it("opens every enclosing file when the address links inside a nested browser", async () => {
+  const { selected, outerHidden, inner } = await mountNested();
+  const innerHidden = inner.querySelector('[data-path="src/b.ts"]')!;
+  const target = innerHidden.querySelector("pre")!;
+  target.id = "nested-line";
+  history.replaceState(null, "", `#${target.id}`);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(shown()).toEqual(["src/b.ts", "src/b.ts"]);
+  expect(selected).toEqual([
+    { path: "src/b.ts", id: outerHidden.id },
+    { path: "src/b.ts", id: innerHidden.id },
+  ]);
+});
+
+it("handles host reveals in response to a selection on load", async () => {
+  const selected = await mount(source, () => {
+    const first = document.querySelector('[data-path="a.md"]')!;
+    const second = document.querySelector('[data-path="src/b.ts"]')!;
+    history.replaceState(null, "", `#${second.id}`);
+    document.addEventListener(
+      "comark:select",
+      () => first.dispatchEvent(new Event("comark:reveal", { bubbles: true })),
+      { once: true, signal: events.signal },
+    );
+  });
+  expect(shown()).toEqual(["a.md"]);
+  expect(selected).toEqual(
+    ["src/b.ts", "a.md"].map((path) => ({
+      path,
+      id: document.querySelector(`[data-path="${path}"]`)!.id,
+    })),
+  );
 });
