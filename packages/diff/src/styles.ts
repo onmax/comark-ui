@@ -5,7 +5,9 @@ import { shikiDark } from "../../../shared/shiki.ts";
 export const css = `@layer comark{${[
   theme(".cd", "status"),
   theme(".cd-pull", "status"),
-  ":where(.cd,.cd-pull){--cd-red:var(--_comark-danger);--cd-green:var(--_comark-success);margin:1.5rem 0}",
+  // Only the block margins: a page that marks a diff or a pull data-wide grows it with typeset's inline margins, which
+  // sit in a sublayer of `comark` and would lose to any inline margin set here.
+  ":where(.cd,.cd-pull){--cd-red:var(--_comark-danger);--cd-green:var(--_comark-success);margin-block:1.5rem}",
   // A diff reads like a suggested change in a GitHub review, framed like shadcn/ui's Card: the file and its counts in a
   // quiet header, removed lines red, added lines green, and the words that changed within a pair of lines a shade
   // deeper. Tints are translucent and text colors are mixed with the foreground, so wherever the `--comark-*` tokens
