@@ -53,7 +53,7 @@ export const css = `@layer comark{${[
   ".cfs-main{display:flex;flex-direction:column;gap:1rem;min-width:0}",
   ".cfs-panel{min-width:0;border:1px solid var(--_comark-border);border-radius:var(--_comark-radius)}",
   ".cfs-head{display:flex;flex-wrap:wrap;gap:.25rem .625rem;align-items:center;padding:.5rem .875rem;border-bottom:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) - 1px) calc(var(--_comark-radius) - 1px) 0 0;background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background))}",
-  "@container (min-width:42rem){.cfs-head{position:sticky;top:0;z-index:1}}",
+  "@container (min-width:42rem){.cfs-head{position:sticky;top:0;z-index:1}.cfs-prose [id]{scroll-margin-block-start:calc(var(--_cfs-head-height,0px) + var(--_ty-flow,1rem))}}",
   ".cfs-path{flex:1 1 14rem;min-width:0;font:.75rem/1.5rem " + mono + ";overflow-wrap:anywhere}",
   ".cfs-dir{color:var(--_comark-muted)}",
   ".cfs-head .cfs-name{font-weight:600}",

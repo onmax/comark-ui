@@ -108,7 +108,7 @@ describe("comark-files", () => {
 
   it("marks the parts of the shared tree-and-pane shell", async () => {
     const html = await markup(small);
-    expect(html).toContain('<div class="cfs-body" data-browser>');
+    expect(html).toContain('<div class="cfs-body" data-browser="page">');
     const panels = [
       ...html.matchAll(
         /<section class="cfs-panel" id="([^"]+)"[^>]* data-panel data-path="([^"]+)"/g,
