@@ -107,9 +107,10 @@ export const css = `@layer comark{${[
   ".cd-status[data-status=deleted]{color:color-mix(in oklab,var(--cd-red) 70%,var(--_comark-foreground))}",
   ".cd-status[data-status=modified]{color:color-mix(in oklab,var(--_comark-warning) 70%,var(--_comark-foreground))}",
   ".cd-status[data-status=renamed]{color:color-mix(in oklab,var(--_comark-info) 70%,var(--_comark-foreground))}",
-  // Each file is a card: its head on a soft tint, a rule, and its code; its chevron points right while it's closed.
+  // Each file is a card: its head on a soft tint, a rule, and its code; its chevron points right while it's closed. Its
+  // code sits on the page itself, like the tree beside it, so the page's grain runs through it with no flat box.
   ".cd-files{display:flex;flex-direction:column;gap:.75rem;min-width:0}",
-  ".cd-pull-file{min-width:0;margin:0;overflow:clip;border:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) / 2);background:var(--_comark-background)}",
+  ".cd-pull-file{min-width:0;margin:0;overflow:clip;border:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) / 2)}",
   ".cd-pull-file-head{padding:.375rem .625rem;background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background))}",
   ".cd-pull-file[open]>.cd-pull-file-head{border-bottom:1px solid var(--_comark-border)}",
   ".cd-pull-file-head>.cd-chevron{margin:0 .125rem;rotate:-45deg}",

@@ -71,6 +71,10 @@ describe("::pull", () => {
     expect(shared).not.toMatch(/margin(-inline)?:/);
   });
 
+  it("leaves a file's code on the page, so the page's grain runs through it", () => {
+    expect(css.match(/\.cd-pull-file\{[^}]*\}/)?.[0]).not.toContain("background");
+  });
+
   it("draws every file of a git diff, closed by default, with a tree of its files, hunks and line numbers", async () => {
     for (const highlight of [false, true]) {
       const { issues, html } = await run(pull('{title="Retry failed uploads"}'), highlight);
