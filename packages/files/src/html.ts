@@ -45,7 +45,7 @@ async function draw(node: Node, state: Parameters<NodeHandler>[1]): Promise<stri
 const files: NodeHandler = async (node, state) => {
   const [, attrs, ...children] = node;
   const inner = (await Promise.all(children.map((child) => draw(child, state)))).join("");
-  return `<div class="cfs" id="${attr(attrs.uid)}" data-comark-frame>${inner}</div>${runtime(state)}`;
+  return `<div class="cfs" id="${attr(attrs.uid)}" data-comark-frame data-wide>${inner}</div>${runtime(state)}`;
 };
 
 const icon: NodeHandler = ([, attrs], state) =>

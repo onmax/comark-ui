@@ -4,6 +4,7 @@ import shiki from "@comark/plugin-shiki";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import files, { components } from "../src/html.ts";
+import { css } from "../src/styles.ts";
 import { createIcons, type IconCollection } from "comark-icon";
 
 const render = (markdown: string) =>
@@ -82,6 +83,18 @@ const real = [
 ].join("\n");
 
 describe("comark-files", () => {
+  it("marks the browser data-wide, leaves inline margins to typeset, and lets the page surface run through it", async () => {
+    const html = await markup(small);
+    expect(html).toMatch(/<div class="cfs" id="[^"]+" data-comark-frame data-wide>/);
+    const root = css.match(/\.cfs\{[^}]*\}/)?.[0];
+    expect(root).toContain("margin-block:1.5rem");
+    expect(root).not.toMatch(/margin(-inline)?:/);
+    expect(root).not.toContain("background:");
+    expect(root).not.toContain("overflow:hidden");
+    expect(css.match(/\.cfs-panel\{[^}]*\}/)?.[0]).not.toContain("background:");
+    expect(css).not.toContain("34rem");
+  });
+
   it("builds the tree from the paths, folders first, and one panel per file", async () => {
     const html = await markup(small);
     expect(html).toContain('<div class="cfs"');

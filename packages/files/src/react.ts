@@ -11,7 +11,13 @@ export function Files({ uid, children }: FilesProps) {
   useEffect(() => start(css), []);
   return createElement(
     "div",
-    { className: "cfs", id: uid, "data-comark-mounts": "", "data-comark-frame": "" },
+    {
+      className: "cfs",
+      id: uid,
+      "data-comark-mounts": "",
+      "data-comark-frame": "",
+      "data-wide": "",
+    },
     children,
   );
 }
