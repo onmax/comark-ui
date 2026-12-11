@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import diffPlugin, { components } from "../packages/diff/src/html.ts";
+import { typesetCss } from "../packages/ui/src/typeset-css.ts";
 
 const file = "app/components/OrderSuggestions/Table.vue";
 const change = (
@@ -134,6 +135,42 @@ test("pull gutter numbers and signs have readable contrast in both schemes", asy
     }
   }
 });
+
+const pull = `::pull
+\`\`\`diff
+--- a/dashboard.ts
++++ b/dashboard.ts
+@@ -1 +1 @@
+-old
++new
+\`\`\`
+::`;
+
+for (const [selector, markdown] of [
+  [".cd", change()],
+  [".cd-pull", pull],
+] as const) {
+  test(`${selector} fills the column and grows into the space the page gives it`, async ({
+    page,
+  }) => {
+    const parsed = await parseMarkdown(markdown, { plugins: [diffPlugin()] });
+    const html = await renderHtmlFromDocument(parsed, { components });
+    await page.setContent(`<main style="width:400px;margin-inline:160px;--comark-wide-start:120px;--comark-wide-end:40px">
+      <style>${typesetCss}</style>${html}
+    </main>`);
+
+    const block = page.locator(selector);
+    const column = (await page.locator("main").boundingBox())!;
+    const ordinary = (await block.boundingBox())!;
+    expect(ordinary.x).toBeCloseTo(column.x, 0);
+    expect(ordinary.width).toBeCloseTo(column.width, 0);
+
+    await block.evaluate((element) => element.setAttribute("data-wide", ""));
+    const wide = (await block.boundingBox())!;
+    expect(wide.x).toBeCloseTo(column.x - 120, 0);
+    expect(wide.width).toBeCloseTo(column.width + 160, 0);
+  });
+}
 
 test("diff rows fill the card inside prose, with or without line numbers", async ({ page }) => {
   for (const width of [360, 960]) {

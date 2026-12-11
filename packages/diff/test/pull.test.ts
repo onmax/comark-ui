@@ -3,6 +3,7 @@ import { parseMarkdown } from "comark";
 import shiki from "@comark/plugin-shiki";
 import { describe, expect, it } from "vite-plus/test";
 import diffPlugin, { components } from "../src/html.ts";
+import { css } from "../src/styles.ts";
 
 const fence = "```";
 const gitDiff = `diff --git a/src/upload.ts b/src/upload.ts
@@ -64,6 +65,16 @@ const rows = (html: string) =>
   });
 
 describe("::pull", () => {
+  it("leaves its inline margins to the page, so a pull marked data-wide grows past the column", () => {
+    const shared = css.match(/:where\(\.cd,\.cd-pull\)\{[^}]*\}/)?.[0];
+    expect(shared).toContain("margin-block:1.5rem");
+    expect(shared).not.toMatch(/margin(-inline)?:/);
+  });
+
+  it("leaves a file's code on the page, so the page's grain runs through it", () => {
+    expect(css.match(/\.cd-pull-file\{[^}]*\}/)?.[0]).not.toContain("background");
+  });
+
   it("draws every file of a git diff, closed by default, with a tree of its files, hunks and line numbers", async () => {
     for (const highlight of [false, true]) {
       const { issues, html } = await run(pull('{title="Retry failed uploads"}'), highlight);

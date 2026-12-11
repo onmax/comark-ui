@@ -5,12 +5,15 @@ import { shikiDark } from "../../../shared/shiki.ts";
 export const css = `@layer comark{${[
   theme(".cd", "status"),
   theme(".cd-pull", "status"),
-  ":where(.cd,.cd-pull){--cd-red:var(--_comark-danger);--cd-green:var(--_comark-success);margin:1.5rem 0}",
+  // Only the block margins: a page that marks a diff or a pull data-wide grows it with typeset's inline margins, which
+  // sit in a sublayer of `comark` and would lose to any inline margin set here.
+  ":where(.cd,.cd-pull){--cd-red:var(--_comark-danger);--cd-green:var(--_comark-success);margin-block:1.5rem}",
+  ":where(.cd:not([data-wide])){margin-inline:0}",
   // A diff reads like a suggested change in a GitHub review, framed like shadcn/ui's Card: the file and its counts in a
   // quiet header, removed lines red, added lines green, and the words that changed within a pair of lines a shade
   // deeper. Tints are translucent and text colors are mixed with the foreground, so wherever the `--comark-*` tokens
   // turn dark, a `.dark` class included, the diff turns with them.
-  ".cd{overflow:hidden;border:1px solid var(--_comark-border);border-radius:var(--_comark-radius);background:var(--_comark-background);color:var(--_comark-foreground)}",
+  ".cd{box-sizing:border-box;overflow:hidden;border:1px solid var(--_comark-border);border-radius:var(--_comark-radius);background:var(--_comark-background);color:var(--_comark-foreground)}",
   ".cd>figcaption{display:flex;gap:.625rem;align-items:flex-start;margin:0;padding:.625rem .875rem;border-bottom:1px solid var(--_comark-border);background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background));text-align:start;font:.8125rem/1.25rem var(--_comark-font)}",
   ".cd-icon{flex:none;width:1rem;height:1rem;margin:.125rem 0;color:var(--_comark-muted);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
   ".cd-label{font-weight:500}",
@@ -105,9 +108,10 @@ export const css = `@layer comark{${[
   ".cd-status[data-status=deleted]{color:color-mix(in oklab,var(--cd-red) 70%,var(--_comark-foreground))}",
   ".cd-status[data-status=modified]{color:color-mix(in oklab,var(--_comark-warning) 70%,var(--_comark-foreground))}",
   ".cd-status[data-status=renamed]{color:color-mix(in oklab,var(--_comark-info) 70%,var(--_comark-foreground))}",
-  // Each file is a card: its head on a soft tint, a rule, and its code; its chevron points right while it's closed.
+  // Each file is a card: its head on a soft tint, a rule, and its code; its chevron points right while it's closed. Its
+  // code sits on the page itself, like the tree beside it, so the page's grain runs through it with no flat box.
   ".cd-files{display:flex;flex-direction:column;gap:.75rem;min-width:0}",
-  ".cd-pull-file{min-width:0;margin:0;overflow:clip;border:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) / 2);background:var(--_comark-background)}",
+  ".cd-pull-file{min-width:0;margin:0;overflow:clip;border:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) / 2)}",
   ".cd-pull-file-head{padding:.375rem .625rem;background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background))}",
   ".cd-pull-file[open]>.cd-pull-file-head{border-bottom:1px solid var(--_comark-border)}",
   ".cd-pull-file-head>.cd-chevron{margin:0 .125rem;rotate:-45deg}",
