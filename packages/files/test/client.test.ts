@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createHtmlRenderer } from "@comark/html";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import files, { components } from "../src/html.ts";
 import { css, start } from "../src/client.ts";
 
@@ -65,6 +65,41 @@ it("tells the host which file a click shows, once per change", async () => {
   row.click();
   const id = document.querySelector('[data-path="src/b.ts"]')!.id;
   expect(selected).toEqual([{ path: "src/b.ts", id }]);
+});
+
+it("scrolls only on a change from the sticky tree, not when a host reveals a file", async () => {
+  await mount();
+  const browser = document.querySelector<HTMLElement>(".cfs-body")!;
+  const tree = browser.querySelector("nav")!;
+  browser.getBoundingClientRect = () => new DOMRect(0, -1200);
+  tree.getBoundingClientRect = () => new DOMRect(0, 16);
+  const second = browser.querySelector<HTMLElement>('[data-path="src/b.ts"]')!;
+  const scroll = vi.fn();
+  second.scrollIntoView = scroll;
+  second.querySelector("pre")!.dispatchEvent(new Event("comark:reveal", { bubbles: true }));
+  expect(shown()).toEqual(["src/b.ts"]);
+  expect(scroll).not.toHaveBeenCalled();
+
+  browser.querySelector<HTMLAnchorElement>('a[data-file="file-1"]')!.click();
+  const row = browser.querySelector<HTMLAnchorElement>('a[data-file="file-2"]')!;
+  row.click();
+  row.click();
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "start" });
+});
+
+it("measures the revealed header before the browser scrolls to its fragment", async () => {
+  await mount();
+  const second = document.querySelector<HTMLElement>('[data-path="src/b.ts"]')!;
+  Object.defineProperty(second.querySelector(".cfs-head"), "offsetHeight", { value: 95 });
+  const target = second.querySelector("pre")!;
+  target.id = "line-in-b";
+  const scroll = vi.fn(() => {
+    expect(second.style.getPropertyValue("--_cfs-head-height")).toBe("95px");
+  });
+  target.scrollIntoView = scroll;
+  history.replaceState(null, "", "#line-in-b");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(scroll).toHaveBeenCalledOnce();
 });
 
 it("opens the file that holds a revealed element and tells the host", async () => {

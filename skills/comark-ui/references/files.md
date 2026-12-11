@@ -41,6 +41,7 @@ Each fenced code block inside `::files` is a file, titled with its path in brack
 
 ## For hosts
 
+- `.cfs` carries `data-wide` and sits unboxed on the page, flowing at full height with a sticky tree and file head on desktop, so it grows past the text column when the page sets `--comark-wide-start` and `--comark-wide-end`.
 - Dispatch a bubbling `comark:reveal` event from any element in a file to show that file. It does nothing when the file is already shown.
 - Each change of the file shown (a click in the tree, a link in the address, or a reveal) dispatches a bubbling `comark:select` on the browser, with `detail: { path, id }`.
 - Both need the script.

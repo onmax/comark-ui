@@ -62,7 +62,7 @@ See `references/ducks.md`.
 
 - Each fenced code block inside `::files` is a file, titled with its path in brackets after the language. The tree is built from the paths, with a folder holding one folder shown as one row.
 - A Markdown file shows as prose, parsed with the page's own plugins, with a switch to its source. Its front matter shows above the prose as a quiet block. Any other file is highlighted code.
-- It lays out as comark-diff's `::pull` does: the tree in a column beside the file where there is room, and above it on a narrow screen.
+- It lays out as comark-diff's `::pull` does: unboxed on the page, carrying `data-wide` so it grows past the text column when the page gives [wide blocks](/guide/typeset#wide-blocks) room. On desktop, the tree (`14rem`, or `16rem` from `56rem` wide) and the open file's head stay sticky while the file flows at full height; on a narrow screen, the tree sits above the file. Printed, every file shows in full.
 - Without a script every file shows in turn, and the tree's links jump to each. The script shows one file at a time and keeps the tree's selection.
 
 ## Usage
@@ -230,29 +230,28 @@ The browser follows the shared tokens in [Theming](/guide/theming), as `::pull` 
 
 | Token | Used for |
 | --- | --- |
-| `--comark-background` | The browser's surface |
+| `--comark-background` | The file head's base and the active view button's surface |
 | `--comark-foreground` | The files' names, and the open view's label |
 | `--comark-muted` | Folders, paths' directories, notes, and the other view's label |
-| `--comark-border` | The frame and the lines between the tree, heads, and files |
-| `--comark-accent` | The title bar, heads, tree, and the open file's row |
+| `--comark-border` | The file card's border and its head's rule |
+| `--comark-accent` | File heads, the view switch's track, and the open file's row |
 | `--comark-ring` | Focus rings |
 | `--comark-radius` | The corners |
 | `--comark-font` | The text |
 
 ### Variables
 
-Set these on `.cfs` or any ancestor, such as `:root`:
+Set this on `.cfs` or any ancestor, such as `:root`:
 
 | Variable | Default | Used for |
 | --- | --- | --- |
-| `--cfs-max-height` | `34rem` | How tall the browser grows, with its script, before its file scrolls |
 | `--cfs-font` | the system monospace | Paths and the tree's names |
 
 ### Classes and attributes
 
 | Selector | Is |
 | --- | --- |
-| `.cfs` | The block, with `data-view` as `preview` or `source` once the script runs |
+| `.cfs` | The block, a [wide block](/guide/typeset#wide-blocks) with `data-wide`, and `data-view` as `preview` or `source` once the script runs |
 | `.cfs-title` | The heading bar |
 | `.cfs-tree` | The tree, a `nav` |
 | `.cfs-row` | Each folder and file in the tree, with `aria-current="page"` on the open file |

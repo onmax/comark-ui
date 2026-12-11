@@ -103,7 +103,7 @@ The column's width is yours to set, since only the page knows what sits beside i
 
 ### Wide blocks
 
-A [before/after comparison](/annotate/components/compare), a Mermaid diagram wider than the column, and a [wide table](#tables) carry `data-wide`, so a diagram's labels don't shrink to fit and a table's columns don't wrap every few words. They grow into the room you give them on each side of the column, and keep to the column if you give none. For a column centered in the window:
+A [before/after comparison](/annotate/components/compare), a [file browser](/files), a Mermaid diagram wider than the column, and a [wide table](#tables) carry `data-wide`, so screenshots read larger, a file browser's tree and file both have room, a diagram's labels don't shrink to fit, and a table's columns don't wrap every few words. They grow into the room you give them on each side of the column, and keep to the column if you give none. For a column centered in the window:
 
 ```css
 .article {

@@ -4,7 +4,8 @@
 // `data-browser` and has two children, a `nav` holding the tree as nested `ul`s and an element holding the panels. A
 // file's row in the tree is an `a[data-file]` linking to its panel's id, and each panel is a `[data-panel]` with the
 // file's `data-path`, marked `data-inactive` unless it's the one shown. The block's root sets
-// `container-type:inline-size`, since the tree moves beside the panels once the root is 42rem wide.
+// `container-type:inline-size`, since the tree moves beside the panels once the root is 42rem wide. A shell with
+// `data-browser="page"` scrolls to the new panel when the tree has stuck above the start of the file.
 import { scripted } from "./scripted.ts";
 
 declare global {
@@ -124,8 +125,14 @@ export function browse(): () => void {
       if (!link || !root) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
+      const scrolledTree =
+        root.getAttribute("data-browser") === "page" &&
+        link.getAttribute("aria-current") !== "page" &&
+        (root.querySelector(":scope > nav")?.getBoundingClientRect().top ?? -Infinity) >
+          root.getBoundingClientRect().top;
       const panel = select(root, link.hash.slice(1));
-      if (panel instanceof HTMLDetailsElement) panel.scrollIntoView({ block: "start" });
+      if (panel && (panel instanceof HTMLDetailsElement || scrolledTree))
+        panel.scrollIntoView({ block: "start" });
     },
     { signal: listeners.signal },
   );

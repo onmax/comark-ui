@@ -429,7 +429,7 @@ async function build(
     ]);
   node.push([
     "div",
-    { class: "cfs-body", "data-browser": "" },
+    { class: "cfs-body", "data-browser": "page" },
     [
       "nav",
       { class: "cfs-tree", "data-not-typeset": "", "aria-label": "Files" },

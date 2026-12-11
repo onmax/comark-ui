@@ -15,9 +15,17 @@ export const Files = /* @__PURE__ */ defineComponent({
     onMounted(() => (stop = start(css)));
     onBeforeUnmount(() => stop());
     return () =>
-      h("div", { class: "cfs", id: props.uid, "data-comark-mounts": "", "data-comark-frame": "" }, [
-        slots.default?.(),
-      ]);
+      h(
+        "div",
+        {
+          class: "cfs",
+          id: props.uid,
+          "data-comark-mounts": "",
+          "data-comark-frame": "",
+          "data-wide": "",
+        },
+        [slots.default?.()],
+      );
   },
 });
 

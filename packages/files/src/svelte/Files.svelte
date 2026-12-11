@@ -8,6 +8,6 @@
   onMount(() => start(css));
 </script>
 
-<div class="cfs" id={uid} data-comark-frame="" data-comark-mounts="">
+<div class="cfs" id={uid} data-comark-frame="" data-comark-mounts="" data-wide="">
   {@render children?.()}
 </div>

@@ -5,7 +5,7 @@
 [![license](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](https://npmx.dev/package/comark-files)
 [![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=comark-ui.onmax.me)](https://comark-ui.onmax.me/files)
 
-A folder of files as a browser, written in Markdown: the tree of the paths on the left, the selected file on the right. A Markdown file shows as prose with its source one click away; any other file is highlighted code. Laid out as comark-diff's `::pull` is. A [Comark](https://comark.dev) plugin for HTML, Vue, React, and Svelte.
+A folder of files as a browser, written in Markdown: the tree of the paths on the left, the selected file on the right. A Markdown file shows as prose with its source one click away; any other file is highlighted code. Laid out unboxed on the page like comark-diff's `::pull`, carrying `data-wide` to grow past the text column with a sticky tree and file head while the file flows at full height. A [Comark](https://comark.dev) plugin for HTML, Vue, React, and Svelte.
 
 ```sh
 pnpm add comark comark-files
