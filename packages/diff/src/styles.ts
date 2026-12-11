@@ -8,11 +8,12 @@ export const css = `@layer comark{${[
   // Only the block margins: a page that marks a diff or a pull data-wide grows it with typeset's inline margins, which
   // sit in a sublayer of `comark` and would lose to any inline margin set here.
   ":where(.cd,.cd-pull){--cd-red:var(--_comark-danger);--cd-green:var(--_comark-success);margin-block:1.5rem}",
+  ":where(.cd:not([data-wide])){margin-inline:0}",
   // A diff reads like a suggested change in a GitHub review, framed like shadcn/ui's Card: the file and its counts in a
   // quiet header, removed lines red, added lines green, and the words that changed within a pair of lines a shade
   // deeper. Tints are translucent and text colors are mixed with the foreground, so wherever the `--comark-*` tokens
   // turn dark, a `.dark` class included, the diff turns with them.
-  ".cd{overflow:hidden;border:1px solid var(--_comark-border);border-radius:var(--_comark-radius);background:var(--_comark-background);color:var(--_comark-foreground)}",
+  ".cd{box-sizing:border-box;overflow:hidden;border:1px solid var(--_comark-border);border-radius:var(--_comark-radius);background:var(--_comark-background);color:var(--_comark-foreground)}",
   ".cd>figcaption{display:flex;gap:.625rem;align-items:flex-start;margin:0;padding:.625rem .875rem;border-bottom:1px solid var(--_comark-border);background:color-mix(in srgb,var(--_comark-accent) 50%,var(--_comark-background));text-align:start;font:.8125rem/1.25rem var(--_comark-font)}",
   ".cd-icon{flex:none;width:1rem;height:1rem;margin:.125rem 0;color:var(--_comark-muted);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
   ".cd-label{font-weight:500}",
