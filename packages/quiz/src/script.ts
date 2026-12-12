@@ -5,7 +5,7 @@ import type { QuizLabels } from "./labels.ts";
 export type QuizAnswer = {
   choice: string[];
   correct?: boolean | null;
-  /** A poll's note. Left out, it keeps the note the page shows. */
+  /** A poll's or question's note. Left out, it keeps the note the page shows. */
   note?: string;
 };
 
@@ -26,7 +26,7 @@ export type QuizAnswerDetail = {
   /** Whether it's the first answer to this block on this page view. */
   first: boolean;
   /**
-   * On a poll with a note field, present only when the reader wrote the note: the note, trimmed, or `""` for none. It
+   * On a poll or question with a note field, present only when the reader wrote the note: the note, trimmed, or `""` for none. It
    * replaces the note sent before; an answer without it leaves that note alone.
    */
   note?: string;
@@ -67,6 +67,7 @@ export function script(config: ScriptConfig): void {
     selected: Set<string>;
     result: "correct" | "incorrect" | "revealed" | null;
     checked: string[];
+    lastChecked: { choice: string[]; correct: boolean } | null;
     vote: string[] | null;
     changing: boolean;
     closes: number;
@@ -475,6 +476,7 @@ export function script(config: ScriptConfig): void {
   function reset(model: Model) {
     model.result = null;
     model.checked = [];
+    model.lastChecked = null;
     model.selected = new Set();
     model.vote = null;
     model.changing = false;
@@ -483,7 +485,6 @@ export function script(config: ScriptConfig): void {
     model.sent = "";
     model.note = "";
     model.noting = false;
-    model.drafting = false;
   }
 
   function restore(model: Model, answer: Answer) {
@@ -513,6 +514,7 @@ export function script(config: ScriptConfig): void {
       keys.length === model.correct.size && keys.every((key) => model.correct.has(key))
         ? "correct"
         : "incorrect";
+    model.lastChecked = { choice: keys, correct: model.result === "correct" };
   }
 
   // A vote alone leaves `note` out, so it can't put back a note the reader changed in another tab.
@@ -624,6 +626,7 @@ export function script(config: ScriptConfig): void {
       selected: new Set(),
       result: null,
       checked: [],
+      lastChecked: null,
       vote: null,
       changing: false,
       closes: Date.parse(el.dataset.closes ?? "") || Infinity,
@@ -772,6 +775,7 @@ export function script(config: ScriptConfig): void {
       model.checked.length === model.correct.size &&
       model.checked.every((key) => model.correct.has(key));
     model.result = right ? "correct" : "incorrect";
+    model.lastChecked = { choice: model.checked, correct: right };
     paint(model, false);
     announce(model, model.checked, right, wrote);
     focus(
@@ -834,14 +838,15 @@ export function script(config: ScriptConfig): void {
     if (!model.noting) return;
     const note = normalizeNote(field(model)?.value ?? "");
     // A question's note goes with the answer the reader checked, or with none before they check one.
-    const graded = !poll && (model.result === "correct" || model.result === "incorrect");
-    const choice = poll ? (model.vote ?? []) : graded ? model.checked : [];
+    const revealed = model.result === "revealed";
+    const lastChecked = revealed ? null : model.lastChecked;
+    const choice = (poll ? model.vote : lastChecked?.choice) ?? [];
     const empty = !choice.length && !note && !model.note;
     model.note = note;
     dismissNote(model);
     model.changing = false;
     paint(model, false);
-    const correct = poll ? null : graded ? model.result === "correct" : model.result ? false : null;
+    const correct = revealed ? false : (lastChecked?.correct ?? null);
     if (!empty) announce(model, choice, correct, true);
     focus(model.writeIn ? field(model) : part(model, "[data-action='note']"));
   }
