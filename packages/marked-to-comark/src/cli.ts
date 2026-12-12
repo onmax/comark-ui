@@ -17,6 +17,7 @@ import { migrateContent } from "./content.ts";
 import { formatFindings } from "./report.ts";
 import { rewriteSource } from "./rewrite.ts";
 import { scan } from "./scan.ts";
+import { resolveProfile } from "readerly/profile";
 
 const USAGE = `Usage:
   marked-to-comark check [dir] [--json] [--verbose]  everything below, as diagnostics with fixes and docs links
@@ -33,6 +34,7 @@ const { positionals, values } = parseArgs({
     syntax: { type: "string", default: "comark" },
   },
 });
+const profile = resolveProfile({ tool: "marked-to-comark", argv: values.json ? ["--json"] : [] });
 const [command, ...rest] = positionals;
 const syntax = values.syntax === "plain" ? "plain" : "comark";
 
@@ -43,7 +45,7 @@ if (command === "check") {
     formatFindings(findings, {
       json: values.json,
       verbose: values.verbose,
-      color: process.stdout.isTTY,
+      color: profile.color,
       root,
     }),
   );

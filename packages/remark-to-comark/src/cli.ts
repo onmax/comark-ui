@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { glob } from "tinyglobby";
@@ -9,6 +9,7 @@ import { migrateContent } from "./content.ts";
 import { formatFindings } from "./report.ts";
 import { rewriteSource } from "./rewrite.ts";
 import { scan } from "./scan.ts";
+import { resolveProfile } from "readerly/profile";
 
 const USAGE = `Usage:
   remark-to-comark migrate [dir] [--force]          escape the Markdown, rewrite the unified chains, then check what's left
@@ -33,10 +34,14 @@ try {
     },
   });
 } catch (error) {
-  console.error(`${error instanceof Error ? error.message : error}\n\n${USAGE}`);
+  writeSync(
+    process.stderr.fd,
+    `${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`,
+  );
   process.exit(1);
 }
 const { positionals, values } = parsed;
+const profile = resolveProfile({ tool: "remark-to-comark", argv: values.json ? ["--json"] : [] });
 const [command, ...rest] = positionals;
 const syntax = values.syntax === "plain" ? "plain" : "comark";
 
@@ -61,7 +66,7 @@ if (values.help || command === undefined || command === "help") {
   const chains = await rewriteChains(root, true);
   const findings = await check(root, nodeReader(root), { display: root });
   console.log(
-    `\n${formatFindings(findings, { color: process.stdout.isTTY, root })}\n\nMigrated: ${content.changed} Markdown ${content.changed === 1 ? "file" : "files"} escaped, ${chains.rewritten} unified ${chains.rewritten === 1 ? "chain" : "chains"} rewritten.${chains.rewritten ? " Install every package imported by the rewritten code, including plugins." : ""} Review it with \`git diff\`.`,
+    `\n${formatFindings(findings, { color: profile.color, root })}\n\nMigrated: ${content.changed} Markdown ${content.changed === 1 ? "file" : "files"} escaped, ${chains.rewritten} unified ${chains.rewritten === 1 ? "chain" : "chains"} rewritten.${chains.rewritten ? " Install every package imported by the rewritten code, including plugins." : ""} Review it with \`git diff\`.`,
   );
 } else if (command === "check") {
   const root = directory(rest[0] ?? ".");
@@ -70,7 +75,7 @@ if (values.help || command === undefined || command === "help") {
     formatFindings(findings, {
       json: values.json,
       verbose: values.verbose,
-      color: process.stdout.isTTY,
+      color: profile.color,
       root,
     }),
   );
@@ -168,7 +173,7 @@ async function escapeContent(patterns: string[], cwd: string, write: boolean) {
             line: 1,
           },
         ],
-        { color: process.stdout.isTTY },
+        { color: profile.color },
       ).split("\n\n")[0],
     );
   }
