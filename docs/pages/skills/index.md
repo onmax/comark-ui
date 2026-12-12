@@ -1,7 +1,7 @@
 ---
 title: Skills
 label: Overview
-description: Agent skills that write whole Comark documents, from before/after evidence to lessons.
+description: Agent skills for writing Comark documents and fixing bugs in the libraries that own them.
 keywords: agent skills, Claude Code, Codex, Cursor, prompts, templates, PR evidence, code review, explainer, tutorial
 tagline: Choose a skill to write a Comark document or to fix a bug in the library that owns it.
 ---
@@ -49,7 +49,7 @@ Sync links each skill into `.agents/skills/` and the directory of each agent you
 
 Ask in your own words, such as "Write up your review of #418." Your agent loads the skill whose description matches. To be sure, name it, as in "Use the review-document skill." The skills combine, so a review document can carry a before/after compare as one finding's evidence.
 
-Each skill starts from the finished example rendered on its page, and each step ends with a check the agent passes before the next. Before handing it over, the agent lints the document with `vp dlx`, or `pnpm dlx` without Vite+, and looks at the render, so it needs Node and a browser.
+Each document-writing skill starts from the finished example rendered on its page, and each step ends with a check the agent passes before the next. Before handing it over, the agent lints the document with `vp dlx`, or `pnpm dlx` without Vite+, and looks at the render, so it needs Node and a browser.
 
 ## Bundle them in your app
 

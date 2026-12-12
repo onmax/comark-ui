@@ -6,8 +6,7 @@ keywords: ownership, upstream, release order, pins, workaround, code review, Pul
 tagline: Your agent fixes a bug where it lives, proves it without the app, and updates the projects that use the library.
 ---
 
-::skill{name="library-ownership"}
-::
+[Install the library-ownership skill](/skills#install).
 
 ## What it does
 
