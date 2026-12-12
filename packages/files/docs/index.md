@@ -107,7 +107,7 @@ A `{name}` placeholder or a `:word` in a file stays as written, instead of being
 
 ### Note
 
-A `#` and text after a path is a note, shown beside the file's name in its head. Put it in the brackets or after them:
+A `#` and text after a path is an optional note, shown beside the file's path in its head. Leave it out unless it adds what the tree and path don't say. Put it in the brackets or after them:
 
 ````md
 ```md [SKILL.md] # the entry point
@@ -165,7 +165,7 @@ Both need the script. Without it every file is already shown.
 
 | Prop | Default | Description |
 | --- | --- | --- |
-| `title` | — | A heading above the browser. |
+| `title` | — | Optional heading above the browser, with the file count beside it. |
 | `selected` | the first file | The path of the file to open first. |
 
 Each code block takes its path in brackets after its language, and a note after a `#`.

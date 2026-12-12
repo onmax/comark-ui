@@ -27,8 +27,8 @@ Each fenced code block inside `::files` is a file, titled with its path in brack
 | Written | What it does |
 | --- | --- |
 | `[path/to/file.ts]` after the language | The file's place in the tree. Required, and different for every file. A leading `./` or `/` is dropped. |
-| `# note` after the path, in or after the brackets | A note beside the file's name in its head. |
-| `title` on `::files` | A heading above the browser, with the file count. |
+| `# note` after the path, in or after the brackets | Optional short note beside the file's path; leave it out unless it adds what the tree and path don't say. |
+| `title` on `::files` | Optional heading above the browser, with the file count beside it; name what the reader is browsing. |
 | `selected` on `::files` | The path of the file to open first. Without it, the first. |
 
 ## Rules
