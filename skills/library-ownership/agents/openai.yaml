@@ -1,0 +1,3 @@
+interface:
+  display_name: "Library ownership"
+  short_description: "Which of Comark, comark-ui, Drop, or ViteHub owns a change, and what lands beside it"
