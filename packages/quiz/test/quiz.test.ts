@@ -339,6 +339,28 @@ describe("::poll", () => {
     expect(html).toContain(">Enviar nota</button>");
   });
 
+  it("gives every poll an open note field with no button, with the writeIn option", async () => {
+    const { html, issues } = await run(poll("{#next-topic}"), { writeIn: true });
+    expect(issues).toEqual([]);
+    expect(html).toContain('data-quiz-kind="poll" data-state="idle" data-note data-write-in');
+    expect(html).not.toContain('data-action="note"');
+    expect(html).toContain(
+      'placeholder="Write your own answer" aria-label="Write your own answer" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>',
+    );
+  });
+
+  it('keeps a poll\'s own note words, and leaves out note="false", with the writeIn option', async () => {
+    const own = await run(poll('{#next-topic note="Why?"}'), { writeIn: true });
+    expect(own.html).toContain(
+      'placeholder="Why?" aria-label="Why?" aria-keyshortcuts="Control+Enter Meta+Enter" data-own></textarea>',
+    );
+    const off = await run(poll('{#next-topic note="false"}'), { writeIn: true });
+    expect(off.html).not.toContain("cqz-note");
+    expect(off.html).not.toContain("data-write-in");
+    const asked = await run(question(), { writeIn: true });
+    expect(asked.html).not.toContain("cqz-note");
+  });
+
   it("still accepts the obsolete pickFirst label for compatibility", async () => {
     const { html } = await run(poll("{#next-topic note}"), {
       labels: { pickFirst: "Wähle eine Option" },

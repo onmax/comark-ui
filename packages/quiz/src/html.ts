@@ -82,6 +82,7 @@ async function render(node: ElementNode, state: State) {
     multiple ? "data-multiple" : "",
     closes ? `data-closes="${attr(closes)}"` : "",
     kind === "poll" && attrs.note !== undefined ? "data-note" : "",
+    kind === "poll" && attrs["write-in"] === "true" ? "data-write-in" : "",
     extra ? `data-labels="${attr(JSON.stringify(extra))}"` : "",
   ]
     .filter(Boolean)
@@ -135,19 +136,23 @@ async function render(node: ElementNode, state: State) {
     const notice = closed ? text("closed") : text("noHost");
     // SAFETY: the parse plugin writes `note` only as a string, on a poll that asks for one.
     const asked = attrs.note as string | undefined;
-    const placeholder = attr(asked || labels.notePlaceholder);
-    // Only the script shows it, once a host collects votes, and moves the reader's own note under their vote.
+    const writeIn = attrs["write-in"] === "true";
+    const placeholder = attr(asked || (writeIn ? labels.writeIn : labels.notePlaceholder));
+    // Only the script shows it, once a host collects votes, and moves the reader's own note under their vote. With
+    // `writeIn` the field stays open, so it has no button to open it.
     const note =
       asked === undefined
         ? ""
         : `<div class="cqz-note" data-slot="note" hidden>` +
-          button(
-            "note",
-            "link",
-            text("addNote"),
-            ` aria-expanded="false" aria-controls="${uid}-note"`,
-          ) +
-          `<div class="cqz-note-field" id="${uid}-note" hidden><textarea class="cqz-textarea" data-slot="note-field" rows="3" maxlength="${NOTE_LENGTH}" placeholder="${placeholder}" aria-label="${placeholder}" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>` +
+          (writeIn
+            ? ""
+            : button(
+                "note",
+                "link",
+                text("addNote"),
+                ` aria-expanded="false" aria-controls="${uid}-note"`,
+              )) +
+          `<div class="cqz-note-field" id="${uid}-note" hidden><textarea class="cqz-textarea" data-slot="note-field" rows="3" maxlength="${NOTE_LENGTH}" placeholder="${placeholder}" aria-label="${placeholder}" aria-keyshortcuts="Control+Enter Meta+Enter"${asked ? " data-own" : ""}></textarea>` +
           `<div class="cqz-note-actions">${button("send", "default", text("sendNote"))}</div></div>` +
           `<p class="cqz-mine" data-slot="mine" id="${uid}-mine" hidden></p></div>`;
     return (

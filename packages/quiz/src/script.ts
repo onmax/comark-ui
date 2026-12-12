@@ -84,6 +84,9 @@ export function script(config: ScriptConfig): void {
     noted: boolean;
     note: string;
     noting: boolean;
+    // With `writeIn` the field stays open while voting is open, and keeps what the reader typed until they send it.
+    writeIn: boolean;
+    drafting: boolean;
   };
 
   const html = document.documentElement;
@@ -314,6 +317,7 @@ export function script(config: ScriptConfig): void {
 
   function dismissNote(model: Model) {
     model.noting = false;
+    model.drafting = false;
   }
 
   function paintPoll(model: Model) {
@@ -354,6 +358,7 @@ export function script(config: ScriptConfig): void {
         : closed
           ? voting.notice || labels.closed
           : voting.notice;
+    if (model.writeIn) model.noting = !closed;
     paintNote(model, closed);
     paintResults(model, voted || closed, labels.vote, labels.votes);
   }
@@ -379,12 +384,19 @@ export function script(config: ScriptConfig): void {
       toggle.setAttribute("aria-expanded", String(model.noting));
     }
     setBool(part(model, ".cqz-note-field"), "hidden", !model.noting);
+    const area = field(model);
+    if (model.writeIn && area) {
+      if (!model.drafting) area.value = model.note;
+      if (!area.hasAttribute("data-own"))
+        area.placeholder = model.vote ? model.labels.notePlaceholder : model.labels.writeIn;
+      area.setAttribute("aria-label", area.placeholder);
+    }
     if (!mine) return;
     for (const input of model.inputs)
       if (input.getAttribute("aria-describedby") === mine.id)
         input.removeAttribute("aria-describedby");
-    mine.hidden = !shown;
-    if (!shown) return;
+    mine.hidden = !shown || (model.writeIn && model.noting);
+    if (mine.hidden) return;
     const said = document.createElement("span");
     said.className = "cqz-sr";
     said.textContent = `${model.labels.yourNote}: `;
@@ -468,6 +480,7 @@ export function script(config: ScriptConfig): void {
     model.sent = "";
     model.note = "";
     model.noting = false;
+    model.drafting = false;
   }
 
   function restore(model: Model, answer: Answer) {
@@ -620,6 +633,8 @@ export function script(config: ScriptConfig): void {
       noted: el.hasAttribute("data-note"),
       note: "",
       noting: false,
+      writeIn: el.hasAttribute("data-write-in"),
+      drafting: false,
     };
     models.set(el, model);
     all.push(model);
@@ -813,7 +828,7 @@ export function script(config: ScriptConfig): void {
     model.changing = false;
     paint(model, false);
     if (!empty) announce(model, model.vote ?? [], null, true);
-    focus(part(model, "[data-action='note']"));
+    focus(model.writeIn ? field(model) : part(model, "[data-action='note']"));
   }
 
   function vote(model: Model) {
@@ -849,6 +864,12 @@ export function script(config: ScriptConfig): void {
         ? event.target.closest<HTMLElement>(".cqz-button[data-action]")
         : null;
     if (button && modelOf(button) === model) act(model, button.dataset.action ?? "", button);
+  });
+
+  // A host's state repaints the poll, which must not wipe a note the reader is still writing.
+  document.addEventListener("input", (event) => {
+    const model = event.target instanceof HTMLTextAreaElement ? modelOf(event.target) : undefined;
+    if (model?.writeIn) model.drafting = true;
   });
 
   document.addEventListener("change", (event) => {

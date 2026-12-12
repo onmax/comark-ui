@@ -277,6 +277,8 @@ Use the `note` prop to let a reader add a note, such as why they picked an optio
 
 Only the reader and the host see a note. Other readers see the counts, as before. Sending again replaces the note, and an empty note takes it back. Like the vote, the field needs a host, so without one, or without the script, it doesn't show.
 
+A host that wants every poll to take a written answer passes the [`writeIn`](#options) option. Then each poll has the field open under its options from the start, with no Add a note button, as "Write your own answer" until the reader votes and "Add a note to your vote" after. A poll's `note="..."` still sets its own words, and `note="false"` leaves its field out.
+
 #### Closes
 
 Use the `closes` prop to close voting on an ISO date. After it, the poll shows as closed.
@@ -412,7 +414,7 @@ Focus follows what the reader does:
 - After Check, focus goes to the first selected option in rendered order on a right answer, or to Try again on a wrong one.
 - Try again sends focus to the first option, and Show answer to the first right option.
 - Change vote sends focus to the reader's vote.
-- Add a note and Edit note send focus to the note field, and sending it or `Escape` sends focus back to the button. The reader's vote is described by their note.
+- Add a note and Edit note send focus to the note field, and sending it or `Escape` sends focus back to the button. With `writeIn`, focus stays in the field. The reader's vote is described by their note.
 - On a recall card, Show answer sends focus to the answer.
 
 ### Keyboard interactions
@@ -425,7 +427,7 @@ Focus follows what the reader does:
 | `ArrowDown`, `ArrowRight` | Picks the next radio of a question. In a poll's radios, or in options locked after an answer, it moves focus to the next option without picking it, and wraps around. |
 | `ArrowUp`, `ArrowLeft` | Picks the previous radio of a question. In a poll's radios, or in locked options, it moves focus to the previous option without picking it. |
 
-In a poll's note field, `Ctrl+Enter` or `Cmd+Enter` sends the note, and `Escape` closes the field without sending it.
+In a poll's note field, `Ctrl+Enter` or `Cmd+Enter` sends the note, and `Escape` closes the field without sending it. With `writeIn`, `Escape` puts back the note last sent.
 
 In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 
@@ -476,6 +478,12 @@ Pass options under `quiz` in `comarkUi()`, or to `quiz()` when you use the plugi
 quiz({ labels: { check: "Comprobar", tryAgain: "Otra vez", showAnswer: "Ver respuesta" } });
 ```
 
+`writeIn: true` gives every poll a note field that is open from the start, so a reader can write their own answer instead of picking an option, or add to the one they pick. See [Note](#note).
+
+```ts
+quiz({ writeIn: true });
+```
+
 | Label | Default |
 | --- | --- |
 | `check` | `"Check"` |
@@ -498,6 +506,7 @@ quiz({ labels: { check: "Comprobar", tryAgain: "Otra vez", showAnswer: "Ver resp
 | `addNote`, `editNote` | `"Add a note"`, `"Edit note"`, the button that opens a poll's note field |
 | `notePlaceholder` | `"Add a note to your vote"`, the field's placeholder and name when `note` has no value |
 | `sendNote` | `"Send note"` |
+| `writeIn` | `"Write your own answer"`, the open field's placeholder and name before a vote, with the `writeIn` option |
 | `yourNote` | `"Your note"`, read before the note under the reader's pick |
 
 Each label you leave out keeps its English default.

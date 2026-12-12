@@ -258,6 +258,7 @@ interface Walk {
   number: number;
   ids: Map<string, string>;
   labels?: Partial<QuizLabels>;
+  writeIn?: boolean;
   prefix: string;
   blocks: number;
 }
@@ -497,6 +498,8 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   // `{note}` asks for the default label, and `note="Why?"` for its own.
   if (kind === "poll" && attrs.note !== undefined && !isOff(attrs.note))
     root.note = isOn(attrs.note) ? "" : text(attrs.note);
+  else if (kind === "poll" && walk.writeIn && attrs.note === undefined) root.note = "";
+  if (root.note !== undefined && walk.writeIn) root["write-in"] = "true";
   const className = text(attrs.class);
   if (className) root.class = className;
   if (walk.labels) root.labels = walk.labels;
@@ -534,6 +537,7 @@ export function transform(
   data: Data,
   source: string,
   labels?: Partial<QuizLabels>,
+  writeIn?: boolean,
 ): Issue[] {
   const walk: Walk = {
     prefix: `cqz-${hash(source)}`,
@@ -544,6 +548,7 @@ export function transform(
     number: 0,
     ids: new Map(),
     labels,
+    writeIn,
   };
   // A block inside another would put its options inside the outer one's, where a host reading the page can't tell
   // them apart, so it renders as plain content.
