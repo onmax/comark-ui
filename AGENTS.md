@@ -272,8 +272,8 @@ How most packages work, so the bullets below don't repeat it:
   - `vp dlx skills add onmax/comark-ui` lists them beside comark-ui and installs the ones picked.
   - Each installs alone, so it carries the syntax of the blocks it uses in `references/blocks.md` and links nothing outside its folder. Its `references/example.md` is a finished document.
   - Each has a page in `docs/pages/skills/` that leads with that example rendered.
-- Before you fix a bug that a library onmax, vite-hub or words-with-agents owns from inside a consumer, read [Library ownership](skills/library-ownership/SKILL.md). Install it with `npx skills add onmax/comark-ui --skill library-ownership`.
-  - Keep the rule in this skill, since AGENTS.md in each repository links to its `main`. Its [docs page](docs/pages/skills/library-ownership.md) uses a review example in place of a finished document.
+- Before working around a bug in a library primarily authored by onmax, read [Library ownership](skills/library-ownership/SKILL.md). Install it with `npx skills add onmax/comark-ui --skill library-ownership`.
+  - The review guidelines link to the guide on `main`. Its [docs page](docs/pages/skills/library-ownership.md) uses a review example in place of a finished document.
 
 ### Docs site
 
@@ -335,7 +335,7 @@ Start from the kit in `shared/`, not from a sibling package. A sibling brings it
 
 Automated reviewers read this section.
 
-- Report a library ownership finding only when the diff fixes a reproducible problem of a library that onmax, vite-hub or words-with-agents owns inside a consumer, or leaves that library's change undone. Quote the diff, name the owning library, a failure you can reproduce without the app, and the missing owner PR. Never link a private repository or customer from a public PR. Leave app-specific code, Comark (`comarkdown/*`), Nuxt, Nitro and H3 alone, and suggest nothing for repositories others own. Guide: [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md).
+- When shared behavior changes, consult [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) on comark-ui’s main branch if available. Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.
 
 ## Browser support
 
