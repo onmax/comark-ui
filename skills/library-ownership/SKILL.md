@@ -17,7 +17,7 @@ Check every PR for an existing API that solves the problem. Apply this guide onl
 
 Libraries others own, such as Comark (`comarkdown/*`), Nuxt, Nitro and H3, are not covered. Using a package grants no right to write to its repository: keep the fix local, and open no issue, PR or comment and make no suggestion there.
 
-For uncertain design choices, consult Fable 5.2 and GPT 6.3 Astra together when available.
+For uncertain design choices, follow the user's model preferences. If you ask a second reviewer, use the current model unless the user requests another one.
 
 ## Which library to use
 
