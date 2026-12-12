@@ -44,6 +44,8 @@ test("::files sits on the page, widens past the column, flows at full height, an
     const main = document.querySelector("main")!.getBoundingClientRect();
     const cfs = document.querySelector(".cfs")!;
     const box = cfs.getBoundingClientRect();
+    const heading = cfs.querySelector(".cfs-heading")!.getBoundingClientRect();
+    const count = cfs.querySelector(".cfs-count")!.getBoundingClientRect();
     const tree = cfs.querySelector(".cfs-tree")!.getBoundingClientRect();
     const panel = cfs.querySelector(".cfs-panel:not([data-inactive])")!;
     const panelBox = panel.getBoundingClientRect();
@@ -53,6 +55,10 @@ test("::files sits on the page, widens past the column, flows at full height, an
       mainCenter: main.left + main.width / 2,
       width: box.width,
       center: box.left + box.width / 2,
+      headingLeft: heading.left,
+      headingRight: heading.right,
+      countLeft: count.left,
+      boxLeft: box.left,
       treeWidth: tree.width,
       panelHeight: panelBox.height,
       cfsBg: bg(cfs),
@@ -63,6 +69,8 @@ test("::files sits on the page, widens past the column, flows at full height, an
 
   expect(layout.width).toBeCloseTo(72 * 16, 0);
   expect(layout.center).toBeCloseTo(layout.mainCenter, 0);
+  expect(layout.headingLeft).toBeCloseTo(layout.boxLeft, 0);
+  expect(layout.countLeft - layout.headingRight).toBeCloseTo(8, 1);
   expect(layout.treeWidth).toBeCloseTo(16 * 16, 0);
   expect(layout.panelHeight).toBeGreaterThan(900);
   expect(layout.cfsBg).toBe("rgba(0, 0, 0, 0)");

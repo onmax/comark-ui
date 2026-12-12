@@ -28,8 +28,8 @@ export const css = `@layer comark{${[
   // sublayer of `comark` and would lose to any inline margin set here. No `overflow:hidden` so the tree and file head
   // can stick while scrolling a long file.
   ".cfs{container-type:inline-size;margin-block:1.5rem;color:var(--_comark-foreground)}",
-  ".cfs-title{display:flex;gap:.625rem;align-items:baseline;margin:0 0 .625rem;font:500 .9375rem/1.5rem var(--_comark-font)}",
-  ".cfs-heading{flex:1;min-width:0;overflow-wrap:anywhere}",
+  ".cfs-title{display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:baseline;margin:0 0 .625rem;font:500 .9375rem/1.5rem var(--_comark-font)}",
+  ".cfs-heading{min-width:0;overflow-wrap:anywhere}",
   ".cfs-count{flex:none;color:var(--_comark-muted);font:400 .8125rem/1.25rem var(--_comark-font);font-variant-numeric:tabular-nums}",
   // The shared shell puts the tree in a column beside the file once the block has the room; narrower, it sits above the
   // file and scrolls. When the browser widens past 56rem, the tree widens to 16rem so longer file names fit cleanly.
