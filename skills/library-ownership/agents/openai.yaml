@@ -1,0 +1,3 @@
+interface:
+  display_name: "Library ownership"
+  short_description: "Fix a reproducible bug in the library that owns it, test it there, and update its consumers"

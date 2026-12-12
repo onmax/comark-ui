@@ -1,9 +1,9 @@
 ---
 title: Skills
 label: Overview
-description: Agent skills that write whole Comark documents, from before/after evidence to lessons.
+description: Agent skills for writing Comark documents and fixing bugs in the libraries that own them.
 keywords: agent skills, Claude Code, Codex, Cursor, prompts, templates, PR evidence, code review, explainer, tutorial
-tagline: Each skill teaches your agent one kind of document, what goes in it and in what order, and shows a finished example. Install the ones you need.
+tagline: Choose a skill to write a Comark document or to fix a bug in the library that owns it.
 ---
 
 ::skills
@@ -18,7 +18,8 @@ tagline: Each skill teaches your agent one kind of document, what goes in it and
 - Someone asked how a system, a flow, or a change works: [Visual explanation](/skills/visual-explanation).
 - Someone needs to learn one concept and prove it: [Teach lesson](/skills/teach-lesson).
 - Your agent needs a block's syntax, not a whole document: the [comark-ui skill](/guide/agents).
-- A diff needs reviewing: your review process. These skills write documents. They don't find problems.
+- A bug or workaround may belong in a library you maintain, such as comark-ui, ViteHub, or Drop: [Library ownership](/skills/library-ownership).
+- For a full code review, follow your repository’s review process.
 - The document needs a link, comments, or saved answers: your host, such as [Drop](https://drop.vitehub.dev/?utm_source=comark-ui&utm_medium=skills).
 
 ## Install
@@ -48,7 +49,7 @@ Sync links each skill into `.agents/skills/` and the directory of each agent you
 
 Ask in your own words, such as "Write up your review of #418." Your agent loads the skill whose description matches. To be sure, name it, as in "Use the review-document skill." The skills combine, so a review document can carry a before/after compare as one finding's evidence.
 
-Each skill starts from the finished example rendered on its page, and each step ends with a check the agent passes before the next. Before handing it over, the agent lints the document with `vp dlx`, or `pnpm dlx` without Vite+, and looks at the render, so it needs Node and a browser.
+Each document-writing skill starts from the finished example rendered on its page, and each step ends with a check the agent passes before the next. Before handing it over, the agent lints the document with `vp dlx`, or `pnpm dlx` without Vite+, and looks at the render, so it needs Node and a browser.
 
 ## Bundle them in your app
 
