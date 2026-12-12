@@ -402,6 +402,41 @@ test("with writeIn, the field is open from the start and takes an answer of its 
   await expect(option(page, "Workers").locator(".cqz-mine")).toHaveText("Your note: Auth first");
 });
 
+test("with writeIn, a question takes an answer in the reader's own words, with no host and no grade", async ({
+  page,
+}) => {
+  await open(page, question, { writeIn: true });
+  const own = page.getByRole("textbox", { name: "Write your own answer" });
+  await expect(own).toBeVisible();
+
+  // Sent before any check, it goes alone and ungraded, and the question stays open.
+  await own.fill("The promise, since it's a microtask");
+  await page.getByRole("button", { name: "Send note" }).click();
+  expect(await answers(page)).toEqual([
+    {
+      id: "event-loop",
+      kind: "question",
+      choice: [],
+      correct: null,
+      first: true,
+      note: "The promise, since it's a microtask",
+    },
+  ]);
+  await expect(page.locator(".cqz")).toHaveAttribute("data-state", "idle");
+  await expect(own).toHaveValue("The promise, since it's a microtask");
+
+  // Check grades the pick and sends an unsent edit with it.
+  await own.fill("The promise");
+  await page.getByRole("radio", { name: "A promise's then callback" }).check();
+  await page.getByRole("button", { name: "Check" }).click();
+  expect((await answers(page)).at(-1)).toMatchObject({
+    choice: [await keyOf(page, "A promise")],
+    correct: true,
+    note: "The promise",
+  });
+  await expect(page.locator(".cqz")).toHaveAttribute("data-state", "correct");
+});
+
 test("a note sends without a vote, and stays when the reader votes after", async ({ page }) => {
   await open(page, notePoll);
   await send(page, { answers: {}, voting: { open: true } });

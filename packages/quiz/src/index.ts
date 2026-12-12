@@ -11,8 +11,8 @@ export type QuizOptions = {
   /** The words the blocks show, such as `{ check: "Comprobar" }`. Each one left out keeps its English default. */
   labels?: Partial<QuizLabels>;
   /**
-   * Gives every poll a note field that is open from the start, so a reader can write their own answer instead of, or
-   * as well as, picking an option. A poll's `note="false"` leaves its field out.
+   * Gives every poll and question a note field that is open from the start, so a reader can write their own answer
+   * instead of, or as well as, picking an option. A block's `note="false"` leaves its field out.
    */
   writeIn?: boolean;
 };

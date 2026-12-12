@@ -323,11 +323,24 @@ describe("::poll", () => {
     }
   });
 
-  it("reports note on a question, where it isn't a prop", async () => {
-    const { issues, rules } = await run(question("{#event-loop note}"));
+  it("adds a field for the reader's own words to a question with {note}", async () => {
+    const { html, issues } = await run(question("{#event-loop note}"));
+    expect(issues).toEqual([]);
+    expect(html).toContain('data-quiz-kind="question" data-state="idle" data-note');
+    expect(html).toContain(
+      'placeholder="Write your own answer" aria-label="Write your own answer" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>',
+    );
+    expect(html.indexOf("cqz-note")).toBeGreaterThan(html.indexOf("</fieldset>"));
+    expect(html.indexOf("cqz-note")).toBeLessThan(html.indexOf("cqz-actions"));
+  });
+
+  it("reports note on a recall card, where it isn't a prop", async () => {
+    const source = "::recall{#why note}\nWhy?\n\n#answer\nBecause.\n::\n";
+    const { issues, rules, html } = await run(source);
     expect(issues).toHaveLength(1);
-    expect(issues[0]).toContain("`note` isn't a prop of `::question`");
+    expect(issues[0]).toContain("`note` isn't a prop of `::recall`");
     expect(rules[issues[0]!]).toBe("comark/quiz/unknown-prop");
+    expect(html).not.toContain("cqz-note");
   });
 
   it("translates the note field's words with the labels option", async () => {
@@ -339,7 +352,7 @@ describe("::poll", () => {
     expect(html).toContain(">Enviar nota</button>");
   });
 
-  it("gives every poll an open note field with no button, with the writeIn option", async () => {
+  it("gives every poll and question an open note field with no button, with writeIn", async () => {
     const { html, issues } = await run(poll("{#next-topic}"), { writeIn: true });
     expect(issues).toEqual([]);
     expect(html).toContain('data-quiz-kind="poll" data-state="idle" data-note data-write-in');
@@ -349,7 +362,7 @@ describe("::poll", () => {
     );
   });
 
-  it('keeps a poll\'s own note words, and leaves out note="false", with the writeIn option', async () => {
+  it('keeps a block\'s own note words, and leaves out note="false", with the writeIn option', async () => {
     const own = await run(poll('{#next-topic note="Why?"}'), { writeIn: true });
     expect(own.html).toContain(
       'placeholder="Why?" aria-label="Why?" aria-keyshortcuts="Control+Enter Meta+Enter" data-own></textarea>',
@@ -358,7 +371,10 @@ describe("::poll", () => {
     expect(off.html).not.toContain("cqz-note");
     expect(off.html).not.toContain("data-write-in");
     const asked = await run(question(), { writeIn: true });
-    expect(asked.html).not.toContain("cqz-note");
+    expect(asked.html).toContain("data-note data-write-in");
+    expect(asked.html).not.toContain('data-action="note"');
+    const offQuestion = await run(question('{#event-loop note="false"}'), { writeIn: true });
+    expect(offQuestion.html).not.toContain("cqz-note");
   });
 
   it("still accepts the obsolete pickFirst label for compatibility", async () => {

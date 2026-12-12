@@ -277,7 +277,9 @@ Use the `note` prop to let a reader add a note, such as why they picked an optio
 
 Only the reader and the host see a note. Other readers see the counts, as before. Sending again replaces the note, and an empty note takes it back. Like the vote, the field needs a host, so without one, or without the script, it doesn't show.
 
-A host that wants every poll to take a written answer passes the [`writeIn`](#options) option. Then each poll has the field open under its options from the start, with no Add a note button, as "Write your own answer" until the reader votes and "Add a note to your vote" after. A poll's `note="..."` still sets its own words, and `note="false"` leaves its field out.
+A `::question` takes `note` too, as a field for an answer in the reader's own words, under "Write your own answer". It needs no host, like the question itself. Check sends a note being written with the answer, and Send note sends it with the answer the reader last checked, or with none before they check one. A written answer isn't graded.
+
+A host that wants every poll and question to take a written answer passes the [`writeIn`](#options) option. Then each one has the field open under its options from the start, with no Add a note button. On a poll it reads "Write your own answer" until the reader votes and "Add a note to your vote" after. A block's `note="..."` still sets its own words, and `note="false"` leaves its field out. Recall cards have no field.
 
 #### Closes
 
@@ -443,6 +445,7 @@ In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 | `multiple` | `true` with several right options, else `false` | Shows checkboxes, even with one right option. |
 | `number` | `true` | `number="false"` leaves the block out of the count. |
 | `shuffle` | `true` | `shuffle="false"` keeps the order you wrote. |
+| `note` | — | Adds a field for an answer in the reader's own words, sent with the checked answer or on its own. A value, as in `note="In your words?"`, is the field's placeholder and name. See [Note](#note). |
 | `columns` | — | Lays the options out as a grid of cards, 2 to 6 across; bare `columns` is 3. See [Cards](#cards). |
 
 #### `::poll`
@@ -478,7 +481,7 @@ Pass options under `quiz` in `comarkUi()`, or to `quiz()` when you use the plugi
 quiz({ labels: { check: "Comprobar", tryAgain: "Otra vez", showAnswer: "Ver respuesta" } });
 ```
 
-`writeIn: true` gives every poll a note field that is open from the start, so a reader can write their own answer instead of picking an option, or add to the one they pick. See [Note](#note).
+`writeIn: true` gives every poll and question a note field that is open from the start, so a reader can write their own answer instead of picking an option, or add to the one they pick. See [Note](#note).
 
 ```ts
 quiz({ writeIn: true });
@@ -506,7 +509,7 @@ quiz({ writeIn: true });
 | `addNote`, `editNote` | `"Add a note"`, `"Edit note"`, the button that opens a poll's note field |
 | `notePlaceholder` | `"Add a note to your vote"`, the field's placeholder and name when `note` has no value |
 | `sendNote` | `"Send note"` |
-| `writeIn` | `"Write your own answer"`, the open field's placeholder and name before a vote, with the `writeIn` option |
+| `writeIn` | `"Write your own answer"`, a question's note field, and a poll's open field before a vote with the `writeIn` option |
 | `yourNote` | `"Your note"`, read before the note under the reader's pick |
 
 Each label you leave out keeps its English default.

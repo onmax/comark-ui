@@ -13,7 +13,7 @@ export type Issue = { rule: `comark/quiz/${string}`; message: string };
 /** What `:bound` props resolve against while parsing. */
 const KINDS: readonly string[] = ["question", "poll", "recall"];
 const PROPS: Record<Kind, readonly string[]> = {
-  question: ["id", "multiple", "number", "shuffle", "columns"],
+  question: ["id", "multiple", "number", "shuffle", "note", "columns"],
   poll: ["id", "multiple", "closes", "note", "columns"],
   recall: ["id", "number"],
 };
@@ -496,9 +496,9 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   if (columns) root.columns = String(columns);
   if (kind === "poll" && closes && !Number.isNaN(Date.parse(closes))) root.closes = closes;
   // `{note}` asks for the default label, and `note="Why?"` for its own.
-  if (kind === "poll" && attrs.note !== undefined && !isOff(attrs.note))
+  if (kind !== "recall" && attrs.note !== undefined && !isOff(attrs.note))
     root.note = isOn(attrs.note) ? "" : text(attrs.note);
-  else if (kind === "poll" && walk.writeIn && attrs.note === undefined) root.note = "";
+  else if (kind !== "recall" && walk.writeIn && attrs.note === undefined) root.note = "";
   if (root.note !== undefined && walk.writeIn) root["write-in"] = "true";
   const className = text(attrs.class);
   if (className) root.class = className;
