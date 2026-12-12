@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { detect } from "readerly/detect";
 import { shouldPrompt } from "../src/interactive.ts";
 
@@ -55,6 +55,7 @@ describe.skipIf(spawnSync("script", ["--version"]).status !== 0)(
   () => {
     const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
     const root = mkdtempSync(join(tmpdir(), "migrate-interactive-"));
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
     writeFileSync(join(root, ".git"), "fixture");
     writeFileSync(
       join(root, "package.json"),
@@ -69,11 +70,18 @@ describe.skipIf(spawnSync("script", ["--version"]).status !== 0)(
       ),
     );
     const wizard = (env: Record<string, string>) =>
-      spawnSync("script", ["-qec", `${process.execPath} ${cli} ${root}`, "/dev/null"], {
+      spawnSync("script", ["-qec", 'exec "$NODE_BIN" "$CLI_FILE" "$TEST_ROOT"', "/dev/null"], {
         encoding: "utf8",
         input: "",
         timeout: 20_000,
-        env: { ...clean, TERM: "xterm-256color", ...env },
+        env: {
+          ...clean,
+          TERM: "xterm-256color",
+          NODE_BIN: process.execPath,
+          CLI_FILE: cli,
+          TEST_ROOT: root,
+          ...env,
+        },
       });
 
     it("reports and exits for an agent instead of opening the wizard", () => {

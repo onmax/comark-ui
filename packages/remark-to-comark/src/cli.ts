@@ -20,7 +20,6 @@ const USAGE = `Usage:
 
 dir defaults to the current directory.`;
 
-// NO_COLOR, FORCE_COLOR, a coding agent or CI, and a pipe all decide whether the report carries ANSI.
 const profile = resolveProfile({ tool: "remark-to-comark", argv: process.argv.slice(2) });
 
 let parsed;
@@ -37,7 +36,7 @@ try {
     },
   });
 } catch (error) {
-  console.error(`${error instanceof Error ? error.message : error}\n\n${USAGE}`);
+  console.error(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}`);
   process.exit(1);
 }
 const { positionals, values } = parsed;

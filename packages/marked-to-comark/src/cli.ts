@@ -25,7 +25,6 @@ const USAGE = `Usage:
   marked-to-comark rewrite [dir] [--write]        replace marked calls with Comark's renderHtml
   marked-to-comark content <glob...> [--write]    rewrite Markdown so Comark reads it like marked`;
 
-// NO_COLOR, FORCE_COLOR, a coding agent or CI, and a pipe all decide whether the report carries ANSI.
 const profile = resolveProfile({ tool: "marked-to-comark", argv: process.argv.slice(2) });
 
 const { positionals, values } = parseArgs({
