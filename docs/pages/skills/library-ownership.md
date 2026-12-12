@@ -1,9 +1,9 @@
 ---
 title: Library ownership
-description: Find the repository that owns a change to Comark, comark-ui, Drop or ViteHub and the consumers that need an update.
+description: Fix a reproducible problem in the library that owns it, test it there, and move the consumers that gain.
 icon: scale
-keywords: ownership, upstream, release order, pins, workaround, code review, Pullfrog
-tagline: Your agent checks where a bug first appears and names the test and companion changes that belong with the fix.
+keywords: ownership, upstream, release order, pins, workaround, code review, Pullfrog, ViteHub, Drop, readerly, Tiny
+tagline: Your agent fixes a bug where it lives, proves it without the app, and updates the projects that use the library.
 ---
 
 ::skill{name="library-ownership"}
@@ -11,19 +11,19 @@ tagline: Your agent checks where a bug first appears and names the test and comp
 
 ## What it does
 
-A wide diff row clips in Drop. Does it also clip in standalone HTML? If it does, fix the block in comark-ui and update Drop once the fix ships. If only the shared viewer clips it, fix the viewer in Drop.
+A wide diff row clips in Drop. Does it also clip in standalone HTML? If it does, the block is wrong: fix it in comark-ui, add the test there, and update Drop once the fix ships. If only Drop's viewer clips it, fix the viewer.
 
-The skill gives your agent a similar check for each public contract, from Comark syntax to ViteHub storage. It follows the dependencies involved in your change. For instance, both Drop and ViteHub use comark-ui.
+The skill gives your agent the same check for any library that onmax, vite-hub or words-with-agents publishes, from ViteHub storage to readerly output and the Tiny parsers. It ends with an index of what each library owns. Libraries that others own, such as Comark, Nuxt, Nitro and H3, are out of scope: your agent keeps those fixes local and contacts no one.
 
 ## When to use it
 
-Ask “Use the library-ownership skill to check which project should fix this diff row.” Pullfrog also uses the guide to flag changes in the wrong project and missing companion changes.
+Ask "Use the library-ownership skill to check which project should fix this." Reviewers that read your repository's `AGENTS.md` can apply the same rule.
 
 For help writing a block, use the [comark-ui skill](/guide/agents). To show a visible fix, use [Before/after evidence](/skills/before-after-evidence).
 
 ## It's working if
 
-- The regression test reproduces the problem in the project that owns the fix.
-- When two projects need changes, each pull request links to the other and says which one needs to land first.
-- Each consumer that needs the fix updates its dependency and lockfile together.
-- A temporary workaround links to the tracking issue or pull request and says when to remove it.
+- The regression test reproduces the failure in the library, with no app around it.
+- When two projects need changes, each pull request links to the other and says which one lands first.
+- Each consumer that gains updates its dependency and lockfile together.
+- A workaround you must keep links to the owner's pull request and says when to remove it.

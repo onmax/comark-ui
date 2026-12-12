@@ -3,7 +3,7 @@ title: Skills
 label: Overview
 description: Agent skills that write whole Comark documents, from before/after evidence to lessons.
 keywords: agent skills, Claude Code, Codex, Cursor, prompts, templates, PR evidence, code review, explainer, tutorial
-tagline: Choose a skill to write a Comark document or check where a change belongs.
+tagline: Choose a skill to write a Comark document or to fix a bug in the library that owns it.
 ---
 
 ::skills
@@ -18,7 +18,7 @@ tagline: Choose a skill to write a Comark document or check where a change belon
 - Someone asked how a system, a flow, or a change works: [Visual explanation](/skills/visual-explanation).
 - Someone needs to learn one concept and prove it: [Teach lesson](/skills/teach-lesson).
 - Your agent needs a block's syntax, not a whole document: the [comark-ui skill](/guide/agents).
-- A change could belong in Comark, comark-ui, Drop, or ViteHub: [Library ownership](/skills/library-ownership).
+- A bug or workaround may belong in a library you maintain, such as comark-ui, ViteHub, or Drop: [Library ownership](/skills/library-ownership).
 - For a full code review, follow your repository’s review process.
 - The document needs a link, comments, or saved answers: your host, such as [Drop](https://drop.vitehub.dev/?utm_source=comark-ui&utm_medium=skills).
 
