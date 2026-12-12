@@ -17,12 +17,16 @@ import { migrateContent } from "./content.ts";
 import { formatFindings } from "./report.ts";
 import { rewriteSource } from "./rewrite.ts";
 import { scan } from "./scan.ts";
+import { resolveProfile } from "readerly/profile";
 
 const USAGE = `Usage:
   marked-to-comark check [dir] [--json] [--verbose]  everything below, as diagnostics with fixes and docs links
   marked-to-comark scan [dir]                     list marked setups and what each option and extension becomes
   marked-to-comark rewrite [dir] [--write]        replace marked calls with Comark's renderHtml
   marked-to-comark content <glob...> [--write]    rewrite Markdown so Comark reads it like marked`;
+
+// NO_COLOR, FORCE_COLOR, a coding agent or CI, and a pipe all decide whether the report carries ANSI.
+const profile = resolveProfile({ tool: "marked-to-comark", argv: process.argv.slice(2) });
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -43,7 +47,7 @@ if (command === "check") {
     formatFindings(findings, {
       json: values.json,
       verbose: values.verbose,
-      color: process.stdout.isTTY,
+      color: profile.color,
       root,
     }),
   );
