@@ -37,7 +37,7 @@ Promise callbacks are microtasks, and a timer's callback is a task.
 
 | Block | Props and slots |
 | --- | --- |
-| `::question` | `#id`, `multiple`, `shuffle="false"`, `number="false"`, `columns`, slots `#hint` and `#explain`. |
+| `::question` | `#id`, `multiple`, `shuffle="false"`, `number="false"`, `note` (a field for an answer in the reader's own words, not graded), `columns`, slots `#hint` and `#explain`. |
 | `::poll` | `#id`, `multiple`, `closes` (an ISO date; after it the poll shows as closed), `note` (a field for a note with or without a vote; `note="Why?"` sets its placeholder), `columns`. Options are never shuffled. `- [ ] Option {recommended}` (or `{recommended="Our pick"}`) puts that option first with a pill. |
 | `::recall` | `#id`, `number="false"`, and the required slot `#answer`. |
 
@@ -57,5 +57,5 @@ The HTML renderer inlines the quiz script and styles. Hosts can listen for `coma
 
 ## Register
 
-- In `comark-ui`: on, as `quiz`, with optional `{ labels }` for translated UI text.
+- In `comark-ui`: on, as `quiz`, with optional `{ labels }` for translated UI text and `{ writeIn: true }` to give every poll and question an open field for a written answer.
 - Alone: `pnpm add comark @comark/html comark-quiz`, then `createHtmlRenderer({ plugins: [quiz()], components })` with `quiz, { components }` from `comark-quiz/html`. Use the HTML renderer, since the blocks need its inlined script; there are no Vue, React, or Svelte entries.

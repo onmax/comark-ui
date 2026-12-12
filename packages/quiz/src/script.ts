@@ -5,7 +5,7 @@ import type { QuizLabels } from "./labels.ts";
 export type QuizAnswer = {
   choice: string[];
   correct?: boolean | null;
-  /** A poll's note. Left out, it keeps the note the page shows. */
+  /** A poll's or question's note. Left out, it keeps the note the page shows. */
   note?: string;
 };
 
@@ -26,7 +26,7 @@ export type QuizAnswerDetail = {
   /** Whether it's the first answer to this block on this page view. */
   first: boolean;
   /**
-   * On a poll with a note field, present only when the reader wrote the note: the note, trimmed, or `""` for none. It
+   * On a poll or question with a note field, present only when the reader wrote the note: the note, trimmed, or `""` for none. It
    * replaces the note sent before; an answer without it leaves that note alone.
    */
   note?: string;
@@ -67,6 +67,7 @@ export function script(config: ScriptConfig): void {
     selected: Set<string>;
     result: "correct" | "incorrect" | "revealed" | null;
     checked: string[];
+    lastChecked: { choice: string[]; correct: boolean } | null;
     vote: string[] | null;
     changing: boolean;
     closes: number;
@@ -84,6 +85,9 @@ export function script(config: ScriptConfig): void {
     noted: boolean;
     note: string;
     noting: boolean;
+    // With `writeIn` the field stays open while voting is open, and keeps what the reader typed until they send it.
+    writeIn: boolean;
+    drafting: boolean;
   };
 
   const html = document.documentElement;
@@ -287,6 +291,8 @@ export function script(config: ScriptConfig): void {
     const actions = part(model, ".cqz-actions");
     if (actions)
       setBool(actions, "data-empty", result === "revealed" && !total && toggle?.hidden !== false);
+    if (model.writeIn) model.noting = true;
+    paintNote(model, false);
   }
 
   // Rewrites the status line only when its words change, so a screen reader hears each message once.
@@ -314,6 +320,7 @@ export function script(config: ScriptConfig): void {
 
   function dismissNote(model: Model) {
     model.noting = false;
+    model.drafting = false;
   }
 
   function paintPoll(model: Model) {
@@ -354,6 +361,7 @@ export function script(config: ScriptConfig): void {
         : closed
           ? voting.notice || labels.closed
           : voting.notice;
+    if (model.writeIn) model.noting = !closed;
     paintNote(model, closed);
     paintResults(model, voted || closed, labels.vote, labels.votes);
   }
@@ -371,7 +379,8 @@ export function script(config: ScriptConfig): void {
     const at = model.keys.findIndex((key) => model.vote?.includes(key));
     const option = model.options[at];
     const shown = !!model.note && !model.changing;
-    setBool(home, "hidden", !hosted || (closed && (!shown || !!option)));
+    const live = hosted || model.kind === "question";
+    setBool(home, "hidden", !live || (closed && (!shown || !!option)));
     const toggle = part(model, "[data-action='note']");
     if (toggle) {
       toggle.hidden = closed;
@@ -379,12 +388,19 @@ export function script(config: ScriptConfig): void {
       toggle.setAttribute("aria-expanded", String(model.noting));
     }
     setBool(part(model, ".cqz-note-field"), "hidden", !model.noting);
+    const area = field(model);
+    if (model.writeIn && area) {
+      if (!model.drafting) area.value = model.note;
+      if (!area.hasAttribute("data-own") && model.kind === "poll")
+        area.placeholder = model.vote ? model.labels.notePlaceholder : model.labels.writeIn;
+      area.setAttribute("aria-label", area.placeholder);
+    }
     if (!mine) return;
     for (const input of model.inputs)
       if (input.getAttribute("aria-describedby") === mine.id)
         input.removeAttribute("aria-describedby");
-    mine.hidden = !shown;
-    if (!shown) return;
+    mine.hidden = !shown || (model.writeIn && model.noting);
+    if (mine.hidden) return;
     const said = document.createElement("span");
     said.className = "cqz-sr";
     said.textContent = `${model.labels.yourNote}: `;
@@ -460,6 +476,7 @@ export function script(config: ScriptConfig): void {
   function reset(model: Model) {
     model.result = null;
     model.checked = [];
+    model.lastChecked = null;
     model.selected = new Set();
     model.vote = null;
     model.changing = false;
@@ -497,6 +514,7 @@ export function script(config: ScriptConfig): void {
       keys.length === model.correct.size && keys.every((key) => model.correct.has(key))
         ? "correct"
         : "incorrect";
+    model.lastChecked = { choice: keys, correct: model.result === "correct" };
   }
 
   // A vote alone leaves `note` out, so it can't put back a note the reader changed in another tab.
@@ -608,6 +626,7 @@ export function script(config: ScriptConfig): void {
       selected: new Set(),
       result: null,
       checked: [],
+      lastChecked: null,
       vote: null,
       changing: false,
       closes: Date.parse(el.dataset.closes ?? "") || Infinity,
@@ -620,6 +639,8 @@ export function script(config: ScriptConfig): void {
       noted: el.hasAttribute("data-note"),
       note: "",
       noting: false,
+      writeIn: el.hasAttribute("data-write-in"),
+      drafting: false,
     };
     models.set(el, model);
     all.push(model);
@@ -742,13 +763,21 @@ export function script(config: ScriptConfig): void {
       return;
     }
     model.prompted = false;
+    let wrote = false;
+    if (model.noting) {
+      const note = normalizeNote(field(model)?.value ?? "");
+      wrote = note !== model.note;
+      model.note = note;
+      dismissNote(model);
+    }
     model.checked = model.keys.filter((key) => model.selected.has(key));
     const right =
       model.checked.length === model.correct.size &&
       model.checked.every((key) => model.correct.has(key));
     model.result = right ? "correct" : "incorrect";
+    model.lastChecked = { choice: model.checked, correct: right };
     paint(model, false);
-    announce(model, model.checked, right);
+    announce(model, model.checked, right, wrote);
     focus(
       right
         ? model.inputs[model.keys.indexOf(model.checked[0] ?? "")]
@@ -800,20 +829,26 @@ export function script(config: ScriptConfig): void {
 
   // A note is an answer of its own: it goes with the reader's vote, or with no vote at all. Sending again replaces it.
   function sendNote(model: Model) {
-    if (!hosted) return;
-    if (pollClosed(model)) {
+    const poll = model.kind === "poll";
+    if (poll && !hosted) return;
+    if (poll && pollClosed(model)) {
       paint(model, false);
       return;
     }
     if (!model.noting) return;
     const note = normalizeNote(field(model)?.value ?? "");
-    const empty = !model.vote && !note && !model.note;
+    // A question's note goes with the answer the reader checked, or with none before they check one.
+    const revealed = model.result === "revealed";
+    const lastChecked = revealed ? null : model.lastChecked;
+    const choice = (poll ? model.vote : lastChecked?.choice) ?? [];
+    const empty = !choice.length && !note && !model.note;
     model.note = note;
     dismissNote(model);
     model.changing = false;
     paint(model, false);
-    if (!empty) announce(model, model.vote ?? [], null, true);
-    focus(part(model, "[data-action='note']"));
+    const correct = revealed ? false : (lastChecked?.correct ?? null);
+    if (!empty) announce(model, choice, correct, true);
+    focus(model.writeIn ? field(model) : part(model, "[data-action='note']"));
   }
 
   function vote(model: Model) {
@@ -849,6 +884,12 @@ export function script(config: ScriptConfig): void {
         ? event.target.closest<HTMLElement>(".cqz-button[data-action]")
         : null;
     if (button && modelOf(button) === model) act(model, button.dataset.action ?? "", button);
+  });
+
+  // A host's state repaints the poll, which must not wipe a note the reader is still writing.
+  document.addEventListener("input", (event) => {
+    const model = event.target instanceof HTMLTextAreaElement ? modelOf(event.target) : undefined;
+    if (model?.writeIn) model.drafting = true;
   });
 
   document.addEventListener("change", (event) => {

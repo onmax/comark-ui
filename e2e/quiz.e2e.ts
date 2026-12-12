@@ -9,6 +9,7 @@ import quiz, {
 import time, { components as timeComponents } from "../packages/time/src/html.ts";
 
 const render = createHtmlRenderer({ plugins: [quiz()], components });
+const renderWriteIn = createHtmlRenderer({ plugins: [quiz({ writeIn: true })], components });
 // A host's listener, in the page before the blocks, so it hears the first `comark-quiz:ready` too.
 const host = `<script>window.answers=[];document.addEventListener("comark-quiz:answer",(e)=>answers.push(e.detail));document.addEventListener("comark-quiz:ready",(e)=>{window.ready=e.detail.ids})</script>`;
 // A page of its own for each case, on the docs site's origin so the blocks can save answers. Not a docs page:
@@ -16,9 +17,9 @@ const host = `<script>window.answers=[];document.addEventListener("comark-quiz:a
 const open = async (
   page: Page,
   markdown: string,
-  options: { script?: boolean; before?: string } = {},
+  options: { script?: boolean; before?: string; writeIn?: boolean } = {},
 ) => {
-  let html = await render(markdown);
+  let html = await (options.writeIn ? renderWriteIn : render)(markdown);
   if (options.script === false) html = html.replace(/<script>[\s\S]*?<\/script>/g, "");
   await page.goto("/no-such-page");
   await page.setContent(
@@ -347,6 +348,130 @@ test("a note goes with the vote, shows under the reader's pick, and an edit repl
   expect((await answers(page)).at(-1)).toMatchObject({ choice: [caching], note: "" });
   await expect(mine(page)).toBeHidden();
   await expect(page.getByRole("button", { name: "Add a note" })).toBeVisible();
+});
+
+test("with writeIn, the field is open from the start and takes an answer of its own", async ({
+  page,
+}) => {
+  await open(page, poll, { writeIn: true });
+  const own = page.getByRole("textbox", { name: "Write your own answer" });
+  await expect(own).toBeHidden();
+  await send(page, { answers: {}, voting: { open: true } });
+  await expect(own).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a note" })).toHaveCount(0);
+
+  await own.fill("None of these, I want auth");
+  await page.getByRole("button", { name: "Send note" }).click();
+  expect(await answers(page)).toEqual([
+    {
+      id: "next-topic",
+      kind: "poll",
+      choice: [],
+      correct: null,
+      first: true,
+      note: "None of these, I want auth",
+    },
+  ]);
+  // The answer stays in the open field, where the reader can change it, and isn't repeated under it.
+  await expect(own).toHaveValue("None of these, I want auth");
+  await expect(own).toBeFocused();
+  await expect(mine(page)).toBeHidden();
+
+  // After a vote, the field is for a note to it, and a vote with an unsent edit sends the edit along.
+  const workers = (await keyOf(page, "Workers")) ?? "";
+  await own.fill("Auth first");
+  await option(page, "Workers").click();
+  expect((await answers(page)).at(-1)).toMatchObject({
+    choice: [workers],
+    note: "Auth first",
+  });
+  const field = page.getByRole("textbox", { name: "Add a note to your vote" });
+  await expect(field).toHaveValue("Auth first");
+
+  // A host's state doesn't wipe what the reader is still writing.
+  await field.fill("Auth, then workers");
+  await send(page, { results: { "next-topic": { counts: {}, total: 3 } } });
+  await expect(field).toHaveValue("Auth, then workers");
+
+  const streams = (await keyOf(page, "Streams")) ?? "";
+  const restored = { "next-topic": { choice: [streams], note: "Streams first" } };
+  await send(page, { answers: restored });
+  await expect(option(page, "Streams").getByRole("radio")).toBeChecked();
+  await expect(field).toHaveValue("Auth, then workers");
+  await field.press("Escape");
+  await expect(field).toHaveValue("Streams first");
+
+  // Once voting closes, the field goes and the note shows under the pick.
+  await send(page, { voting: { open: false } });
+  await expect(field).toBeHidden();
+  await expect(option(page, "Streams").locator(".cqz-mine")).toHaveText("Your note: Streams first");
+});
+
+test("with writeIn, a question takes an answer in the reader's own words, with no host and no grade", async ({
+  page,
+}) => {
+  await open(page, question, { writeIn: true });
+  const own = page.getByRole("textbox", { name: "Write your own answer" });
+  await expect(own).toBeVisible();
+
+  // Sent before any check, it goes alone and ungraded, and the question stays open.
+  await own.fill("The promise, since it's a microtask");
+  await page.getByRole("button", { name: "Send note" }).click();
+  expect(await answers(page)).toEqual([
+    {
+      id: "event-loop",
+      kind: "question",
+      choice: [],
+      correct: null,
+      first: true,
+      note: "The promise, since it's a microtask",
+    },
+  ]);
+  await expect(page.locator(".cqz")).toHaveAttribute("data-state", "idle");
+  await expect(own).toHaveValue("The promise, since it's a microtask");
+
+  // Check grades the pick and sends an unsent edit with it.
+  await own.fill("The promise");
+  await page.getByRole("radio", { name: "A promise's then callback" }).check();
+  await page.getByRole("button", { name: "Check" }).click();
+  expect((await answers(page)).at(-1)).toMatchObject({
+    choice: [await keyOf(page, "A promise")],
+    correct: true,
+    note: "The promise",
+  });
+  await expect(page.locator(".cqz")).toHaveAttribute("data-state", "correct");
+});
+
+test("a question note sent during a retry carries the last checked choice and grade", async ({
+  page,
+}) => {
+  await open(page, question, { writeIn: true });
+  const own = page.getByRole("textbox", { name: "Write your own answer" });
+  const check = page.getByRole("button", { name: "Check", exact: true });
+  const sendNote = page.getByRole("button", { name: "Send note" });
+  const promise = page.getByRole("radio", { name: "A promise's then callback" });
+  await option(page, "setTimeout").getByRole("radio").check();
+  await check.click();
+  await page.getByRole("button", { name: "Try again" }).click();
+
+  await promise.check();
+  await own.fill("Timers are tasks");
+  await sendNote.click();
+  expect((await answers(page)).at(-1)).toMatchObject({
+    choice: [await keyOf(page, "setTimeout")],
+    correct: false,
+    note: "Timers are tasks",
+  });
+  await expect(promise).toBeChecked();
+  await check.click();
+
+  await own.fill("Promises are microtasks");
+  await sendNote.click();
+  expect((await answers(page)).at(-1)).toMatchObject({
+    choice: [await keyOf(page, "A promise")],
+    correct: true,
+    note: "Promises are microtasks",
+  });
 });
 
 test("a note sends without a vote, and stays when the reader votes after", async ({ page }) => {

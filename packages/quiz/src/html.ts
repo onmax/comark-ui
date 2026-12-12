@@ -81,7 +81,8 @@ async function render(node: ElementNode, state: State) {
     `data-state="${closed ? "closed" : "idle"}"`,
     multiple ? "data-multiple" : "",
     closes ? `data-closes="${attr(closes)}"` : "",
-    kind === "poll" && attrs.note !== undefined ? "data-note" : "",
+    kind !== "recall" && attrs.note !== undefined ? "data-note" : "",
+    kind !== "recall" && attrs["write-in"] === "true" ? "data-write-in" : "",
     extra ? `data-labels="${attr(JSON.stringify(extra))}"` : "",
   ]
     .filter(Boolean)
@@ -131,25 +132,31 @@ async function render(node: ElementNode, state: State) {
   const after = partOf(node, "quiz-after");
   const tail = after ? `<div class="cqz-after" data-slot="after">${await flow(after)}</div>` : "";
 
+  // SAFETY: the parse plugin writes `note` only as a string, on a poll or question that asks for one.
+  const asked = attrs.note as string | undefined;
+  const writeIn = attrs["write-in"] === "true";
+  const placeholder = attr(
+    asked || (writeIn || kind === "question" ? labels.writeIn : labels.notePlaceholder),
+  );
+  // Only the script shows it, on a poll once a host collects votes, and moves the reader's own note under their pick.
+  // With `writeIn` the field stays open, so it has no button to open it.
+  const note =
+    asked === undefined
+      ? ""
+      : `<div class="cqz-note" data-slot="note" hidden>` +
+        (writeIn
+          ? ""
+          : button(
+              "note",
+              "link",
+              text("addNote"),
+              ` aria-expanded="false" aria-controls="${uid}-note"`,
+            )) +
+        `<div class="cqz-note-field" id="${uid}-note" hidden><textarea class="cqz-textarea" data-slot="note-field" rows="3" maxlength="${NOTE_LENGTH}" placeholder="${placeholder}" aria-label="${placeholder}" aria-keyshortcuts="Control+Enter Meta+Enter"${asked ? " data-own" : ""}></textarea>` +
+        `<div class="cqz-note-actions">${button("send", "default", text("sendNote"))}</div></div>` +
+        `<p class="cqz-mine" data-slot="mine" id="${uid}-mine" hidden></p></div>`;
   if (kind === "poll") {
     const notice = closed ? text("closed") : text("noHost");
-    // SAFETY: the parse plugin writes `note` only as a string, on a poll that asks for one.
-    const asked = attrs.note as string | undefined;
-    const placeholder = attr(asked || labels.notePlaceholder);
-    // Only the script shows it, once a host collects votes, and moves the reader's own note under their vote.
-    const note =
-      asked === undefined
-        ? ""
-        : `<div class="cqz-note" data-slot="note" hidden>` +
-          button(
-            "note",
-            "link",
-            text("addNote"),
-            ` aria-expanded="false" aria-controls="${uid}-note"`,
-          ) +
-          `<div class="cqz-note-field" id="${uid}-note" hidden><textarea class="cqz-textarea" data-slot="note-field" rows="3" maxlength="${NOTE_LENGTH}" placeholder="${placeholder}" aria-label="${placeholder}" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>` +
-          `<div class="cqz-note-actions">${button("send", "default", text("sendNote"))}</div></div>` +
-          `<p class="cqz-mine" data-slot="mine" id="${uid}-mine" hidden></p></div>`;
     return (
       `<div ${root}>${head}${list}${note}${tail}` +
       `<div class="cqz-footer" data-slot="footer"><span class="cqz-total" data-slot="total" role="status"></span>${button("change", "link", text("changeVote"), " hidden")}<span class="cqz-notice" data-slot="notice">${notice}</span></div><div class="cqz-host" data-slot="host"></div>${END}</div>`
@@ -193,7 +200,7 @@ async function render(node: ElementNode, state: State) {
     ? `<div class="cqz-actions" data-slot="actions">${button("check", "default", text("check"))}${button("retry", "default", text("tryAgain"), " hidden")}${button("reveal", "outline", text("showAnswer"), " hidden")}<div class="cqz-status" data-slot="status" role="status"></div>${hint ? `<button type="button" class="cqz-button cqz-hint-toggle" data-variant="ghost" data-action="hint" aria-expanded="false" aria-controls="${uid}-hint">${icons.hint}${text("hint")}</button>` : ""}</div>`
     : "";
   return (
-    `<div ${root}>${head}${list}${tail}${actions}` +
+    `<div ${root}>${head}${list}${note}${tail}${actions}` +
     (hint
       ? `<details class="cqz-disclosure" data-slot="disclosure"><summary class="cqz-button" data-variant="ghost">${icons.hint}${text("hint")}</summary>${hintHtml}</details>`
       : "") +

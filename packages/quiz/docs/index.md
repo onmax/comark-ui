@@ -277,6 +277,10 @@ Use the `note` prop to let a reader add a note, such as why they picked an optio
 
 Only the reader and the host see a note. Other readers see the counts, as before. Sending again replaces the note, and an empty note takes it back. Like the vote, the field needs a host, so without one, or without the script, it doesn't show.
 
+A `::question` takes `note` too, as a field for an answer in the reader's own words, under "Write your own answer". It needs no host, like the question itself. Check sends a note being written with the answer, and Send note sends it with the answer the reader last checked, or with none before they check one. A written answer isn't graded.
+
+A host that wants every poll and question to take a written answer passes the [`writeIn`](#options) option. Then each one has the field open under its options from the start, with no Add a note button. On a poll it reads "Write your own answer" until the reader votes and "Add a note to your vote" after. A block's `note="..."` still sets its own words, and `note="false"` leaves its field out. Recall cards have no field.
+
 #### Closes
 
 Use the `closes` prop to close voting on an ISO date. After it, the poll shows as closed.
@@ -412,7 +416,7 @@ Focus follows what the reader does:
 - After Check, focus goes to the first selected option in rendered order on a right answer, or to Try again on a wrong one.
 - Try again sends focus to the first option, and Show answer to the first right option.
 - Change vote sends focus to the reader's vote.
-- Add a note and Edit note send focus to the note field, and sending it or `Escape` sends focus back to the button. The reader's vote is described by their note.
+- Add a note and Edit note send focus to the note field, and sending it or `Escape` sends focus back to the button. With `writeIn`, focus stays in the field. The reader's vote is described by their note.
 - On a recall card, Show answer sends focus to the answer.
 
 ### Keyboard interactions
@@ -425,7 +429,7 @@ Focus follows what the reader does:
 | `ArrowDown`, `ArrowRight` | Picks the next radio of a question. In a poll's radios, or in options locked after an answer, it moves focus to the next option without picking it, and wraps around. |
 | `ArrowUp`, `ArrowLeft` | Picks the previous radio of a question. In a poll's radios, or in locked options, it moves focus to the previous option without picking it. |
 
-In a poll's note field, `Ctrl+Enter` or `Cmd+Enter` sends the note, and `Escape` closes the field without sending it.
+In a poll's note field, `Ctrl+Enter` or `Cmd+Enter` sends the note, and `Escape` closes the field without sending it. With `writeIn`, `Escape` puts back the note last sent.
 
 In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 
@@ -441,6 +445,7 @@ In right-to-left text, `ArrowLeft` and `ArrowRight` swap.
 | `multiple` | `true` with several right options, else `false` | Shows checkboxes, even with one right option. |
 | `number` | `true` | `number="false"` leaves the block out of the count. |
 | `shuffle` | `true` | `shuffle="false"` keeps the order you wrote. |
+| `note` | — | Adds a field for an answer in the reader's own words, sent with the checked answer or on its own. A value, as in `note="In your words?"`, is the field's placeholder and name. See [Note](#note). |
 | `columns` | — | Lays the options out as a grid of cards, 2 to 6 across; bare `columns` is 3. See [Cards](#cards). |
 
 #### `::poll`
@@ -476,6 +481,12 @@ Pass options under `quiz` in `comarkUi()`, or to `quiz()` when you use the plugi
 quiz({ labels: { check: "Comprobar", tryAgain: "Otra vez", showAnswer: "Ver respuesta" } });
 ```
 
+`writeIn: true` gives every poll and question a note field that is open from the start, so a reader can write their own answer instead of picking an option, or add to the one they pick. See [Note](#note).
+
+```ts
+quiz({ writeIn: true });
+```
+
 | Label | Default |
 | --- | --- |
 | `check` | `"Check"` |
@@ -498,6 +509,7 @@ quiz({ labels: { check: "Comprobar", tryAgain: "Otra vez", showAnswer: "Ver resp
 | `addNote`, `editNote` | `"Add a note"`, `"Edit note"`, the button that opens a poll's note field |
 | `notePlaceholder` | `"Add a note to your vote"`, the field's placeholder and name when `note` has no value |
 | `sendNote` | `"Send note"` |
+| `writeIn` | `"Write your own answer"`, a question's note field, and a poll's open field before a vote with the `writeIn` option |
 | `yourNote` | `"Your note"`, read before the note under the reader's pick |
 
 Each label you leave out keeps its English default.
@@ -522,7 +534,7 @@ Each poll ends with an empty part, `data-slot="host"`, after its footer. A host 
 
 An answer's `choice` holds option keys. A question sends one on every Check, and `choice: []` with `correct: false` on Show answer. A poll sends its choice on every vote, with `correct: null`. A recall card sends `["revealed"]`, then `["knew"]` or `["missed"]`. `first` is true for the first answer to a block on a page view.
 
-A poll with the `note` prop adds `note: string` to an answer when the reader wrote the note: the note with its surrounding whitespace trimmed, up to 500 characters, with its line breaks kept, or `""` for none. It comes with the vote when the field was open and its text changed, and with the reader's current `choice` when they send or edit a note, which is `[]` when they haven't voted. A host counts no vote for `choice: []` and keeps its note. Each answer's `note` replaces the one before it, so a host stores the latest and treats `""` as no note. An answer without `note`, such as a changed vote, leaves the stored note alone, so a vote in one tab can't put back a note the reader changed in another. A poll without the prop sends no `note`.
+A poll or question with a note field, enabled by the `note` prop or `writeIn`, adds `note: string` to an answer when the reader wrote the note: the note with its surrounding whitespace trimmed, up to 500 characters, with its line breaks kept, or `""` for none. It comes with a vote or Check when the field was open and its text changed. Send note includes the poll's current vote or the question's last checked answer, even during a retry. Before any vote, Check, or Show answer it sends `choice: []` and `correct: null`. A host counts no vote for `choice: []` and keeps its note. Each answer's `note` replaces the one before it, so a host stores the latest and treats `""` as no note. An answer without `note`, such as a changed vote, leaves the stored note alone, so a vote in one tab can't put back a note the reader changed in another. A block without a note field sends no `note`.
 
 The state the host sends looks like this:
 
