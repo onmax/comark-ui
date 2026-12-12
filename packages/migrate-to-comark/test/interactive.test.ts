@@ -42,10 +42,13 @@ describe("shouldPrompt", () => {
 
   it.each([
     ["stdout", { stdout: false }],
-    ["stderr", { stderr: false }],
     ["stdin", { stdin: false }],
   ])("never asks when %s is redirected", (_name, streams) => {
     expect(shouldPrompt(none, reader({}, streams))).toBe(false);
+  });
+
+  it("asks a person when only stderr is redirected", () => {
+    expect(shouldPrompt(none, reader({}, { stderr: false }))).toBe(true);
   });
 });
 
@@ -61,21 +64,12 @@ describe.skipIf(spawnSync("script", ["--version"]).status !== 0)(
       join(root, "package.json"),
       JSON.stringify({ dependencies: { remark: "^15.0.0" } }),
     );
-    const clean = Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([name]) =>
-          !/^(AI_AGENT|AGENT|CI|GITHUB_ACTIONS|CLAUDE|CODEX|CURSOR|T3CODE|GEMINI|OPENCODE)/.test(
-            name,
-          ),
-      ),
-    );
     const wizard = (env: Record<string, string>) =>
       spawnSync("script", ["-qec", 'exec "$NODE_BIN" "$CLI_FILE" "$TEST_ROOT"', "/dev/null"], {
         encoding: "utf8",
         input: "",
         timeout: 20_000,
         env: {
-          ...clean,
           TERM: "xterm-256color",
           NODE_BIN: process.execPath,
           CLI_FILE: cli,

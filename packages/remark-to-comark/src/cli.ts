@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { glob } from "tinyglobby";
@@ -20,8 +20,6 @@ const USAGE = `Usage:
 
 dir defaults to the current directory.`;
 
-const profile = resolveProfile({ tool: "remark-to-comark", argv: process.argv.slice(2) });
-
 let parsed;
 try {
   parsed = parseArgs({
@@ -36,10 +34,14 @@ try {
     },
   });
 } catch (error) {
-  console.error(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}`);
+  writeSync(
+    process.stderr.fd,
+    `${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`,
+  );
   process.exit(1);
 }
 const { positionals, values } = parsed;
+const profile = resolveProfile({ tool: "remark-to-comark", argv: values.json ? ["--json"] : [] });
 const [command, ...rest] = positionals;
 const syntax = values.syntax === "plain" ? "plain" : "comark";
 

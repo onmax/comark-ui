@@ -25,8 +25,6 @@ const USAGE = `Usage:
   marked-to-comark rewrite [dir] [--write]        replace marked calls with Comark's renderHtml
   marked-to-comark content <glob...> [--write]    rewrite Markdown so Comark reads it like marked`;
 
-const profile = resolveProfile({ tool: "marked-to-comark", argv: process.argv.slice(2) });
-
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
@@ -36,6 +34,7 @@ const { positionals, values } = parseArgs({
     syntax: { type: "string", default: "comark" },
   },
 });
+const profile = resolveProfile({ tool: "marked-to-comark", argv: values.json ? ["--json"] : [] });
 const [command, ...rest] = positionals;
 const syntax = values.syntax === "plain" ? "plain" : "comark";
 

@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,25 +17,20 @@ const migrators = [
   ["marked-to-comark", `import { marked } from "marked";\nmarked.use(plugin);\n`],
 ] as const;
 
-// Variables that decide the reader, cleared so the test host's own agent or CI markers never leak in.
-const readerVars =
-  /^(AI_AGENT|AGENT|CI|GITHUB_ACTIONS|NO_COLOR|FORCE_COLOR|CLAUDE|CODEX|CURSOR|T3CODE|GEMINI|OPENCODE)/;
+function cliPath(tool: string) {
+  return fileURLToPath(new URL(`../packages/${tool}/src/cli.ts`, import.meta.url));
+}
 
 function terminal(tool: string, root: string, env: Record<string, string>) {
-  const cli = fileURLToPath(new URL(`../packages/${tool}/src/cli.ts`, import.meta.url));
-  const clean = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !readerVars.test(name)),
-  );
   const result = spawnSync(
     "script",
     ["-qec", 'exec "$NODE_BIN" "$CLI_FILE" check "$TEST_ROOT"', "/dev/null"],
     {
       encoding: "utf8",
       env: {
-        ...clean,
         TERM: "xterm-256color",
         NODE_BIN: process.execPath,
-        CLI_FILE: cli,
+        CLI_FILE: cliPath(tool),
         TEST_ROOT: root,
         ...env,
       },
@@ -45,13 +40,23 @@ function terminal(tool: string, root: string, env: Record<string, string>) {
   return result.stdout;
 }
 
+it.each(migrators)("%s rejects unsupported --format through its argument parser", (tool) => {
+  const result = spawnSync(process.execPath, [cliPath(tool), "--format", "invalid"], {
+    encoding: "utf8",
+    env: {},
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/unknown option ['"]--format['"]/i);
+  expect(result.stderr).not.toContain("FailureError");
+});
+
 describe.skipIf(!hasScript).each(migrators)("%s check on a terminal", (tool, source) => {
   const root = mkdtempSync(join(tmpdir(), "cli-color-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "src"));
   writeFileSync(join(root, "package.json"), "{}");
   writeFileSync(join(root, "src/render.ts"), source);
-  execFileSync("git", ["init", "-q"], { cwd: root });
+  writeFileSync(join(root, ".git"), "fixture");
 
   it("colors for a person at a terminal", () => {
     expect(terminal(tool, root, {})).toContain(ANSI);
