@@ -272,6 +272,8 @@ How most packages work, so the bullets below don't repeat it:
   - `vp dlx skills add onmax/comark-ui` lists them beside comark-ui and installs the ones picked.
   - Each installs alone, so it carries the syntax of the blocks it uses in `references/blocks.md` and links nothing outside its folder. Its `references/example.md` is a finished document.
   - Each has a page in `docs/pages/skills/` that leads with that example rendered.
+- Before working around a bug in a library primarily authored by onmax, read [Library ownership](skills/library-ownership/SKILL.md). Install it with `npx skills add onmax/comark-ui --skill library-ownership`.
+  - The review guidelines link to the guide on `main`. Its [docs page](docs/pages/skills/library-ownership.md) uses a review example in place of a finished document.
 
 ### Docs site
 
@@ -328,6 +330,12 @@ Start from the kit in `shared/`, not from a sibling package. A sibling brings it
   - Publish a Comark document with one `::compare` per package, before then after, to Drop. Link it from the PR description and give the maintainer the link.
   - A new block has no before, so show its after alone.
 - Never comment on issues or pull requests without explicit consent.
+
+## Review guidelines
+
+Automated reviewers read this section.
+
+- When shared behavior changes, consult [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) on comark-ui’s main branch if available. Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.
 
 ## Browser support
 
