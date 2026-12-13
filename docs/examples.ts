@@ -1,7 +1,7 @@
 // Every example the docs show, as one list: each package page's `::examples` panels, then each recipe's first
 // `::example`. The playground offers all of them, and the landing's canvas the ones `onCanvas` in docs/landing.ts picks.
 import { fileURLToPath } from "node:url";
-import { registerSource, splitSource, useSource, glob } from "@vite-hub/source";
+import { splitSource, useSource, glob } from "@vite-hub/source";
 import { parseMarkdown } from "comark";
 import { textContent } from "comark/utils";
 import { isElement } from "../shared/nodes.ts";
@@ -54,59 +54,50 @@ function pageOf(file: string) {
   return { group, page: name === "index" ? group : `${group}/${name}` };
 }
 
-const examples = registerSource(
-  "comark-examples",
-  splitSource({
-    source: glob({
-      include: [
-        "packages/*/docs/*.md",
-        ...Object.keys(thirdParty).map((slug) => `docs/pages/${slug}/*.md`),
-        "docs/pages/recipes/*.md",
-      ],
-    }),
-    async split(file) {
-      const { group, page } = pageOf(file.key);
-      const { nodes } = await parseMarkdown(
-        typeof file.content === "string" ? file.content : new TextDecoder().decode(file.content),
-      );
-      const blocks = nodes.filter(isElement);
-      const panels =
-        group === "recipes"
-          ? blocks.filter(([tag]) => tag === "example").slice(0, 1)
-          : blocks
-              .filter(([tag]) => tag === "examples")
-              .flatMap(([, , ...children]) => children.filter(isElement));
-      return panels.map(([, attrs, ...children]) => {
-        const label = typeof attrs.label === "string" ? attrs.label : "";
-        const pre = children.find((child) => isElement(child) && child[0] === "pre");
-        if (!pre) throw new Error(`${file.key}: the example "${label}" needs a fenced code block.`);
-        const source = textContent(pre);
-        const id = group === "recipes" ? page.replace("/", "-") : `${group}-${slugify(label)}`;
-        return {
-          key: id,
-          data: {
-            id,
-            group,
-            page,
-            label,
-            source,
-            playable: playable(source),
-          } satisfies Example,
-        };
-      });
-    },
+const examples = splitSource({
+  source: glob({
+    include: [
+      "packages/*/docs/*.md",
+      ...Object.keys(thirdParty).map((slug) => `docs/pages/${slug}/*.md`),
+      "docs/pages/recipes/*.md",
+    ],
   }),
-);
-
-declare global {
-  interface ViteHubSourceMap {
-    "comark-examples": typeof examples;
-  }
-}
+  async split(file) {
+    const { group, page } = pageOf(file.key);
+    const { nodes } = await parseMarkdown(
+      typeof file.content === "string" ? file.content : new TextDecoder().decode(file.content),
+    );
+    const blocks = nodes.filter(isElement);
+    const panels =
+      group === "recipes"
+        ? blocks.filter(([tag]) => tag === "example").slice(0, 1)
+        : blocks
+            .filter(([tag]) => tag === "examples")
+            .flatMap(([, , ...children]) => children.filter(isElement));
+    return panels.map(([, attrs, ...children]) => {
+      const label = typeof attrs.label === "string" ? attrs.label : "";
+      const pre = children.find((child) => isElement(child) && child[0] === "pre");
+      if (!pre) throw new Error(`${file.key}: the example "${label}" needs a fenced code block.`);
+      const source = textContent(pre);
+      const id = group === "recipes" ? page.replace("/", "-") : `${group}-${slugify(label)}`;
+      return {
+        key: id,
+        data: {
+          id,
+          group,
+          page,
+          label,
+          source,
+          playable: playable(source),
+        } satisfies Example,
+      };
+    });
+  },
+});
 
 /** Every example, in the rail's order: `packageOrder`'s packages, each one's pages, then the recipes. */
 export async function loadExamples(packageOrder: readonly string[]): Promise<Example[]> {
-  const items = await useSource("comark-examples", {
+  const items = await useSource(examples, {
     rootDir: fileURLToPath(new URL("../", import.meta.url)),
   }).items();
   const rank = ({ group, page }: Example) => {

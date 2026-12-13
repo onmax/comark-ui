@@ -1,21 +1,17 @@
-/* The playground's styles. PlaygroundRender from @vite-hub/ui draws the editor, the presets' column, and the preview
+/* The playground's styles. Workspace from @vite-hub/ui draws the editor, the sidebar, and the preview
    with its own; these fit it to the page and draw what comark-ui adds: the presets' stills, the package link, and the
    Theme pane. */
 .play {
   height: calc(100dvh - var(--ui-header-height));
 }
 
-.play .vh-pg {
-  border: 0;
-  border-radius: 0;
-}
-
-.play .vh-pg:has(> .vh-pg-presets) {
-  grid-template-columns: 15rem minmax(0, 1fr) minmax(0, 1fr);
+.play .vh-pg-presets {
+  height: 100%;
+  overflow: auto;
 }
 
 /* Let the sandbox receive the system preference instead of the renderer's light-only default. */
-.play .vh-pg-preview {
+.play .vh-workspace-frame {
   color-scheme: light dark;
 }
 
@@ -217,6 +213,9 @@
 
 /* The presets: a still of each example over its name, two to a row, the whole card a button. */
 .play .vh-pg-group ul {
+  display: grid;
+  list-style: none;
+  padding: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
@@ -224,6 +223,9 @@
 .play .vh-pg-preset {
   position: relative;
   display: block;
+  width: 100%;
+  border: 0;
+  cursor: pointer;
   padding: 0;
   border-radius: var(--r-md);
   background: none;
@@ -317,12 +319,9 @@
 
 /* Narrow: the presets are a row of names, without their stills. */
 @media (max-width: 60rem) {
-  .play .vh-pg:has(> .vh-pg-presets) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .play .vh-pg-group ul {
     display: flex;
+    flex-wrap: wrap;
   }
 
   .play .vh-pg-preset {
