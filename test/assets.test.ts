@@ -50,6 +50,27 @@ describe("prerendered files", () => {
     );
     expect(await response?.text()).toBe("html");
   });
+  it("returns the Markdown 304 without fetching the HTML page", async () => {
+    const etag = '"markdown"';
+    const binding = {
+      fetch: vi.fn(async (request: Request) =>
+        new URL(request.url).pathname === "/raw/zoom.md" &&
+        request.headers.get("if-none-match") === etag
+          ? new Response(null, { status: 304, headers: { etag } })
+          : new Response("html"),
+      ),
+    };
+    const response = await fromAssets(
+      new Request("https://comark-ui.onmax.me/zoom", {
+        headers: { accept: "text/markdown", "if-none-match": etag },
+      }),
+      binding,
+    );
+    expect(response?.status).toBe(304);
+    expect(response?.headers.get("etag")).toBe(etag);
+    expect(response?.headers.get("vary")).toBe("Accept");
+    expect(binding.fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("negotiating Markdown", () => {

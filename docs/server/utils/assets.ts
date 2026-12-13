@@ -27,7 +27,7 @@ export async function fromAssets(request: Request, assets: Assets): Promise<Resp
   if (negotiated && acceptsMarkdown(request.headers.get("accept"))) {
     url.pathname = url.pathname === "/" ? "/raw/index.md" : `/raw${url.pathname}.md`;
     const markdown = await assets.fetch(new Request(url, request));
-    if (markdown.ok) return varyOnAccept(markdown);
+    if (markdown.ok || markdown.status === 304) return varyOnAccept(markdown);
   }
   const asset = await assets.fetch(request);
   if (asset.status !== 404) return negotiated ? varyOnAccept(asset) : asset;
