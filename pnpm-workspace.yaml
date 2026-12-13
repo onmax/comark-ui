@@ -105,6 +105,7 @@ catalog:
   nuxt: npm:nuxt-nightly@5.0.0-2611111405-4462a07
   nitro: 3.0.261103-rc
   lru-cache: ^11.5.3
+  readerly: 0.2.0
 
 overrides:
   # Content and the docs renderer share the preset built in this workspace.

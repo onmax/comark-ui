@@ -57,7 +57,7 @@ This skill teaches the blocks. Five sibling skills teach a whole document, what 
 
 ## Pick the blocks
 
-Read the reference for each block you use before you write it. Mix the blocks freely with ordinary Markdown, such as headings, tables, and lists.
+Read the reference for each block you use before you write it. Mix the blocks freely with ordinary Markdown, such as headings, tables, and lists. Add an optional title, label, caption, or note only when it tells the reader something the block doesn't already show; leave it out otherwise.
 
 ### Review blocks
 

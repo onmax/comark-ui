@@ -2,7 +2,9 @@
 import { existsSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 import * as prompts from "@clack/prompts";
+import { detect } from "readerly/detect";
 import type { Detected } from "./detect.ts";
+import { shouldPrompt } from "./interactive.ts";
 import { apply, load, plan, type Held, type Plan } from "./migrate.ts";
 import { describe } from "./summary.ts";
 
@@ -41,8 +43,10 @@ if (unknown) {
   process.exit(1);
 }
 const only = values.only?.length ? values.only : undefined;
-const interactive =
-  process.stdin.isTTY && process.stdout.isTTY && !values.yes && !values["dry-run"] && !values.json;
+const interactive = shouldPrompt(
+  { yes: values.yes, dryRun: values["dry-run"], json: values.json },
+  detect(),
+);
 
 if (values.json) await json();
 else if (interactive) await wizard();

@@ -92,6 +92,7 @@ describe("comark-files", () => {
     expect(root).not.toContain("background:");
     expect(root).not.toContain("overflow:hidden");
     expect(css.match(/\.cfs-panel\{[^}]*\}/)?.[0]).not.toContain("background:");
+    expect(css.match(/\.cfs-heading\{[^}]*\}/)?.[0]).not.toContain("flex:1");
     expect(css).not.toContain("34rem");
   });
 

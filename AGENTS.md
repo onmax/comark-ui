@@ -329,6 +329,12 @@ Start from the kit in `shared/`, not from a sibling package. A sibling brings it
   - A new block has no before, so show its after alone.
 - Never comment on issues or pull requests without explicit consent.
 
+## Review guidelines
+
+Automated reviewers read this section.
+
+- Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.
+
 ## Browser support
 
 **The support floor** is the latest two Chrome and Firefox releases plus the current and previous Safari major (27.2 and 27.1 as of November 2026). Every block works there, in the HTML renderer's inline scripts as much as in the components.

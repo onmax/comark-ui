@@ -20,7 +20,7 @@ const render = createHtmlRenderer({ plugins: [files()], components });
 
 When using Shiki, put `files()` before `shiki()` so it can highlight the file sources and Markdown previews. If you also use code notes, put `codeNotes()` after `shiki()`.
 
-Each fenced code block inside `::files` is a file, titled with its path in brackets after the language. A `#` and text after the path is a note:
+Each fenced code block inside `::files` is a file, titled with its path in brackets after the language. An optional `#` and text after the path adds a short note beside the file's path when it needs one:
 
 `````md
 ::files{title="Review skill" selected="skills/review/run.ts"}

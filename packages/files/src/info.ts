@@ -8,7 +8,11 @@ export const componentInfo = {
     description:
       "A file browser: the tree of the paths beside the selected file. Its content is fenced code blocks titled with their paths, such as ```md [skills/review/SKILL.md]. Markdown files show as prose with their source one click away.",
     props: {
-      title: { type: "string", description: "A heading above the browser." },
+      title: {
+        type: "string",
+        description:
+          "Optional heading above the browser, shown beside the file count. Name what the reader is browsing.",
+      },
       selected: {
         type: "string",
         description:
