@@ -39,7 +39,7 @@ describe.each(folders)("packages/%s", (folder) => {
     expect(pkg).toMatchObject({
       version: manifest("zoom").version,
       license: "MIT",
-      author: "onmax",
+      author: folder === "quiz" ? "onmax and fpgarciamtnz" : "onmax",
       type: "module",
       // comark-ui is what the whole site documents, so its home is the site.
       homepage:
