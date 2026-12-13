@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The playground's Theme pane, in PlaygroundRender's `theme` slot. It reads and writes `theme.json`, and the preview
+// The playground's Theme pane, in Workspace's `theme` slot. It reads and writes `theme.json`, and the preview
 // renders with it. Each swatch and placeholder shows the color the preview draws, read from a hidden copy of the
 // preview's page: the preview runs in a sandbox, so this page can't read it.
 import {

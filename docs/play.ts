@@ -1,8 +1,12 @@
-// The playground's Comark side. PlaygroundRender runs the editor, presets, links, and preview; this renders its files
+// The playground's Comark side. Workspace runs the editor, presets, links, and preview; this renders its files
 // with every plugin that runs in a browser, but not Shiki, which would triple the bundle, and fits the presets'
 // stills. docs/app/pages/play/index.vue loads it on mount.
 import { renderHtmlFromDocument } from "@comark/html";
-import type { PlaygroundFiles, PlaygroundPreset, PlaygroundResult } from "@vite-hub/ui";
+import type {
+  WorkspaceExample,
+  WorkspaceFiles,
+  WorkspaceRenderResult,
+} from "@vite-hub/ui/workspace";
 import { parseMarkdown } from "comark";
 import { defaultConfig, readConfig } from "./config.ts";
 import { readTheme } from "./play-theme.ts";
@@ -12,12 +16,13 @@ import { errorText } from "../shared/text.ts";
 export { playDocument } from "./preview.ts";
 
 /** A preset as docs/tools.ts writes it to /play/presets.json: its files, its package, and its still. */
-export interface Preset extends PlaygroundPreset {
+export interface Preset extends WorkspaceExample {
+  files: WorkspaceFiles;
   npm: string;
   still: string;
 }
 
-export async function render(files: PlaygroundFiles): Promise<PlaygroundResult> {
+export async function render(files: WorkspaceFiles): Promise<WorkspaceRenderResult> {
   const { config, issues: configIssues } = readConfig(files[configFile] ?? defaultConfig);
   const { issue: themeIssue } = readTheme(files[themeFile]);
   const issues = [...configIssues, ...(themeIssue ? [themeIssue] : [])];

@@ -13,7 +13,7 @@ const styles = [
   .join("\n");
 
 const playground = (page: Page) => page.frameLocator("#play");
-const preview = (page: Page) => playground(page).frameLocator(".vh-pg-preview");
+const preview = (page: Page) => playground(page).frameLocator(".vh-workspace-frame");
 async function setSystem(page: Page, scheme: "light" | "dark") {
   await page
     .locator("#play")
@@ -37,10 +37,10 @@ async function open(page: Page, scheme: "light" | "dark", theme = defaultTheme()
     .evaluate(
       (frame, css) =>
         ((frame as HTMLIFrameElement).srcdoc =
-          `<style>${css}</style><div class="play"><iframe class="vh-pg-preview" sandbox="allow-scripts allow-popups"></iframe></div>`),
+          `<style>${css}</style><div class="play"><iframe class="vh-workspace-frame" sandbox="allow-scripts allow-popups"></iframe></div>`),
       styles,
     );
-  await playground(page).locator(".vh-pg-preview").waitFor({ state: "attached" });
+  await playground(page).locator(".vh-workspace-frame").waitFor({ state: "attached" });
   const dark = await playground(page)
     .locator("html")
     .evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -62,7 +62,7 @@ async function open(page: Page, scheme: "light" | "dark", theme = defaultTheme()
   );
   Reflect.deleteProperty(globalThis, "matchMedia");
   await playground(page)
-    .locator(".vh-pg-preview")
+    .locator(".vh-workspace-frame")
     .evaluate((frame, doc) => ((frame as HTMLIFrameElement).srcdoc = doc), html);
 }
 

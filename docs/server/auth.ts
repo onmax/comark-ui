@@ -23,7 +23,7 @@ export default defineAuth(({ env, requestOrigin }) => ({
   // The ViteHub Console's Auth section keeps site access as admin() roles, and refuses to open without it.
   plugins: [admin()],
   // Where /sign-in sends someone who isn't signed in yet. Back on the site, the session turns comment mode on.
-  access: { signIn: { provider: "github", callbackURL: "/" } },
+  access: { signIn: { provider: "github" }, afterSignIn: "/" },
   // Not `input: false`: Better Auth drops such a field from the GitHub profile too, so the login would never be stored.
   user: { additionalFields: { login: { type: "string", required: false } } },
   // A name can be changed, a login only by GitHub.

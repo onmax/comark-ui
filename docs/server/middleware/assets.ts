@@ -9,11 +9,11 @@ type Cloudflare = { env: { ASSETS?: Parameters<typeof fromAssets>[1] } };
 // Not `nuxt/server`'s defineEventHandler: it swaps the request for one that buffers its body, and the Console route,
 // which reads the body of the Request itself, then finds it already read.
 export default defineHandler(async (event) => {
-  const { runtime } = event.req as Request & { runtime?: { cloudflare?: Cloudflare } };
-  const assets = runtime?.cloudflare?.env.ASSETS;
-  const pathname = new URL(event.req.url).pathname;
+  const request = event.req as Request & { runtime?: { cloudflare?: Cloudflare } };
+  const assets = request.runtime?.cloudflare?.env.ASSETS;
+  const pathname = new URL(request.url).pathname;
   if (!assets || pathname === "/badge.svg") return;
-  const asset = await fromAssets(event.req, assets);
+  const asset = await fromAssets(request, assets);
   // The playground's sandboxed preview has no origin, so its fonts need CORS. nuxt.config.ts sets the same header in dev.
   if (!asset || !pathname.startsWith("/play/fonts/")) return asset;
   const font = new Response(asset.body, asset);

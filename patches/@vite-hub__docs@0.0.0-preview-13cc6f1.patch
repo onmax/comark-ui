@@ -1,18 +1,18 @@
-diff --git a/dist/manifest-D66AEF8F.js b/dist/manifest-D66AEF8F.js
---- a/dist/manifest-D66AEF8F.js
-+++ b/dist/manifest-D66AEF8F.js
+diff --git a/dist/manifest-CgRBVbpk.js b/dist/manifest-CgRBVbpk.js
+--- a/dist/manifest-CgRBVbpk.js
++++ b/dist/manifest-CgRBVbpk.js
 @@ -7,7 +7,7 @@
- import { ELEMENT_NODE, parse, walkSync } from "ultrahtml";
- import { defineContent } from "@vite-hub/content";
- import { createSource, glob } from "@vite-hub/source";
+ import { ELEMENT_NODE, parse as parse$1, walkSync } from "ultrahtml";
+ import { contentSource, defineContent } from "@vite-hub/content";
+ import { glob, useSource } from "@vite-hub/source";
 -import { parseFrontmatter } from "comark/parse";
 +import { parseFrontmatter } from "comark/plugins/frontmatter";
  import yaml from "comark-content/plugins/yaml";
  //#region src/check-links.ts
  /** `DOCS_LINKS_BROKEN`, with the list of problems in `problems`. */
-diff --git a/dist/markdown-Cn9-4oVG.js b/dist/markdown-Cn9-4oVG.js
---- a/dist/markdown-Cn9-4oVG.js
-+++ b/dist/markdown-Cn9-4oVG.js
+diff --git a/dist/markdown-1M1FbjCw.js b/dist/markdown-1M1FbjCw.js
+--- a/dist/markdown-1M1FbjCw.js
++++ b/dist/markdown-1M1FbjCw.js
 @@ -2,13 +2,14 @@
  import { defu } from "defu";
  import { ELEMENT_NODE, parse, walkSync } from "ultrahtml";
