@@ -46,7 +46,7 @@ How most packages work, so the bullets below don't repeat it:
   - There is no HTML renderer, because a chat runs in an app.
   - `bench/stream.mjs` streams a long reply into the React `MessageParts` with comark-ui's preset and Shiki in Chromium, built once from `--base` and once from the working tree, and compares commit time, main-thread time, the DOM, and a stateful component's state. Its README has the modes.
 - `packages/chips` is `comark-chips`.
-  - Its parse plugin turns every web link, `@user`, and `:chip` into a `chip` node with `href`, `kind` (`favicon` or `avatar`), `src`, and `title`. `chipNode()` builds the same node for a host that adds links after parsing.
+  - Its parse plugin turns every web link, `@user`, and `:chip` into a `chip` node with `href`, `kind` (`favicon` or `avatar`), `image`, and `title`. `chipNode()` builds the same node for a host that adds links after parsing.
   - `src/images.ts` downloads each image while parsing and inlines it as a data URI, cached per process. An HTTP error maps to its status; any other failure keeps the URL for the reader's browser.
 - `packages/cjk` is `comark-cjk`, markdown-it-cjk-friendly run unchanged, so `**` and `*` close next to Chinese, Japanese, and Korean punctuation. No components and no styles, so it works in any renderer.
 - `packages/code` is `comark-code`.

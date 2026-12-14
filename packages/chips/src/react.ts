@@ -8,7 +8,7 @@ export type { ChipsMeta, ChipsOptions } from "./index.ts";
 export function Chip(props: {
   href?: string;
   kind?: string;
-  src?: string;
+  image?: string;
   title?: string;
   children?: ReactNode;
 }) {
@@ -16,7 +16,7 @@ export function Chip(props: {
   return createElement(
     "a",
     { className: "cp", href: props.href, "data-kind": props.kind, title: props.title },
-    props.src ? createElement("img", { className: "cp-img", src: props.src, alt: "" }) : null,
+    props.image ? createElement("img", { className: "cp-img", src: props.image, alt: "" }) : null,
     props.children,
   );
 }

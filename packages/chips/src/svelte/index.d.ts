@@ -6,7 +6,7 @@ export type { ChipsMeta, ChipsOptions } from "comark-chips";
 export declare const Chip: Component<{
   href?: string;
   kind?: string;
-  src?: string;
+  image?: string;
   title?: string;
   children?: Snippet;
 }>;

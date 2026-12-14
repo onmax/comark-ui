@@ -31,7 +31,7 @@ async function inlinePictures(
             rule: "comark/social/large-media",
             message: `${post.name}: ${what} at ${src} is larger than ${KB(cap)}, so it isn't inlined and the page loads it from ${url.host}. Save it with the document and write its path, or raise \`maxImageSize\`.`,
           });
-        else
+        else if ("error" in found)
           issues.push({
             rule: "comark/social/fetch-failed",
             message: `${post.name}: ${what} at ${src} couldn't be downloaded (${found.error}), so it isn't inlined. Check the address, or save the picture with the document and write its path.`,

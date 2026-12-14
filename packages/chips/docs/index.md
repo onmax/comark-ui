@@ -168,7 +168,7 @@ import { chipNode } from "comark-chips";
 chipNode("https://github.com/onmax/comark-ui/pull/111", "PR #111", "https://example.com/favicons/github.com");
 ```
 
-It returns `["chip", { href, kind: "favicon", src }, text]`. Pass `"avatar"` as the fourth argument for a round image.
+It returns `["chip", { href, kind: "favicon", image }, text]`. Pass `"avatar"` as the fourth argument for a round image.
 
 ## API
 

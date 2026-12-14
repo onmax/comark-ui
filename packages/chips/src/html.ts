@@ -13,11 +13,11 @@ const styleTag = once(`<style data-comark-chips>${css}</style>`);
 const chip: NodeHandler = async (node, state) => {
   const [, attrs, ...children] = node;
   const styles = styleTag(state);
-  const src = rawText(attrs.src);
+  const image = rawText(attrs.image);
   const title = rawText(attrs.title);
   return (
     `${styles}<a class="cp" href="${attr(rawText(attrs.href))}" data-kind="${attr(rawText(attrs.kind))}"${title ? ` title="${attr(title)}"` : ""}>` +
-    `${src ? `<img class="cp-img" src="${attr(src)}" alt="">` : ""}${(await Promise.all(children.map((child) => state.one(child, state, node)))).join("")}</a>`
+    `${image ? `<img class="cp-img" src="${attr(image)}" alt="">` : ""}${(await Promise.all(children.map((child) => state.one(child, state, node)))).join("")}</a>`
   );
 };
 

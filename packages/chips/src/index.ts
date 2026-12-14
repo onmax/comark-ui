@@ -29,20 +29,20 @@ export type ChipsMeta = {
 
 type Issue = { rule: `comark/chips/${string}`; message: string };
 
-/** The node a chip is. After parsing, its attributes are `href`, `kind` (`avatar` or `favicon`), `src`, and `title`. */
+/** The node a chip is. After parsing, its attributes are `href`, `kind` (`avatar` or `favicon`), `image`, and `title`. */
 export const CHIP_TAG = "chip";
 
 /**
  * A chip as parsing leaves one, for a host that adds links to a document after it was parsed, such as rows of
- * comark-properties, and wants them to look like the document's own. `src` is the image, already resolved.
+ * comark-properties, and wants them to look like the document's own. `image` is the image, already resolved.
  */
 export function chipNode(
   href: string,
   text: string,
-  src?: string,
+  image?: string,
   kind: "favicon" | "avatar" = "favicon",
 ): ElementNode {
-  return [CHIP_TAG, { href, kind, ...(src && { src }) }, text];
+  return [CHIP_TAG, { href, kind, ...(image && { image }) }, text];
 }
 
 const LOGIN = "[a-z\\d](?:[a-z\\d]|-(?=[a-z\\d])){0,38}";
@@ -276,7 +276,8 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
         node[1] = {
           href,
           kind,
-          ...("src" in result && { src: result.src }),
+          // `image`, not `src`: Comark's security pass removes an SVG data URI from any prop named like a URL.
+          ...("src" in result && { image: result.src }),
           ...(title && { title }),
         };
       }

@@ -256,7 +256,7 @@ A message's text is Markdown, and images in a paragraph of their own show in the
 
 ### Fill a post from its link
 
-Turn on `fetch` and write only the address. The parse fills the author, handle, avatar, time, text, pictures, counts, and quoted post from the platform's public API. It also tries to inline the avatar and fetched pictures.
+Turn on `fetch` and write only the address. The parse fills the author, handle, avatar, time, text, pictures, counts, and quoted post from the platform's public API. It also tries to inline the avatar and fetched pictures. An SVG keeps its address.
 
 ```ts
 import social from "comark-social";
