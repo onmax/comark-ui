@@ -145,10 +145,8 @@ describe("comark-include", () => {
     const document = await parse(':include{src="slot.md"}\n\nAfter', {
       read: files({ "slot.md": "::$slot\nInside" }),
     });
-    expect(document.nodes).toEqual([
-      ["$slot", {}, "Inside"],
-      ["p", {}, "After"],
-    ]);
+    // Comark's security pass drops an element whose tag starts with `$`, so what shows is that "After" stays outside.
+    expect(document.nodes).toEqual([["p", {}, "After"]]);
     expect(document.meta.issues).toEqual([
       'include "slot.md": slot.md leaves ::$slot open, so it was closed at the end of the include. Close it in the partial.',
     ]);

@@ -3,10 +3,10 @@
   import { onMount } from "svelte";
   import { addStyles, iconStyle } from "comark-icon/client";
 
-  let { src = undefined, ratio = undefined, mask = undefined, label = undefined } = $props();
+  let { image = undefined, ratio = undefined, mask = undefined, label = undefined } = $props();
   const style = $derived(
-    src
-      ? Object.entries(iconStyle(src, ratio))
+    image
+      ? Object.entries(iconStyle(image, ratio))
           .map(([property, value]) => `${property}:${value}`)
           .join(";")
       : "",
@@ -14,7 +14,7 @@
   onMount(addStyles);
 </script>
 
-{#if src}
+{#if image}
   {#if label}
     <span class="ci" data-mask={mask ? "" : undefined} role="img" aria-label={label} {style}></span>
   {:else}

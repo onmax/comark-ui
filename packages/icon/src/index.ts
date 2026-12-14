@@ -1,5 +1,6 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
+import { resolveImages } from "../../../shared/images.ts";
 import {
   createIcons,
   describeIconProblem,
@@ -34,7 +35,7 @@ export type IconMeta = {
 
 type Issue = { rule: `comark/icon/${string}`; message: string };
 
-/** The node an icon is. After parsing, its attributes are `name`, `src`, `ratio`, `mask`, and `label`. */
+/** The node an icon is. After parsing, its attributes are `name`, `image`, `ratio`, `mask`, and `label`. */
 export const ICON_TAG = "icon";
 
 const PROPS = ["name", "label", "id", "class"];
@@ -63,7 +64,11 @@ export default /* @__PURE__ */ defineComarkPlugin<IconOptions | Icons, IconMeta>
       if (!found.length) return;
       const data = dataOf(tree);
       const props = found.map(({ node }) => propsOf(node, data));
-      const resolved = await icons.resolve(props.map((attrs) => text(attrs.name)));
+      const resolved = await resolveImages(
+        state,
+        icons,
+        props.map((attrs) => text(attrs.name)),
+      );
       const issues: Issue[] = [];
       for (const [index, { node, parent }] of found.entries()) {
         const name = text(props[index].name);
@@ -94,7 +99,7 @@ export default /* @__PURE__ */ defineComarkPlugin<IconOptions | Icons, IconMeta>
         const label = text(props[index].label);
         node[1] = {
           name,
-          src: icon.src,
+          image: icon.image,
           ratio: String(icon.ratio),
           ...(icon.mask && { mask: "true" }),
           ...(label && { label }),

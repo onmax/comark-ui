@@ -7,18 +7,23 @@ export type { BadgeAttributes, BadgeColor, BadgeMeta, BadgeOptions } from "./ind
 /** `:badge` for `@comark/react`. */
 export function Badge({
   color = "primary",
-  src,
+  image,
   label,
   children,
 }: {
   color?: string;
-  src?: string;
+  image?: string;
   label?: string;
   children?: ReactNode;
 }) {
   useEffect(addStyles, []);
-  if (src)
-    return createElement("img", { className: "cb-image", src, alt: label ?? "Badge", height: 26 });
+  if (image)
+    return createElement("img", {
+      className: "cb-image",
+      src: image,
+      alt: label ?? "Badge",
+      height: 26,
+    });
   return createElement("span", { className: "cb", "data-color": color }, children);
 }
 

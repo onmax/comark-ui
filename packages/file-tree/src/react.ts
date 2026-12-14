@@ -50,7 +50,7 @@ export function FileTreeItem({ type, name, state, note, icon, children }: FileTr
   const entry = createElement(
     "span",
     { className: "cft-entry" },
-    icon?.src ? createElement(Icon, icon) : glyph(folder ? glyphs.folder : glyphs.file),
+    icon?.image ? createElement(Icon, icon) : glyph(folder ? glyphs.folder : glyphs.file),
     mark ? createElement("span", { className: "cft-mark" }, mark) : null,
     createElement("span", { className: "cft-name" }, name),
     note ? createElement("span", { className: "cft-note" }, note) : null,

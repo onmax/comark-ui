@@ -9,12 +9,12 @@ export const Badge = defineComponent({
   name: "Badge",
   // The other renderers drop `{#id .class}`, so Vue drops it too instead of falling it through to the root.
   inheritAttrs: false,
-  props: { color: { type: String, default: "primary" }, src: String, label: String },
+  props: { color: { type: String, default: "primary" }, image: String, label: String },
   setup(props, { slots }) {
     onMounted(addStyles);
     return () =>
-      props.src
-        ? h("img", { class: "cb-image", src: props.src, alt: props.label ?? "Badge", height: 26 })
+      props.image
+        ? h("img", { class: "cb-image", src: props.image, alt: props.label ?? "Badge", height: 26 })
         : h("span", { class: "cb", "data-color": props.color }, slots.default?.());
   },
 });

@@ -512,6 +512,22 @@ describe("fetch", () => {
     expect(html).toContain(`<img src="${picture}"`);
   });
 
+  it.each(["image/svg+xml", "image/SVG+XML; charset=utf-8"])(
+    "keeps a %s avatar at its address",
+    async (type) => {
+      const api = "https://api.fxtwitter.com/i/status/411";
+      const avatar = "https://pbs.twimg.com/logo.svg";
+      answers.set(api, json({ tweet: { author: { name: "Ada" }, text: "Hello" } }));
+      answers.set(avatar, image(new TextEncoder().encode("<svg/>"), type));
+      const { html, meta } = await render(
+        `::post{url="https://x.com/ada/status/411" avatar="${avatar}"}\n::`,
+        { fetch: true },
+      );
+      expect(meta.issues ?? []).toEqual([]);
+      expect(html).toContain(`<img class="csl-avatar" src="${avatar}"`);
+    },
+  );
+
   it("limits written and fetched media to four before rendering or downloading", async () => {
     const written = Array.from({ length: 5 }, (_, index) => `![Image](${index}.png)`).join(" ");
     const original = JSON.stringify(await fixture("fxtwitter"));

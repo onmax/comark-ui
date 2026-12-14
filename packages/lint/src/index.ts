@@ -832,9 +832,11 @@ function idsOf(nodes: Node[]): Set<string> | undefined {
 function linksOf(nodes: Node[], source: Source): Link[] {
   const counts = new Map<string, number>();
   const links: Link[] = [];
-  for (const [, attributes] of elements(nodes))
+  for (const [tag, attributes] of elements(nodes))
     for (const key of ["href", "src"]) {
-      const value = rawText(attributes[key]);
+      const value = rawText(
+        key === "src" && tag === "icon" ? (attributes.image ?? attributes.src) : attributes[key],
+      );
       if (!value || value.startsWith("#") || value.startsWith("data:")) continue;
       const attribute = !/^https?:/i.test(value);
       for (const needle of new Set([value, decode(value)])) {

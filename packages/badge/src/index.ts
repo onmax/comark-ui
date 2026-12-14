@@ -7,6 +7,7 @@ import { text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
+import { allowedImages } from "../../../shared/images.ts";
 
 export type BadgeOptions = {
   endpoint?: string;
@@ -40,11 +41,11 @@ export const colors = [
 export type BadgeColor = (typeof colors)[number];
 
 /** What a `:badge` or `::badge` becomes: its color, `primary` unless it sets a known one, around its content. */
-export type BadgeAttributes = { color?: BadgeColor; src?: string; label?: string };
+export type BadgeAttributes = { color?: BadgeColor; image?: string; label?: string };
 
 type Live = { node: ElementNode; spec: BadgeSpec };
 
-const svgSrc = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+const svgImage = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
 // Keep at most 256 successful results across parses. Pending requests are separate so eviction
 // never starts a second request for a badge that's still being fetched.
@@ -111,8 +112,8 @@ function badge(
       return;
     }
     const spec = parsed.value;
-    let src: string;
-    if (spec.source === "static") src = svgSrc(badgeSvg(spec));
+    let image: string;
+    if (spec.source === "static") image = svgImage(badgeSvg(spec));
     else {
       try {
         const endpoint = new URL(options.endpoint ?? "https://comark-ui.onmax.me/badge.svg");
@@ -120,7 +121,7 @@ function badge(
           throw new Error("Invalid endpoint");
         endpoint.search = badgeParams(spec).toString();
         endpoint.hash = "";
-        src = endpoint.href;
+        image = endpoint.href;
       } catch {
         issues.push({
           rule: "comark/badge/invalid-image",
@@ -134,7 +135,7 @@ function badge(
       spec.source === "static"
         ? `${spec.label ? `${spec.label}: ` : ""}${spec.value}`
         : `${spec.label}: ${spec.package || `${spec.repository} / ${spec.workflow}`}`;
-    node.splice(1, node.length - 1, { src, label });
+    node.splice(1, node.length - 1, { image, label });
     if (spec.source !== "static") live.push({ node, spec });
     return;
   }
@@ -165,11 +166,15 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
     const data = dataOf(tree);
     const issues: Issue[] = [];
     const live: Live[] = [];
+    const pictures: ElementNode[] = [];
     let count = 0;
     const walk = (nodes: Node[]) => {
       for (const node of nodes) {
         if (!isElement(node)) continue;
-        if (node[0] === "badge") badge(node, ++count, data, issues, options, live);
+        if (node[0] === "badge") {
+          badge(node, ++count, data, issues, options, live);
+          if (node[1].image) pictures.push(node);
+        }
         walk(childrenOf(node));
       }
     };
@@ -180,11 +185,20 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
         live.map(async ({ node, spec }) => {
           const result = await fetchLive(spec);
           if (!result.unavailable)
-            node[1].src = svgSrc(
+            node[1].image = svgImage(
               badgeSvg({ ...spec, ...result, color: result.color ?? spec.color }),
             );
         }),
       );
+    const allowed = await allowedImages(
+      state,
+      pictures.map((node) => String(node[1].image)),
+    );
+    for (const node of pictures) {
+      const image = allowed.get(String(node[1].image));
+      if (image) node[1].image = image;
+      else delete node[1].image;
+    }
     report(tree.meta, issues);
   },
 }));

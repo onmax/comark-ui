@@ -5,6 +5,7 @@ import { type Image, inline } from "./images.ts";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { allowedImages } from "../../../shared/images.ts";
 
 export interface ChipsOptions {
   /** Download each image while parsing and inline it, so readers' browsers ask no other site. `false` keeps the URLs. */
@@ -29,20 +30,20 @@ export type ChipsMeta = {
 
 type Issue = { rule: `comark/chips/${string}`; message: string };
 
-/** The node a chip is. After parsing, its attributes are `href`, `kind` (`avatar` or `favicon`), `src`, and `title`. */
+/** The node a chip is. After parsing, its attributes are `href`, `kind` (`avatar` or `favicon`), `image`, and `title`. */
 export const CHIP_TAG = "chip";
 
 /**
  * A chip as parsing leaves one, for a host that adds links to a document after it was parsed, such as rows of
- * comark-properties, and wants them to look like the document's own. `src` is the image, already resolved.
+ * comark-properties, and wants them to look like the document's own. `image` is the image, already resolved.
  */
 export function chipNode(
   href: string,
   text: string,
-  src?: string,
+  image?: string,
   kind: "favicon" | "avatar" = "favicon",
 ): ElementNode {
-  return [CHIP_TAG, { href, kind, ...(src && { src }) }, text];
+  return [CHIP_TAG, { href, kind, ...(image && { image }) }, text];
 }
 
 const LOGIN = "[a-z\\d](?:[a-z\\d]|-(?=[a-z\\d])){0,38}";
@@ -257,6 +258,7 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
               chips.map(({ image }) => image),
               options?.cache ?? "node_modules/.cache/comark-chips",
             );
+      const pictures = new Map<ElementNode, string>();
       for (const { node, where, href, image, kind, account } of chips) {
         let result = images.get(image) ?? { src: image };
         if ("status" in result && result.status === 429) {
@@ -273,12 +275,17 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
               : `${where}: its \`avatar\` image answered HTTP ${result.status}. Fix the URL, or remove \`avatar\`.`,
           });
         const title = text(node[1].title);
+        if ("src" in result) pictures.set(node, result.src);
         node[1] = {
           href,
           kind,
-          ...("src" in result && { src: result.src }),
           ...(title && { title }),
         };
+      }
+      const allowed = await allowedImages(state, pictures.values());
+      for (const [node, picture] of pictures) {
+        const image = allowed.get(picture);
+        if (image) node[1].image = image;
       }
       report(tree.meta, issues);
     },

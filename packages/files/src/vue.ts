@@ -33,8 +33,8 @@ export const Files = /* @__PURE__ */ defineComponent({
 export const FilesIcon = /* @__PURE__ */ defineComponent({
   name: "FilesIcon",
   inheritAttrs: false,
-  props: { src: String, ratio: [String, Number], mask: [String, Boolean] },
-  setup: (props) => () => h(Icon, { src: props.src, ratio: props.ratio, mask: props.mask }),
+  props: { image: String, ratio: [String, Number], mask: [String, Boolean] },
+  setup: (props) => () => h(Icon, { image: props.image, ratio: props.ratio, mask: props.mask }),
 });
 
 /** Pass these as `components` to `@comark/vue`. */

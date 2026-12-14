@@ -1,5 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { defineComarkPlugin, parseMarkdown } from "comark";
+import security from "comark/plugins/security";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import icon, {
   components,
@@ -39,6 +40,31 @@ const stripStyles = (html: string) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("comark-icon", () => {
+  it("keeps CSS icons when the host allows spans but not img tags", async () => {
+    const renderer = createHtmlRenderer({
+      plugins: [icon({ collections }), security({ allowedTags: ["p", "icon", "span"] })],
+      components,
+    });
+    expect(await renderer(':icon{name="/icons/dot.svg"}')).toContain("/icons/dot.svg");
+  });
+
+  it("honors the parser's policy for external and inline images", async () => {
+    const markdown =
+      ':icon{name="https://blocked.test/icon.svg"} :icon{name="https://allowed.test/icon.svg"} :icon{name="lucide:apple"}';
+    const renderer = createHtmlRenderer({
+      plugins: [
+        icon({ collections }),
+        security({ allowedImagePrefixes: ["https://allowed.test/"], allowDataImages: false }),
+      ],
+      components,
+    });
+    const html = stripStyles(await renderer(markdown));
+    expect(html).toContain("https://allowed.test/icon.svg");
+    expect(html).not.toContain("https://blocked.test/icon.svg");
+    expect(html).not.toContain("data:image/");
+    expect(stripStyles(await render(markdown))).toContain("data:image/svg+xml,");
+  });
+
   it("draws a monochrome icon as a mask and a colored one as an image, with the styles once", async () => {
     const html = await render(
       'Ship :icon{name="lucide:apple"} with :icon{name="logos:pnpm"} and :icon{name="lucide:apple"}.',
@@ -77,7 +103,7 @@ describe("comark-icon", () => {
         "icon",
         {
           name: "logos:pnpm",
-          src: expect.stringMatching(/^data:image\/svg\+xml,/),
+          image: expect.stringMatching(/^data:image\/svg\+xml,/),
           ratio: "2",
           label: "pnpm",
         },
@@ -187,7 +213,7 @@ describe("comark-icon", () => {
     });
     expect(resolved.get("./a.png")).toEqual({
       name: "./a.png",
-      src: "./a.png",
+      image: "./a.png",
       ratio: 1,
       mask: false,
     });

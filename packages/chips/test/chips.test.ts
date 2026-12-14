@@ -19,6 +19,8 @@ beforeEach(() => {
       return new Response("Not Found", { status: 404 });
     if (input.includes("/busy")) return new Response("Too Many Requests", { status: 429 });
     if (input.includes("/slow")) return new Response("Gateway Timeout", { status: 504 });
+    if (input.includes("vector.dev"))
+      return new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
     return new Response(PNG, { headers: { "content-type": "image/png" } });
   });
 });
@@ -33,6 +35,12 @@ const DATA = "data:image/png;base64,iVBORw==";
 const FAVICON = "https://icons.example/vite.dev.png";
 
 describe("comark-chips", () => {
+  it("inlines an SVG favicon too", async () => {
+    expect(await render("[Vector](https://vector.dev)")).toContain(
+      '<img class="cp-img" src="data:image/svg+xml;base64,PHN2Zy8+" alt="">Vector</a>',
+    );
+  });
+
   it("turns a link into a chip with the site's favicon inlined, and the styles once", async () => {
     const html = await render("Built with [Vite](https://vite.dev) and [Vue](https://vuejs.org).");
     expect(html).toContain(

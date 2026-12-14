@@ -1,9 +1,10 @@
 import { request, type SocialRequest } from "./request.ts";
 
-/** A picture inlined as a data URI, or why it wasn't: past the size cap, or a failed download. */
-export type Inlined = { src: string } | { large: true } | { error: string };
+/** A picture inlined as a data URI, or why it wasn't: an SVG, past the size cap, or a failed download. */
+export type Inlined = { src: string } | { svg: true } | { large: true } | { error: string };
 
 class TooLarge extends Error {}
+class Svg extends Error {}
 
 function base64(bytes: Uint8Array) {
   let binary = "";
@@ -17,8 +18,10 @@ async function download(url: URL, limit: number, transport?: SocialRequest): Pro
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim() ?? "";
+    const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
     if (!type.startsWith("image/")) throw new Error(`${type || "no content type"}, not an image`);
+    // Comark's security pass removes an SVG data URI from an `img`, so an SVG keeps its address.
+    if (type === "image/svg+xml") throw new Svg();
     if (Number(response.headers.get("content-length")) > limit) throw new TooLarge();
     reader = response.body?.getReader();
     const bytes = new Uint8Array(limit);
@@ -49,6 +52,7 @@ export function inline(url: URL, limit: number, transport?: SocialRequest): Prom
     found = download(url, limit, transport).then(
       (src): Inlined => ({ src }),
       (error: unknown): Inlined => {
+        if (error instanceof Svg) return { svg: true };
         if (error instanceof TooLarge) return { large: true };
         if (!transport) cache.delete(key);
         return { error: error instanceof Error ? error.message : String(error) };

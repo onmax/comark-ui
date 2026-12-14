@@ -1,10 +1,11 @@
-import type { ElementNode, Node } from "comark";
+import type { ComarkParsePostState, ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { createIcons, describeIconProblem, iconProblemRule, type Icons } from "comark-icon";
 import type { ActionButton } from "./client.ts";
 import { fromDiff, lines, nameOf, type Issue } from "./lines.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { resolveImages } from "../../../shared/images.ts";
 
 type Shown =
   | {
@@ -70,13 +71,18 @@ function mark(nodes: Node[], actions: CodeAction[], used: Set<CodeAction>, block
   }
 }
 
-async function act(nodes: Node[], actions: CodeAction[], resolver: Icons, issues: Issue[]) {
+async function act(
+  state: ComarkParsePostState,
+  actions: CodeAction[],
+  resolver: Icons,
+  issues: Issue[],
+) {
   if (!actions.length) return;
   const used = new Set<CodeAction>();
   const blocks: ElementNode[] = [];
-  mark(nodes, actions, used, blocks);
+  mark(state.tree.nodes, actions, used, blocks);
   const icons = [...used].flatMap((action) => (action.icon ? [action.icon] : []));
-  const resolved = icons.length ? await resolver.resolve(icons) : new Map();
+  const resolved = await resolveImages(state, resolver, icons);
   const buttons = new Map<CodeAction, ActionButton>();
   for (const action of used) {
     const title = action.title || action.label || action.id;
@@ -91,7 +97,7 @@ async function act(nodes: Node[], actions: CodeAction[], resolver: Icons, issues
       id: action.id,
       label: action.label || (drawn ? "" : title),
       title,
-      ...(drawn && { icon: { src: drawn.src, ratio: drawn.ratio, mask: drawn.mask } }),
+      ...(drawn && { icon: { image: drawn.image, ratio: drawn.ratio, mask: drawn.mask } }),
     });
   }
   for (const block of blocks)
@@ -140,7 +146,7 @@ export default defineComarkPlugin<CodeOptions, CodeMeta>((options = {}) => {
           rule: "comark/code/listed-before-shiki",
           message: `${nameOf(unread[0]!)}${unread.length > 1 ? ` and ${unread.length - 1} more` : ""} can't have line markers, numbers, or collapsed ranges, because comark-code is listed before shiki in plugins, and Shiki redraws every block it highlights. List shiki() before comark-code.`,
         });
-      await act(state.tree.nodes, options.actions ?? [], resolver, issues);
+      await act(state, options.actions ?? [], resolver, issues);
       if (!issues.length) return;
       report(state.tree.meta, issues);
     },

@@ -56,7 +56,7 @@ export const DisclosureSummary = defineComponent({
   setup(props, { slots }) {
     return () =>
       h("summary", { class: "cdt-summary" }, [
-        props.icon?.src ? h(Icon, { ...props.icon }) : null,
+        props.icon?.image ? h(Icon, { ...props.icon }) : null,
         h("span", [
           props.show
             ? h("span", {

@@ -341,7 +341,7 @@ The parse plugin replaces each badge's attributes with its `color`, `primary` un
 ["badge", { "color": "warning" }, "deprecated"]
 ```
 
-Every renderer entry exports `colors`, the seven semantic colors. An image badge's attributes become `src`, a data URI or the endpoint's URL, and `label`, with no children. Render it as an image with `label` as its alt text.
+Every renderer entry exports `colors`, the seven semantic colors. An image badge's attributes become `image`, a data URI or the endpoint's URL, and `label`, with no children. Render it as an image with `label` as its alt text.
 
 ### Issues
 

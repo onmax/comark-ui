@@ -29,10 +29,12 @@ export { css };
  * `icon` renderer once per document, or `css` in the page.
  */
 export function iconHtml(
-  icon: { src: string; ratio?: string | number; mask?: unknown },
+  icon: { image?: string; ratio?: string | number; mask?: unknown },
   label?: string,
 ): string {
-  const style = Object.entries(iconStyle(icon.src, icon.ratio))
+  // A tree an older version parsed, or one a host filtered, can hold an icon without its image.
+  if (!icon.image) return "";
+  const style = Object.entries(iconStyle(icon.image, icon.ratio))
     .map(([property, value]) => `${property}:${value}`)
     .join(";");
   return `<span class="ci"${icon.mask ? " data-mask" : ""} ${label ? `role="img" aria-label="${attr(label)}"` : 'aria-hidden="true"'} style="${attr(style)}"></span>`;
@@ -42,9 +44,9 @@ export function iconHtml(
 export const iconStyles = once(`<style data-comark-icon>${css}</style>`);
 
 const icon: NodeHandler = ([, attrs], state) => {
-  const src = rawText(attrs.src);
-  if (!src) return "";
-  return `${iconStyles(state)}${iconHtml({ src, ratio: rawText(attrs.ratio), mask: attrs.mask }, rawText(attrs.label))}`;
+  const image = rawText(attrs.image);
+  if (!image) return "";
+  return `${iconStyles(state)}${iconHtml({ image, ratio: rawText(attrs.ratio), mask: attrs.mask }, rawText(attrs.label))}`;
 };
 
 /** The HTML renderer for `:icon`. Pass it as `components`; it inlines the styles once per document. */

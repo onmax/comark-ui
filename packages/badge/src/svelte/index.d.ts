@@ -5,7 +5,7 @@ export type { BadgeAttributes, BadgeColor, BadgeMeta, BadgeOptions } from "comar
 
 export declare const Badge: Component<{
   color?: string;
-  src?: string;
+  image?: string;
   label?: string;
   children?: Snippet;
 }>;

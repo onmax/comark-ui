@@ -46,7 +46,7 @@ export function DisclosureSummary({ icon, show, hide, children }: SummaryProps) 
   return createElement(
     "summary",
     { className: "cdt-summary" },
-    icon?.src ? createElement(Icon, icon) : null,
+    icon?.image ? createElement(Icon, icon) : null,
     createElement(
       "span",
       null,

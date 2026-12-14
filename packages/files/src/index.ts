@@ -1,5 +1,6 @@
 import type { ComarkParsePostState, ElementNode, Node, ParserOptions } from "comark";
 import { defineComarkPlugin, parseMarkdown } from "comark";
+import { resolveImages } from "../../../shared/images.ts";
 import { textContent } from "comark/utils";
 import type { IconData, Icons } from "comark-icon";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
@@ -209,7 +210,7 @@ const iconNode = (icon: IconData | undefined, kind: "file" | "folder"): Node =>
   icon
     ? [
         "files-icon",
-        { src: icon.src, ratio: String(icon.ratio), ...(icon.mask && { mask: "true" }) },
+        { image: icon.image, ratio: String(icon.ratio), ...(icon.mask && { mask: "true" }) },
       ]
     : ["span", { class: "cfs-glyph", "data-kind": kind }];
 
@@ -306,7 +307,7 @@ async function build(
   options: FilesOptions,
   fileIcons: Record<string, string>,
   preview: ReturnType<typeof previewParser>,
-  state: { tree: Parameters<typeof dataOf>[0] },
+  state: ComarkParsePostState,
   issues: FilesIssue[],
 ) {
   const name = `\`::files\` ${number}`;
@@ -407,14 +408,14 @@ async function build(
     const keys = entries.map(
       (each) => fileIcon(each.path.slice(each.path.lastIndexOf("/") + 1), fileIcons) ?? ICONS.file,
     );
-    const resolved = await options.iconResolver.resolve([...keys, ICONS.folder]);
+    const resolved = await resolveImages(state, options.iconResolver, [...keys, ICONS.folder]);
     // An icon that doesn't load leaves the plain glyph: the document has nothing to fix.
     for (const [at, entry] of entries.entries()) {
       const icon = resolved.get(keys[at]!);
-      if (icon && "src" in icon) entry.icon = icon;
+      if (icon && "image" in icon) entry.icon = icon;
     }
     const folder = resolved.get(ICONS.folder);
-    if (folder && "src" in folder) folderIcon = folder;
+    if (folder && "image" in folder) folderIcon = folder;
   }
   const title = text(props.title);
   node[1] = { uid, count: String(entries.length), ...(title && { title }) };

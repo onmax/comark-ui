@@ -66,7 +66,7 @@ export const Card = defineComponent({
                 "aria-label": props.label,
               })
             : null,
-          props.icon?.src ? h(Icon, { ...props.icon }) : null,
+          props.icon?.image ? h(Icon, { ...props.icon }) : null,
           props.external ? arrow() : null,
           slots.default?.(),
         ],

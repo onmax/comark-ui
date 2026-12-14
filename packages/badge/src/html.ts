@@ -11,10 +11,10 @@ const styleTag = once(`<style data-comark-badge>${css}</style>`);
 const badge: NodeHandler = async (node, state) => {
   const styles = styleTag(state);
   // SAFETY: the parse plugin writes image attributes as strings, or omits them for prose badges.
-  const { src, label } = node[1] as { src?: string; label?: string };
-  if (src) {
+  const { image, label } = node[1] as { image?: string; label?: string };
+  if (image) {
     const attr = (value: string) => escapeHtml(value, { '"': "&quot;" });
-    return `${styles}<img class="cb-image" src="${attr(src)}" alt="${attr(label ?? "Badge")}" height="26">`;
+    return `${styles}<img class="cb-image" src="${attr(image)}" alt="${attr(label ?? "Badge")}" height="26">`;
   }
   // SAFETY: the parse plugin writes `color` as a string.
   const color = escapeHtml(String((node[1].color as string | undefined) ?? "primary"), {

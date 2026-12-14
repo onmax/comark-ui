@@ -65,10 +65,10 @@ describe("comark-icon renderers", () => {
     expect(react).toContain(expected);
   });
 
-  it("keeps a src given to a component inside its CSS url()", async () => {
+  it("keeps an image given to a component inside its CSS url()", async () => {
     const value = await parseMarkdown(':icon{name="./a.svg"}', { plugins: [icon()] });
     const [node] = value.nodes;
-    if (Array.isArray(node) && node[0] === "icon") node[1].src = 'x");background:red;--y:("';
+    if (Array.isArray(node) && node[0] === "icon") node[1].image = 'x");background:red;--y:("';
     const html = renderReact(createElement(ReactDocument, { value, components: reactComponents }));
     expect(html).toContain("--ci:url(&quot;x%22);background:red;--y:(%22&quot;)");
   });

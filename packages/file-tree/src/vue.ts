@@ -52,7 +52,9 @@ export const FileTreeItem = defineComponent({
       const folder = props.type === "folder";
       const mark = marks.get(String(props.state));
       const entry = h("span", { class: "cft-entry" }, [
-        props.icon?.src ? h(Icon, { ...props.icon }) : glyph(folder ? glyphs.folder : glyphs.file),
+        props.icon?.image
+          ? h(Icon, { ...props.icon })
+          : glyph(folder ? glyphs.folder : glyphs.file),
         mark ? h("span", { class: "cft-mark" }, mark) : null,
         h("span", { class: "cft-name" }, props.name),
         props.note ? h("span", { class: "cft-note" }, props.note) : null,

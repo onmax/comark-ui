@@ -4,7 +4,7 @@ import { css, start } from "./client.ts";
 
 export { default } from "./index.ts";
 
-const icon = (value?: IconData | null) => (value?.src ? createElement(Icon, value) : null);
+const icon = (value?: IconData | null) => (value?.image ? createElement(Icon, value) : null);
 
 const TabsId = createContext("");
 
