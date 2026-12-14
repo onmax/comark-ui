@@ -34,7 +34,7 @@ export type IconMeta = {
 
 type Issue = { rule: `comark/icon/${string}`; message: string };
 
-/** The node an icon is. After parsing, its attributes are `name`, `src`, `ratio`, `mask`, and `label`. */
+/** The node an icon is. After parsing, its attributes are `name`, `image`, `ratio`, `mask`, and `label`. */
 export const ICON_TAG = "icon";
 
 const PROPS = ["name", "label", "id", "class"];
@@ -94,7 +94,7 @@ export default /* @__PURE__ */ defineComarkPlugin<IconOptions | Icons, IconMeta>
         const label = text(props[index].label);
         node[1] = {
           name,
-          src: icon.src,
+          image: icon.image,
           ratio: String(icon.ratio),
           ...(icon.mask && { mask: "true" }),
           ...(label && { label }),

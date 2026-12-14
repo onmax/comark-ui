@@ -119,7 +119,7 @@ for (const [name, icon] of resolved) {
     const issue = `Tab 1: ${describeIconProblem(name, icon)}`;
     issues.push(issue);
     issueRules[issue] = iconProblemRule(icon); // such as "comark/icon/unknown-icon"
-  } else node[1].icon = icon; // { name, src, ratio, mask }
+  } else node[1].icon = icon; // { name, image, ratio, mask }
 }
 ```
 

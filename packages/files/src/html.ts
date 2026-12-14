@@ -49,8 +49,8 @@ const files: NodeHandler = async (node, state) => {
 };
 
 const icon: NodeHandler = ([, attrs], state) =>
-  // SAFETY: the parse plugin writes `src`, `ratio`, and `mask` as comark-icon's `IconData`.
-  `${iconStyles(state)}${iconHtml({ src: attr(attrs.src), ratio: attr(attrs.ratio), mask: attrs.mask })}`;
+  // SAFETY: the parse plugin writes `image`, `ratio`, and `mask` as comark-icon's `IconData`.
+  `${iconStyles(state)}${iconHtml({ image: attr(attrs.image), ratio: attr(attrs.ratio), mask: attrs.mask })}`;
 
 /** The HTML renderer for `::files`. Pass it as `components`. */
 export const components: Record<"files" | "files-icon", NodeHandler> = {

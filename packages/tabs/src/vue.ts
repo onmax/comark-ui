@@ -14,7 +14,7 @@ import { css, start } from "./client.ts";
 
 export { default } from "./index.ts";
 
-const icon = (value?: IconData | null) => (value?.src ? h(Icon, { ...value }) : null);
+const icon = (value?: IconData | null) => (value?.image ? h(Icon, { ...value }) : null);
 
 const tabsId: InjectionKey<string> = Symbol("comark-tabs");
 

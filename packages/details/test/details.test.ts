@@ -3,6 +3,7 @@ import { defineComarkPlugin, parseMarkdown } from "comark";
 import { createIcons, type IconCollection } from "comark-icon";
 import { describe, expect, it } from "vite-plus/test";
 import details, { components } from "../src/html.ts";
+import { walk } from "../../../shared/nodes.ts";
 
 const lucide: IconCollection = {
   prefix: "lucide",
@@ -54,6 +55,32 @@ describe("comark-details", () => {
     );
     expect(html).toContain(
       '<details class="cdt" data-comark-frame data-variant="item" open><summary class="cdt-summary"><span>Use</span><span class="cdt-chevron" aria-hidden="true" data-motion-chevron></span></summary>Call it.</details></div>',
+    );
+  });
+
+  it("draws an icon on `::details` and `::collapsible` too, and nothing for an icon with no image", async () => {
+    const html = body(
+      await render(
+        '::details{summary="Why?" icon="lucide:apple"}\nText.\n::\n\n::collapsible{icon="lucide:apple"}\nText.\n::',
+      ),
+    );
+    expect(html.match(/<summary class="cdt-summary"><span class="ci" data-mask /g)).toHaveLength(2);
+    // A tree an older version parsed has `src` where the image is now, so the icon has no image.
+    const stale = createHtmlRenderer({
+      plugins: [
+        plugin(),
+        defineComarkPlugin(() => ({
+          name: "stale",
+          post: ({ tree }) =>
+            walk(tree.nodes, (node) => {
+              if (node[0] === "disclosure-summary") node[1].icon = { name: "lucide:apple" };
+            }),
+        }))(),
+      ],
+      components,
+    });
+    expect(body(await stale('::details{summary="Why?" icon="lucide:apple"}\nText.\n::'))).toContain(
+      '<summary class="cdt-summary"><span>Why?</span>',
     );
   });
 

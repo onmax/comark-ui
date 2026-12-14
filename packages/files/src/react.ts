@@ -22,11 +22,11 @@ export function Files({ uid, children }: FilesProps) {
   );
 }
 
-type FilesIconProps = { src?: string; ratio?: string | number; mask?: string | boolean };
+type FilesIconProps = { image?: string; ratio?: string | number; mask?: string | boolean };
 
 /** A file or folder's icon in the tree, for `@comark/react`. */
-export function FilesIcon({ src, ratio, mask }: FilesIconProps) {
-  return createElement(Icon, { src, ratio, mask });
+export function FilesIcon({ image, ratio, mask }: FilesIconProps) {
+  return createElement(Icon, { image, ratio, mask });
 }
 
 /** Pass these as `components` to `@comark/react`. */

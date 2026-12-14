@@ -19,7 +19,7 @@ const iconResolver = {
       [...values].map((value) => [
         value,
         value.startsWith("test:")
-          ? { name: value, src: "data:image/svg+xml,x", ratio: 1, mask: true }
+          ? { name: value, image: "data:image/svg+xml,x", ratio: 1, mask: true }
           : { problem: "missing" as const },
       ]),
     ),

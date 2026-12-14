@@ -91,7 +91,7 @@ async function act(nodes: Node[], actions: CodeAction[], resolver: Icons, issues
       id: action.id,
       label: action.label || (drawn ? "" : title),
       title,
-      ...(drawn && { icon: { src: drawn.src, ratio: drawn.ratio, mask: drawn.mask } }),
+      ...(drawn && { icon: { image: drawn.image, ratio: drawn.ratio, mask: drawn.mask } }),
     });
   }
   for (const block of blocks)

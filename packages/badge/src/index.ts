@@ -40,11 +40,11 @@ export const colors = [
 export type BadgeColor = (typeof colors)[number];
 
 /** What a `:badge` or `::badge` becomes: its color, `primary` unless it sets a known one, around its content. */
-export type BadgeAttributes = { color?: BadgeColor; src?: string; label?: string };
+export type BadgeAttributes = { color?: BadgeColor; image?: string; label?: string };
 
 type Live = { node: ElementNode; spec: BadgeSpec };
 
-const svgSrc = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+const svgImage = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
 // Keep at most 256 successful results across parses. Pending requests are separate so eviction
 // never starts a second request for a badge that's still being fetched.
@@ -111,8 +111,8 @@ function badge(
       return;
     }
     const spec = parsed.value;
-    let src: string;
-    if (spec.source === "static") src = svgSrc(badgeSvg(spec));
+    let image: string;
+    if (spec.source === "static") image = svgImage(badgeSvg(spec));
     else {
       try {
         const endpoint = new URL(options.endpoint ?? "https://comark-ui.onmax.me/badge.svg");
@@ -120,7 +120,7 @@ function badge(
           throw new Error("Invalid endpoint");
         endpoint.search = badgeParams(spec).toString();
         endpoint.hash = "";
-        src = endpoint.href;
+        image = endpoint.href;
       } catch {
         issues.push({
           rule: "comark/badge/invalid-image",
@@ -134,7 +134,7 @@ function badge(
       spec.source === "static"
         ? `${spec.label ? `${spec.label}: ` : ""}${spec.value}`
         : `${spec.label}: ${spec.package || `${spec.repository} / ${spec.workflow}`}`;
-    node.splice(1, node.length - 1, { src, label });
+    node.splice(1, node.length - 1, { image, label });
     if (spec.source !== "static") live.push({ node, spec });
     return;
   }
@@ -180,7 +180,7 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
         live.map(async ({ node, spec }) => {
           const result = await fetchLive(spec);
           if (!result.unavailable)
-            node[1].src = svgSrc(
+            node[1].image = svgImage(
               badgeSvg({ ...spec, ...result, color: result.color ?? spec.color }),
             );
         }),

@@ -68,7 +68,7 @@ export function Card({
           "aria-label": label,
         })
       : null,
-    icon?.src ? createElement(Icon, icon) : null,
+    icon?.image ? createElement(Icon, icon) : null,
     opens ? arrow() : null,
     children,
   );

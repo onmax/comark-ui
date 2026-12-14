@@ -188,7 +188,7 @@ Pass options under `files` in `comarkUi()`, or to `files()` when you use it alon
 
 ### Your own renderer
 
-The parse plugin replaces the block with a `files` node. Its attributes are `uid` and `count`, and its children are a `header` with the title, and a `div` that holds a `nav` with the tree and a `div` with one `section` per file. A file's icon is a `files-icon` node with comark-icon's `src`, `ratio`, and `mask`.
+The parse plugin replaces the block with a `files` node. Its attributes are `uid` and `count`, and its children are a `header` with the title, and a `div` that holds a `nav` with the tree and a `div` with one `section` per file. A file's icon is a `files-icon` node with comark-icon's `image`, `ratio`, and `mask`.
 
 ### Issues
 

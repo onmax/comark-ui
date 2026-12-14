@@ -48,7 +48,7 @@ describe("comark-code renderers", () => {
                 new Map(
                   [...values].map((name) => [
                     name,
-                    { name, src: "data:image/svg+xml,x", ratio: 1, mask: true },
+                    { name, image: "data:image/svg+xml,x", ratio: 1, mask: true },
                   ]),
                 ),
             },

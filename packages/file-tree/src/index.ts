@@ -223,7 +223,7 @@ export default defineComarkPlugin<FileTreeOptions, FileTreeMeta>((options = {}) 
         // An icon that doesn't load leaves its entry with the plain glyph: the document has nothing to fix.
         for (const [at, item] of all.entries()) {
           const icon = resolved.get(keys[at] ?? "");
-          if (icon && "src" in icon) item[1].icon = icon;
+          if (icon && "image" in icon) item[1].icon = icon;
         }
       }
       report(tree.meta, issues);

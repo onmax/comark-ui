@@ -21,8 +21,11 @@ export type IconOptions = {
   fetch?: boolean | string;
 };
 
-/** An icon ready to draw: a URL, the width over the height, and whether it paints in the text's color. */
-export type IconData = { name: string; src: string; ratio: number; mask: boolean };
+/**
+ * An icon ready to draw: its image's URL, the width over the height, and whether it paints in the text's color. The
+ * URL is `image`, not `src`, because Comark's security pass removes an SVG data URI from any prop named like a URL.
+ */
+export type IconData = { name: string; image: string; ratio: number; mask: boolean };
 
 /** Why an icon can't be drawn. `describeIconProblem` turns one into a sentence. */
 export type IconProblem = { problem: "name" | "set" | "missing" | "load"; reason?: string };
@@ -111,7 +114,7 @@ function draw(name: string, markup: string): IconData {
   // A monochrome icon paints with currentColor, so it becomes a mask in the text's color and follows its theme.
   return {
     name,
-    src: svgToData(svg.trim()),
+    image: svgToData(svg.trim()),
     ratio: width && height ? Math.round((width / height) * 1000) / 1000 : 1,
     mask: svg.includes("currentColor"),
   };
@@ -152,7 +155,7 @@ export function createIcons(options: IconOptions = {}): Icons {
         if (LINK.test(value))
           return {
             name: value,
-            src: value.replace(/["\\\s]/g, encodeURIComponent),
+            image: value.replace(/["\\\s]/g, encodeURIComponent),
             ratio: 1,
             mask: false,
           };

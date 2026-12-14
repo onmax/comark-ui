@@ -19,7 +19,7 @@ export type {
 } from "comark-icon";
 
 export declare const Icon: Component<{
-  src?: string;
+  image?: string;
   ratio?: string | number;
   mask?: string | boolean;
   label?: string;

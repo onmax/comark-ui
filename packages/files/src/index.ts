@@ -209,7 +209,7 @@ const iconNode = (icon: IconData | undefined, kind: "file" | "folder"): Node =>
   icon
     ? [
         "files-icon",
-        { src: icon.src, ratio: String(icon.ratio), ...(icon.mask && { mask: "true" }) },
+        { image: icon.image, ratio: String(icon.ratio), ...(icon.mask && { mask: "true" }) },
       ]
     : ["span", { class: "cfs-glyph", "data-kind": kind }];
 
@@ -411,10 +411,10 @@ async function build(
     // An icon that doesn't load leaves the plain glyph: the document has nothing to fix.
     for (const [at, entry] of entries.entries()) {
       const icon = resolved.get(keys[at]!);
-      if (icon && "src" in icon) entry.icon = icon;
+      if (icon && "image" in icon) entry.icon = icon;
     }
     const folder = resolved.get(ICONS.folder);
-    if (folder && "src" in folder) folderIcon = folder;
+    if (folder && "image" in folder) folderIcon = folder;
   }
   const title = text(props.title);
   node[1] = { uid, count: String(entries.length), ...(title && { title }) };

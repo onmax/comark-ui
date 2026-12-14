@@ -23,18 +23,18 @@ export type {
 export const Icon = defineComponent({
   name: "Icon",
   inheritAttrs: false,
-  props: { src: String, ratio: [String, Number], mask: [String, Boolean], label: String },
+  props: { image: String, ratio: [String, Number], mask: [String, Boolean], label: String },
   setup(props) {
     onMounted(addStyles);
     return () =>
-      props.src
+      props.image
         ? h("span", {
             class: "ci",
             "data-mask": props.mask ? "" : undefined,
             ...(props.label
               ? { role: "img", "aria-label": props.label }
               : { "aria-hidden": "true" }),
-            style: iconStyle(props.src, props.ratio),
+            style: iconStyle(props.image, props.ratio),
           })
         : null;
   },

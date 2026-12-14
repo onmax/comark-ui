@@ -77,7 +77,7 @@ describe("comark-icon", () => {
         "icon",
         {
           name: "logos:pnpm",
-          src: expect.stringMatching(/^data:image\/svg\+xml,/),
+          image: expect.stringMatching(/^data:image\/svg\+xml,/),
           ratio: "2",
           label: "pnpm",
         },
@@ -187,7 +187,7 @@ describe("comark-icon", () => {
     });
     expect(resolved.get("./a.png")).toEqual({
       name: "./a.png",
-      src: "./a.png",
+      image: "./a.png",
       ratio: 1,
       mask: false,
     });

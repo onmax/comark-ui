@@ -10,7 +10,7 @@ export declare const Files: Component<{
   children?: Snippet;
 }>;
 export declare const FilesIcon: Component<{
-  src?: string;
+  image?: string;
   ratio?: string | number;
   mask?: string | boolean;
 }>;

@@ -2,7 +2,7 @@
 <script>
   import { Icon } from "comark-icon/svelte";
 
-  let { src = undefined, ratio = undefined, mask = undefined } = $props();
+  let { image = undefined, ratio = undefined, mask = undefined } = $props();
 </script>
 
-<Icon {src} {ratio} {mask} />
+<Icon {image} {ratio} {mask} />

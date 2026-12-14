@@ -21,20 +21,20 @@ catalog:
   "@playwright/test": ^1.64.1
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
-  "@comark/react": ^0.10.0
-  "@comark/svelte": ^0.10.0
-  "@comark/vue": ^0.10.0
+  "@comark/react": ^0.10.1
+  "@comark/svelte": ^0.10.1
+  "@comark/vue": ^0.10.1
   ai: ^7.0.130
   react: ^19.3.1
   react-dom: ^19.3.1
   svelte: ^5.57.2
   vue: ^3.5.44
-  "@comark/html": ^0.10.0
+  "@comark/html": ^0.10.1
   "@eslint/markdown": ^8.0.3
   eslint: ^10.13.0
-  comark: ^0.10.0
-  "@comark/plugin-katex": ^0.10.0
-  "@comark/plugin-shiki": ^0.10.0
+  comark: ^0.10.1
+  "@comark/plugin-katex": ^0.10.1
+  "@comark/plugin-shiki": ^0.10.1
   comark-pele: ^1.1.0
   flint-chart: ^0.5.1
   katex: ^0.19.1
