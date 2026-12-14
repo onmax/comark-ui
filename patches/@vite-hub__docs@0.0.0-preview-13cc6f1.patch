@@ -31,23 +31,30 @@ diff --git a/dist/markdown-1M1FbjCw.js b/dist/markdown-1M1FbjCw.js
  import taskList from "comark/plugins/task-list";
  import toc from "comark/plugins/toc";
  import comarkUiHtml from "comark-ui/html";
-@@ -163,10 +165,18 @@
+@@ -163,10 +165,25 @@
  		autoClose: true,
  		plugins
  	});
 +	const policy = byName.get("security") ?? security();
-+	const page = {
++	const pageTrees = new WeakSet();
++	const markPage = {
++		name: docsPageStep.name,
++		post(state) {
++			pageTrees.add(state.tree);
++		}
++	};
++	const pagePolicy = {
 +		...policy,
 +		async post(state) {
-+			await policy.post(state);
-+			await docsPageStep.post(state);
++			await policy.post?.(state);
++			if (pageTrees.delete(state.tree)) await docsPageStep.post(state);
 +		}
 +	};
  	return {
  		preset: false,
  		autoClose: true,
 -		plugins: [...plugins, docsPageStep]
-+		plugins: [...plugins.filter((plugin) => plugin !== policy), page]
++		plugins: [...plugins.filter((plugin) => plugin !== policy), markPage, pagePolicy]
  	};
  }
  const pixels = (value) => {
