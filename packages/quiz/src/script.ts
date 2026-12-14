@@ -9,10 +9,20 @@ export type QuizAnswer = {
   note?: string;
 };
 
+/** Someone who picked an option. `image` is an http(s) or `data:image/` URL; without one, the row shows their initial. */
+export type QuizVoter = { name: string; image?: string };
+
+/** One block's results. `voters` lists who picked each option, by option key, when the host shows that. */
+export type QuizResults = {
+  counts: Record<string, number>;
+  total: number;
+  voters?: Record<string, QuizVoter[]>;
+};
+
 /** What a host sends with `comark-quiz:state` on `document`, or passes to `window.__comarkQuiz.apply()`. */
 export type QuizState = {
   answers?: Record<string, QuizAnswer>;
-  results?: Record<string, { counts: Record<string, number>; total: number }>;
+  results?: Record<string, QuizResults>;
   voting?: { open: boolean; notice?: string };
 };
 
@@ -93,7 +103,11 @@ export function script(config: ScriptConfig): void {
   const all: Model[] = [];
   const fired = new Set<string>();
   type Answer = { choice: string[]; correct: boolean | null; note?: string };
-  const results = new Map<string, { counts: Map<string, number>; total: number }>();
+  type Voter = { name: string; image: string };
+  const results = new Map<
+    string,
+    { counts: Map<string, number>; total: number; voters: Map<string, Voter[]> }
+  >();
   const answers = new Map<string, Answer>();
   let voting = { open: true, notice: "" };
   let hosted = false;
@@ -107,6 +121,8 @@ export function script(config: ScriptConfig): void {
       : // SAFETY: undefined, null, objects, and arrays returned above, so only a string, number, or boolean is left.
         String(value as string | number | boolean);
   const amount = (value: unknown) => Math.max(0, Number(str(value)) || 0);
+  // A voter's picture comes from the host's data, so only a web or inline image URL reaches an `img`.
+  const safeImage = /^(?:https?:\/\/|data:image\/)/i;
   const normalizeNote = (value: string) => {
     const trimmed = value.trim();
     const last = trimmed.codePointAt(config.noteLength - 1) ?? 0;
@@ -205,6 +221,45 @@ export function script(config: ScriptConfig): void {
       el = fresh;
     }
     el.textContent = value === null ? "" : percentText(value);
+  }
+
+  // The faces a row shows before it counts the rest.
+  const FACES = 3;
+  const facesShown = new WeakMap<Element, string>();
+  function setVoters(option: HTMLElement, voters: Voter[], count: number) {
+    const el = $(option, ".cqz-voters");
+    if (!el) return;
+    // Painted again only when it changes, so a repaint doesn't reload the pictures.
+    const key = JSON.stringify([voters, count]);
+    if (facesShown.get(el) === key) return;
+    facesShown.set(el, key);
+    const faces = voters.slice(0, FACES).map((voter) => {
+      const face = document.createElement(voter.image ? "img" : "span");
+      face.className = "cqz-voter";
+      face.title = voter.name;
+      if (face instanceof HTMLImageElement) [face.src, face.alt] = [voter.image, ""];
+      else face.textContent = (Array.from(voter.name)[0] ?? "").toUpperCase();
+      return face;
+    });
+    // A host may list fewer people than it counted, such as those it may name.
+    const more = voters.length ? Math.max(count, voters.length) - faces.length : 0;
+    if (more > 0) {
+      const rest = document.createElement("span");
+      rest.className = "cqz-voter";
+      rest.dataset.more = "";
+      rest.textContent = `+${more}`;
+      faces.push(rest);
+    }
+    el.replaceChildren(...faces);
+    const names = voters.map((voter) => voter.name).join(", ");
+    // Read out as one image named by everyone listed, not as a row of letters.
+    for (const [name, value] of [
+      ["role", "img"],
+      ["aria-label", names],
+    ] as const) {
+      if (names) el.setAttribute(name, value);
+      else el.removeAttribute(name);
+    }
   }
 
   function labelText(node: Node): string {
@@ -428,6 +483,7 @@ export function script(config: ScriptConfig): void {
       option.style.setProperty("--_cqz-share", String(share));
       setBool(option, "data-leading", shown && most > 0 && n === most);
       setPercent(option, shown ? Math.round(share * 100) : null);
+      setVoters(option, (shown && data?.voters.get(model.keys[at] ?? "")) || [], n);
       const bar = $(option, ".cqz-bar");
       const from = barsBefore[at];
       if (layer && bar && from && shown) layer.travel(bar, { from });
@@ -697,6 +753,17 @@ export function script(config: ScriptConfig): void {
       results.set(id, {
         counts: new Map(entries(result.get("counts")).map(([key, n]) => [key, amount(n)])),
         total: amount(result.get("total")),
+        voters: new Map(
+          entries(result.get("voters")).map(([key, list]) => [
+            key,
+            (Array.isArray(list) ? list : []).flatMap((value) => {
+              const voter = new Map(entries(value));
+              const name = str(voter.get("name")).trim();
+              const image = str(voter.get("image"));
+              return name ? [{ name, image: safeImage.test(image) ? image : "" }] : [];
+            }),
+          ]),
+        ),
       });
     }
     const sent = new Map<string, Answer>();

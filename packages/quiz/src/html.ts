@@ -13,7 +13,14 @@ const NOTE_LENGTH = 500;
 
 export { default, DEFAULT_LABELS } from "./index.ts";
 export type { QuizLabels, QuizMeta, QuizOptions } from "./index.ts";
-export type { QuizAnswer, QuizAnswerDetail, QuizReadyDetail, QuizState } from "./script.ts";
+export type {
+  QuizAnswer,
+  QuizAnswerDetail,
+  QuizReadyDetail,
+  QuizResults,
+  QuizState,
+  QuizVoter,
+} from "./script.ts";
 
 // `<` is escaped, so no label can close the script early.
 const config = JSON.stringify({
@@ -120,7 +127,7 @@ async function render(node: ElementNode, state: State) {
       (picture
         ? `<span class="cqz-picture" data-slot="picture">${await flow(picture)}</span>`
         : "") +
-      `<span class="cqz-label" data-slot="label">${await flow(label)}${pill ? `<span class="cqz-pill" data-slot="recommended">${escapeHtml(pill)}</span>` : ""}</span><span class="cqz-verdict" data-slot="verdict"></span><span class="cqz-percent" data-slot="percent"></span></label>` +
+      `<span class="cqz-label" data-slot="label">${await flow(label)}${pill ? `<span class="cqz-pill" data-slot="recommended">${escapeHtml(pill)}</span>` : ""}</span><span class="cqz-verdict" data-slot="verdict"></span><span class="cqz-tail"><span class="cqz-voters" data-slot="voters"></span><span class="cqz-percent" data-slot="percent"></span></span></label>` +
       (detail
         ? `<div class="cqz-rationale" data-slot="rationale">${await flow(detail)}</div>`
         : "") +

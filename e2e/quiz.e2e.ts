@@ -255,8 +255,40 @@ test("a poll waits for a host, then votes, shows its results, and changes the vo
   await expect(option(page, "Streams")).toHaveAttribute("data-leading", "");
   await expect(option(page, "Streams")).toHaveAttribute("data-state", "voted");
   await expect(page.getByRole("status")).toHaveText("8 votes");
+  await expect(page.locator(".cqz-voter")).toHaveCount(0);
+
+  // A host that says who voted gets their faces beside the percent: pictures, initials, then a count of the rest.
+  const face = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+  await send(page, {
+    results: {
+      "next-topic": {
+        counts: { [workers!]: 1, [streams!]: 6, [caching!]: 1 },
+        total: 8,
+        voters: {
+          [workers!]: [{ name: "Leo", image: "javascript:alert(1)" }],
+          [streams!]: [
+            { name: "Ana", image: face },
+            { name: "mia" },
+            { name: "Noor" },
+            { name: "Sam" },
+          ],
+        },
+      },
+    },
+  });
+  const faces = option(page, "Streams").locator(".cqz-voter");
+  await expect(faces).toHaveText(["", "M", "N", "+3"]);
+  await expect(faces.first()).toHaveJSProperty("tagName", "IMG");
+  await expect(faces.first()).toHaveAttribute("src", face);
+  await expect(
+    option(page, "Streams").getByRole("img", { name: "Ana, mia, Noor, Sam" }),
+  ).toBeVisible();
+  await expect(option(page, "Workers").locator(".cqz-voter")).toHaveText(["L"]);
+  await expect(option(page, "Workers").locator("img")).toHaveCount(0);
+  await expect(option(page, "Caching").locator(".cqz-voter")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Change vote" }).click();
+  await expect(page.locator(".cqz-voter")).toHaveCount(0);
   await expect(page.locator(".cqz")).not.toHaveAttribute("data-results");
   await option(page, "Caching").click();
   expect((await answers(page)).at(-1)).toMatchObject({ choice: [caching], first: false });

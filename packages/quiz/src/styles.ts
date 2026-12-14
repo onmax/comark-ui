@@ -81,7 +81,15 @@ export const css = `@layer comark{${[
   // shadcn/ui's secondary Badge, after the option's last word.
   ".cqz-pill{display:inline-block;box-sizing:border-box;max-inline-size:calc(100% - .5rem);margin-inline-start:.5rem;padding:0 .5rem;border-radius:9999px;background:var(--_comark-accent);color:var(--_comark-foreground);font-size:.75rem;line-height:1.25rem;font-weight:500;white-space:normal;overflow-wrap:anywhere;vertical-align:top}",
   ".cqz-verdict{grid-area:verdict;display:none;font-size:.75rem;line-height:1.25rem;font-weight:500;white-space:nowrap}",
-  ".cqz-percent{grid-area:percent;display:none;min-width:2.25rem;font-weight:500;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}",
+  // The end of a row once results show: who picked it, when the host says, then its percent.
+  ".cqz-tail{grid-area:percent;display:none;align-items:center;gap:.5rem}",
+  ".cqz[data-results] .cqz-tail{display:flex}",
+  ".cqz-voters{display:flex;align-items:center}",
+  ".cqz-voters:empty{display:none}",
+  ".cqz-voter{display:grid;place-items:center;box-sizing:border-box;width:1.25rem;height:1.25rem;border-radius:9999px;background:color-mix(in oklab,var(--_comark-foreground) 12%,var(--_comark-background));box-shadow:0 0 0 2px var(--_comark-background);color:var(--_comark-muted);font-size:.625rem;line-height:1;font-weight:600;object-fit:cover}",
+  ".cqz-voter+.cqz-voter{margin-inline-start:-.25rem}",
+  ".cqz-voter[data-more]{width:auto;min-width:1.25rem;padding:0 .25rem;font-variant-numeric:tabular-nums}",
+  ".cqz-percent{display:none;min-width:2.25rem;font-weight:500;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}",
   ".cqz-rationale{padding:0 .75rem .75rem;padding-inline-start:2.5rem;margin-top:-.25rem;color:var(--_comark-foreground);line-height:1.5;text-wrap:pretty;overflow-wrap:break-word}",
   ".cqz-after{margin-top:1rem;text-wrap:pretty}",
 
@@ -133,7 +141,7 @@ export const css = `@layer comark{${[
   ".cqz-option[data-picture] .cqz-input{box-shadow:0 0 0 2px var(--_comark-background)}",
   ".cqz-option[data-picture] .cqz-indicator .cqz-icon{border-radius:9999px;background:var(--_comark-background);box-shadow:0 0 0 2px var(--_comark-background)}",
   ".cqz-option[data-picture] .cqz-label{padding:.625rem .75rem}",
-  ".cqz-option[data-picture] .cqz-percent{align-self:start;padding:.625rem .75rem .625rem 0}",
+  ".cqz-option[data-picture] .cqz-tail{align-self:start;padding:.625rem .75rem .625rem 0}",
   ".cqz-option[data-picture] .cqz-verdict{padding:0 .75rem .625rem}",
   ".cqz-option[data-card]>.cqz-rationale{margin:0;padding:0 .75rem .75rem;color:var(--_comark-muted);font-size:.8125rem;line-height:1.25rem}",
   ".cqz-option[data-card]:not([data-picture])>.cqz-rationale{padding-inline-start:2.5rem}",

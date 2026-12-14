@@ -544,6 +544,7 @@ document.dispatchEvent(
 - **Answers** restore with no motion. For a poll, `choice: []` means no vote, not that the reader has no note. For a question, an empty `choice` takes the answer back unless `correct: false`, which restores Show answer. Once the first state arrives, the script stops using `localStorage`.
 - **Notes** come back in a poll's answer as `note`, even if `choice` is empty. The note shows under the reader's pick or in the note row if they haven't voted, and fills the field when they edit it. `note: ""` clears it. Omitting `note` leaves the displayed note alone, so a host that doesn't store notes doesn't wipe one the reader just sent. Send a reader only their own note.
 - **Results** show after a question's right answer or Show answer, and after a poll's vote. A poll with `multiple` counts percentages over voters, so send the number of voters as `total`.
+- **Voters** are optional. Add `voters` to a block's results, keyed like `counts`, to show who picked each option: `voters: { "7ym8b3": [{ name: "Ana", image: "https://example.com/ana.png" }] }`. A row draws up to three faces beside its percent, a picture for an `image` that is an `http(s)` or `data:image/` URL and the name's initial otherwise, then `+N` for the rest of the option's count. Send only people the reader may see.
 - **Voting** opens polls. With `open: false`, polls show their results and `notice`, and send no votes. Questions and recall cards still work.
 
 A host whose script runs before the blocks' can't send the event yet, since nothing listens. It sets `window.__comarkQuizState` instead, and the script applies that state when it starts:
@@ -668,6 +669,7 @@ Every part has a `data-slot`, and the block and each option a `data-state`:
 | `[data-columns]`, `[data-card]`, `[data-picture]`, `[data-slot="picture"]` | With `columns`: the `fieldset` with the column count, each option as a card (`data-picture` when it starts with an image), and the picture's box, `.cqz-picture`, in which the image is cropped |
 | `[data-slot="recommended"]` | The pill at the end of a recommended option's text |
 | `[data-slot="verdict"]`, `[data-slot="percent"]`, `[data-slot="bar"]` | An option's label ("Your answer" or "Correct answer"), percent, and fill |
+| `[data-slot="voters"]` | The faces of the people who picked an option, each a `.cqz-voter`, when the host sends them |
 | `[data-slot="actions"]`, `[data-slot="status"]` | The buttons, and the status line with the verdict and count of answers, read out after each check |
 | `[data-slot="hint"]`, `[data-slot="explain"]`, `[data-slot="answer"]` | The slots |
 | `[data-slot="note"]`, `[data-slot="note-field"]` | A poll's note area, with its Add a note button, and the `textarea` |
