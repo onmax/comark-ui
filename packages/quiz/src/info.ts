@@ -31,6 +31,11 @@ export const componentInfo = {
         default: true,
         description: "false keeps the options in the order written.",
       },
+      note: {
+        type: "string",
+        description:
+          "Adds a field for an answer in the reader's own words, sent with their checked answer or on its own. A value replaces the field's placeholder.",
+      },
       columns,
     },
     slots: {

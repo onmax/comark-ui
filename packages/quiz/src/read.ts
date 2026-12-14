@@ -13,7 +13,7 @@ export type Issue = { rule: `comark/quiz/${string}`; message: string };
 /** What `:bound` props resolve against while parsing. */
 const KINDS: readonly string[] = ["question", "poll", "recall"];
 const PROPS: Record<Kind, readonly string[]> = {
-  question: ["id", "multiple", "number", "shuffle", "columns"],
+  question: ["id", "multiple", "number", "shuffle", "note", "columns"],
   poll: ["id", "multiple", "closes", "note", "columns"],
   recall: ["id", "number"],
 };
@@ -258,6 +258,7 @@ interface Walk {
   number: number;
   ids: Map<string, string>;
   labels?: Partial<QuizLabels>;
+  writeIn?: boolean;
   prefix: string;
   blocks: number;
 }
@@ -495,8 +496,10 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
   if (columns) root.columns = String(columns);
   if (kind === "poll" && closes && !Number.isNaN(Date.parse(closes))) root.closes = closes;
   // `{note}` asks for the default label, and `note="Why?"` for its own.
-  if (kind === "poll" && attrs.note !== undefined && !isOff(attrs.note))
+  if (kind !== "recall" && attrs.note !== undefined && !isOff(attrs.note))
     root.note = isOn(attrs.note) ? "" : text(attrs.note);
+  else if (kind !== "recall" && walk.writeIn && attrs.note === undefined) root.note = "";
+  if (root.note !== undefined && walk.writeIn) root["write-in"] = "true";
   const className = text(attrs.class);
   if (className) root.class = className;
   if (walk.labels) root.labels = walk.labels;
@@ -534,6 +537,7 @@ export function transform(
   data: Data,
   source: string,
   labels?: Partial<QuizLabels>,
+  writeIn?: boolean,
 ): Issue[] {
   const walk: Walk = {
     prefix: `cqz-${hash(source)}`,
@@ -544,6 +548,7 @@ export function transform(
     number: 0,
     ids: new Map(),
     labels,
+    writeIn,
   };
   // A block inside another would put its options inside the outer one's, where a host reading the page can't tell
   // them apart, so it renders as plain content.
