@@ -1,5 +1,6 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
+import { resolveImages } from "../../../shared/images.ts";
 import {
   createIcons,
   describeIconProblem,
@@ -63,7 +64,11 @@ export default /* @__PURE__ */ defineComarkPlugin<IconOptions | Icons, IconMeta>
       if (!found.length) return;
       const data = dataOf(tree);
       const props = found.map(({ node }) => propsOf(node, data));
-      const resolved = await icons.resolve(props.map((attrs) => text(attrs.name)));
+      const resolved = await resolveImages(
+        state,
+        icons,
+        props.map((attrs) => text(attrs.name)),
+      );
       const issues: Issue[] = [];
       for (const [index, { node, parent }] of found.entries()) {
         const name = text(props[index].name);

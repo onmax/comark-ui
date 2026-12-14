@@ -1,5 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { defineComarkPlugin, parseMarkdown } from "comark";
+import security from "comark/plugins/security";
 import { createIcons, type IconCollection } from "comark-icon";
 import { describe, expect, it } from "vite-plus/test";
 import details, { components } from "../src/html.ts";
@@ -17,6 +18,16 @@ const body = (html: string) =>
   html.replace(/<style[^>]*>.*?<\/style>/gs, "").replace(/>\s+</g, "><");
 
 describe("comark-details", () => {
+  it("honors image policy for nested disclosure icons", async () => {
+    const markdown = '::details{summary="Details" icon="https://blocked.test/icon.svg"}\nText.\n::';
+    const restricted = createHtmlRenderer({
+      plugins: [plugin(), security({ allowedImagePrefixes: ["https://allowed.test/"] })],
+      components,
+    });
+    expect(await render(markdown)).toContain("https://blocked.test/icon.svg");
+    expect(await restricted(markdown)).not.toContain("https://blocked.test/icon.svg");
+  });
+
   it("renders `::details` with its summary as a real `<summary>`, and inlines the styles once", async () => {
     const html = await render(
       '::details{summary="Why pnpm?"}\nIt saves disk.\n::\n\n::details{open}\n#summary\nWhy **this**?\n\n#default\nBecause.\n::',

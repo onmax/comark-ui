@@ -396,7 +396,8 @@ const icon = (name: string, path: string) =>
   `<svg class="ck-${name}" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
 
 function action({ id, label, title, icon: image }: ActionButton) {
-  const style = image
+  if (!image?.image) label ||= title;
+  const style = image?.image
     ? Object.entries(iconStyle(image.image, image.ratio))
         .map(([property, value]) => `${property}:${value}`)
         .join(";")
@@ -408,7 +409,7 @@ function action({ id, label, title, icon: image }: ActionButton) {
     : ` aria-label="${escape(title)}" title="${escape(title)}"`;
   return (
     `<button type="button" class="ck-action" data-code-action="${escape(id)}"${named}>` +
-    (image
+    (image?.image
       ? `<span class="ci"${image.mask ? " data-mask" : ""} aria-hidden="true" style="${escape(style)}"></span>`
       : "") +
     `${escape(label)}</button>`

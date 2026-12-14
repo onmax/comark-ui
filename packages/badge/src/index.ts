@@ -7,6 +7,7 @@ import { text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
+import { allowedImages } from "../../../shared/images.ts";
 
 export type BadgeOptions = {
   endpoint?: string;
@@ -165,11 +166,15 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
     const data = dataOf(tree);
     const issues: Issue[] = [];
     const live: Live[] = [];
+    const pictures: ElementNode[] = [];
     let count = 0;
     const walk = (nodes: Node[]) => {
       for (const node of nodes) {
         if (!isElement(node)) continue;
-        if (node[0] === "badge") badge(node, ++count, data, issues, options, live);
+        if (node[0] === "badge") {
+          badge(node, ++count, data, issues, options, live);
+          if (typeof node[1].image === "string") pictures.push(node);
+        }
         walk(childrenOf(node));
       }
     };
@@ -185,6 +190,15 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
             );
         }),
       );
+    const allowed = await allowedImages(
+      state,
+      pictures.map((node) => String(node[1].image)),
+    );
+    for (const node of pictures) {
+      const image = allowed.get(String(node[1].image));
+      if (image) node[1].image = image;
+      else delete node[1].image;
+    }
     report(tree.meta, issues);
   },
 }));

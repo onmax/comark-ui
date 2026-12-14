@@ -18,7 +18,7 @@ async function download(url: URL, limit: number, transport?: SocialRequest): Pro
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim() ?? "";
+    const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
     if (!type.startsWith("image/")) throw new Error(`${type || "no content type"}, not an image`);
     // Comark's security pass removes an SVG data URI from an `img`, so an SVG keeps its address.
     if (type === "image/svg+xml") throw new Svg();

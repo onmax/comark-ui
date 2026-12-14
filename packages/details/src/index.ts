@@ -1,4 +1,5 @@
-import type { ElementNode, Node } from "comark";
+import type { ComarkParsePostState, ElementNode, Node } from "comark";
+import { resolveImages } from "../../../shared/images.ts";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import {
@@ -256,9 +257,13 @@ function transform(nodes: Node[], walk: Walk, inAccordion = false) {
   }
 }
 
-async function addIcons(walk: Walk, resolver: Icons) {
+async function addIcons(state: ComarkParsePostState, walk: Walk, resolver: Icons) {
   if (!walk.icons.length) return;
-  const resolved = await resolver.resolve(walk.icons.map(({ value }) => value));
+  const resolved = await resolveImages(
+    state,
+    resolver,
+    walk.icons.map(({ value }) => value),
+  );
   for (const { summary: node, value, name } of walk.icons) {
     const icon = resolved.get(value);
     if (!icon) continue;
@@ -289,7 +294,7 @@ export default defineComarkPlugin<DetailsOptions, DetailsMeta>((options = {}) =>
         prefix: `cdt-${hash(state.markdown)}`,
       };
       transform(tree.nodes, walk);
-      await addIcons(walk, resolver);
+      await addIcons(state, walk, resolver);
       report(tree.meta, walk.issues);
     },
   };

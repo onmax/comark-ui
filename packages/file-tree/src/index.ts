@@ -1,5 +1,6 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
+import { resolveImages } from "../../../shared/images.ts";
 import { textContent } from "comark/utils";
 import type { IconData, Icons } from "comark-icon";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
@@ -217,7 +218,9 @@ export default defineComarkPlugin<FileTreeOptions, FileTreeMeta>((options = {}) 
       if (options.iconResolver) {
         const all = [...items(tree.nodes)].filter((item) => item[1].type !== "more");
         const keys = all.map((item) => iconKey(item, icons));
-        const resolved = await options.iconResolver.resolve(
+        const resolved = await resolveImages(
+          state,
+          options.iconResolver,
           keys.filter((key): key is string => Boolean(key)),
         );
         // An icon that doesn't load leaves its entry with the plain glyph: the document has nothing to fix.

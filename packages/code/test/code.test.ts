@@ -1,4 +1,4 @@
-import { createHtmlRenderer } from "@comark/html";
+import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
 import shiki from "@comark/plugin-shiki";
 import { parseMarkdown } from "comark";
 import tabs, { components as tabsComponents } from "comark-tabs/html";
@@ -142,6 +142,15 @@ describe("comark-code", () => {
       ),
     ]);
     expect(meta.issueRules).toEqual({ [meta.issues[0]]: "comark/icon/unknown-icon" });
+  });
+  it("renders cached actions whose icon has no image", async () => {
+    const document = await parseMarkdown(sh, { plugins: [code()] });
+    const block = document.nodes[0];
+    if (!Array.isArray(block)) throw new Error("Expected a code block");
+    block[1].actions = [{ id: "share", label: "", title: "Share", icon: { ratio: 1, mask: true } }];
+    expect(await renderHtmlFromDocument(document, { components })).toContain(
+      'data-code-action="share">Share</button>',
+    );
   });
 
   it("escapes an action's id and label, and never leaks `actions` onto the block", async () => {

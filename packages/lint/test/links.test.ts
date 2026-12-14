@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { runProjectFixture } from "vite-doctor/testkit";
 import { lint, lintFiles, type LintOptions } from "../src/index.ts";
 import comark from "../src/doctor.ts";
+import icon from "../../icon/src/index.ts";
 
 // A project in memory: paths are absolute under /site, and folders exist when a file sits in them.
 const project = (files: Record<string, string>) => {
@@ -45,6 +46,21 @@ const check = async (markdown: string, options: LintOptions = {}) =>
   );
 
 describe("comark/broken-link", () => {
+  it("checks author-written icon URLs but not generated SVGs", async () => {
+    const markdown =
+      ':icon{name="./missing.svg"} :icon{name="https://blocked.test/icon.svg"} :icon{name="local:check"}';
+    const issues = await check(markdown, {
+      links: { allow: ["https://allowed.test/"] },
+      plugins: [
+        icon({
+          fetch: false,
+          collections: { local: { check: '<svg viewBox="0 0 1 1"><path d="M0 0"/></svg>' } },
+        }),
+      ],
+    });
+    expect(issues.map(({ rule }) => rule)).toEqual(["comark/broken-link", "comark/blocked-url"]);
+  });
+
   it("passes links and images that resolve, with or without `.md`", async () => {
     expect(
       await check(

@@ -1,5 +1,6 @@
 import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
+import security from "comark/plugins/security";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import badge, { components } from "../src/html.ts";
 import { createBadgeHandler } from "../src/server.ts";
@@ -244,6 +245,22 @@ describe("image badges", () => {
     expect(await custom(':badge{source="npm-version" package="comark-ui"}')).toContain(
       "https://example.com/status.svg?",
     );
+  });
+  it("keeps hosted badges and generated SVGs subject to the parser's image policy", async () => {
+    const build = (prefix: string) =>
+      createHtmlRenderer({
+        plugins: [
+          badge({ endpoint: "https://badges.test/status.svg", download: false }),
+          security({ allowedImagePrefixes: [prefix], allowDataImages: false }),
+        ],
+        components,
+      });
+    const markdown =
+      ':badge{source="npm-version" package="comark-ui"} :badge[Ready]{label="build"}';
+    expect(await build("https://allowed.test/")(markdown)).not.toContain("<img");
+    const html = await build("https://badges.test/")(markdown);
+    expect(html).toContain("https://badges.test/status.svg?");
+    expect(html).not.toContain("data:image/");
   });
   it("reports malformed image options with a linter rule, without throwing", async () => {
     const value = await parseMarkdown(':badge{source="npm-version" package="../oops"}', {

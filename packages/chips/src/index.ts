@@ -5,6 +5,7 @@ import { type Image, inline } from "./images.ts";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { allowedImages } from "../../../shared/images.ts";
 
 export interface ChipsOptions {
   /** Download each image while parsing and inline it, so readers' browsers ask no other site. `false` keeps the URLs. */
@@ -257,6 +258,7 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
               chips.map(({ image }) => image),
               options?.cache ?? "node_modules/.cache/comark-chips",
             );
+      const pictures = new Map<ElementNode, string>();
       for (const { node, where, href, image, kind, account } of chips) {
         let result = images.get(image) ?? { src: image };
         if ("status" in result && result.status === 429) {
@@ -273,13 +275,17 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
               : `${where}: its \`avatar\` image answered HTTP ${result.status}. Fix the URL, or remove \`avatar\`.`,
           });
         const title = text(node[1].title);
+        if ("src" in result) pictures.set(node, result.src);
         node[1] = {
           href,
           kind,
-          // `image`, not `src`: Comark's security pass removes an SVG data URI from any prop named like a URL.
-          ...("src" in result && { image: result.src }),
           ...(title && { title }),
         };
+      }
+      const allowed = await allowedImages(state, pictures.values());
+      for (const [node, picture] of pictures) {
+        const image = allowed.get(picture);
+        if (image) node[1].image = image;
       }
       report(tree.meta, issues);
     },
