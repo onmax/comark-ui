@@ -90,6 +90,7 @@ export default definePackage({
     "src/skills.ts",
     "src/vue.ts",
     "src/vue-lazy.ts",
+    "src/vue-plugins.ts",
     "src/react.ts",
   ],
   define: {
