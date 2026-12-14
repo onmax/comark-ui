@@ -19,6 +19,7 @@ import html, { mermaidScript, type PresetOptions } from "../src/html.ts";
 import react from "../src/react.ts";
 import vue, { components as vueComponents } from "../src/vue.ts";
 import { components as lazyComponents } from "../src/vue-lazy.ts";
+import { plugins as vuePlugins } from "../src/vue-plugins.ts";
 
 // No downloads and no Kroki, so the tests stay offline.
 const offline: PresetOptions = {
@@ -628,6 +629,40 @@ describe("comark-ui", () => {
       );
     expect(eager).toEqual([]);
     expect(chunks.some((chunk) => chunk.moduleIds.some((id) => blockPackage.test(id)))).toBe(true);
+  });
+
+  it("parses in comark-ui/vue/plugins as comark-ui/vue does, without loading a Vue renderer", async () => {
+    expect(vuePlugins(offline).map((plugin) => plugin.name)).toEqual(
+      vue(offline).plugins.map((plugin) => plugin.name),
+    );
+    expect(await parseMarkdown(document, { plugins: vuePlugins(offline) })).toEqual(
+      await parseMarkdown(document, { plugins: vue(offline).plugins }),
+    );
+
+    const result = await build({
+      configFile: false,
+      logLevel: "error",
+      build: {
+        write: false,
+        minify: false,
+        lib: {
+          entry: fileURLToPath(new URL("../src/vue-plugins.ts", import.meta.url)),
+          formats: ["es"],
+        },
+        rollupOptions: { external: ["vue"] },
+      },
+    });
+    // SAFETY: `write: false` gives the output, in an array of one for the one format.
+    const [{ output }] = result as Rolldown.RolldownOutput[];
+    const chunks = output.filter((file) => file.type === "chunk");
+    expect(chunks.flatMap((chunk) => chunk.imports)).not.toContain("vue");
+    expect(
+      chunks.flatMap((chunk) =>
+        chunk.moduleIds.filter((id) =>
+          /\/packages\/[\w-]+\/(?:dist|src)\/vue(?:\.|-(?!plugins\.))/.test(id),
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it("loads Pele in Vue only when a document has a diagram", async () => {

@@ -43,6 +43,7 @@
     },
     "./vue": "./dist/vue.mjs",
     "./vue/lazy": "./dist/vue-lazy.mjs",
+    "./vue/plugins": "./dist/vue-plugins.mjs",
     "./package.json": "./package.json",
     "./pele": "./dist/pele.mjs",
     "./shiki": "./dist/highlighter.mjs",

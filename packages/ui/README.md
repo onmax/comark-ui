@@ -73,6 +73,14 @@ A page that renders only some blocks can import the same map from `comark-ui/vue
 import { components } from "comark-ui/vue/lazy";
 ```
 
+To parse on that page too, take the parse plugins from `comark-ui/vue/plugins`. It gives the plugins of `comarkUi(options).plugins` and imports no renderer, so the lazy map still loads each block on first use:
+
+```ts
+import { plugins } from "comark-ui/vue/plugins";
+
+const tree = await parseMarkdown(markdown, { plugins: plugins(options) });
+```
+
 ## Renderers
 
 | Renderer | Import |
