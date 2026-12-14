@@ -215,6 +215,65 @@ Which one?
   await expect(page.locator(".cqz-percent").first()).toHaveText("50%");
 });
 
+test("narrow poll cards keep labels and percentages readable with hoverable voter faces", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 350, height: 700 });
+  await open(
+    page,
+    `::poll{#p columns=2 shuffle=false}
+Which one?
+
+- [ ] ![The page after the change](/after.png) After
+- [ ] Before
+::`,
+    350,
+  );
+  await page.evaluate(() => {
+    const keys = [...document.querySelectorAll<HTMLElement>(".cqz-option")].map(
+      (option) => option.dataset.key!,
+    );
+    const voters = ["Ana", "Mia", "Noor", "Sam", "Leo"].map((name) => ({ name }));
+    document.dispatchEvent(
+      new CustomEvent("comark-quiz:state", {
+        detail: {
+          voting: { open: false },
+          results: {
+            p: {
+              total: 10,
+              counts: Object.fromEntries(keys.map((key) => [key, voters.length])),
+              voters: Object.fromEntries(keys.map((key) => [key, voters])),
+            },
+          },
+        },
+      }),
+    );
+  });
+
+  for (const [index, name] of ["After", "Before"].entries()) {
+    const card = cards(page).nth(index);
+    await expect(card.locator(".cqz-label")).toHaveText(name);
+    await expect(card.locator(".cqz-percent")).toHaveText("50%");
+    await expect(card.locator(".cqz-voter")).toHaveText(["A", "M", "N", "+2"]);
+    const textFits = await card.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return [...element.querySelectorAll(".cqz-label,.cqz-percent")].every((part) => {
+        const range = document.createRange();
+        range.selectNodeContents(part);
+        const rects = [...range.getClientRects()];
+        return (
+          rects.length > 0 &&
+          rects.every((rect) => rect.left >= bounds.left && rect.right <= bounds.right)
+        );
+      });
+    });
+    expect(textFits, `${name}: label and percent fit inside the card`).toBe(true);
+    for (const voter of ["Ana", "Mia", "Noor"]) {
+      await card.getByTitle(voter, { exact: true }).hover();
+    }
+  }
+});
+
 test("dark mode keeps the picked card and the focus ring visible", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await open(page, album("{#cards columns=2 shuffle=false}"), 700);
