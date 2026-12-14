@@ -13,13 +13,14 @@ diff --git a/dist/manifest-CgRBVbpk.js b/dist/manifest-CgRBVbpk.js
 diff --git a/dist/markdown-1M1FbjCw.js b/dist/markdown-1M1FbjCw.js
 --- a/dist/markdown-1M1FbjCw.js
 +++ b/dist/markdown-1M1FbjCw.js
-@@ -2,13 +2,14 @@
+@@ -2,13 +2,15 @@
  import { defu } from "defu";
  import { ELEMENT_NODE, parse, walkSync } from "ultrahtml";
  import { contentSearchSections } from "@vite-hub/content";
 -import { createMarkdownParser, parseFrontmatter } from "comark/parse";
 +import { createMarkdownParser } from "comark/parse";
 +import { parseFrontmatter } from "comark/plugins/frontmatter";
++import security from "comark/plugins/security";
  import { renderHtmlFromDocument } from "@comark/html";
  import { textContent } from "comark/utils";
  import alert from "comark/plugins/alert";
@@ -30,3 +31,23 @@ diff --git a/dist/markdown-1M1FbjCw.js b/dist/markdown-1M1FbjCw.js
  import taskList from "comark/plugins/task-list";
  import toc from "comark/plugins/toc";
  import comarkUiHtml from "comark-ui/html";
+@@ -163,10 +165,18 @@
+ 		autoClose: true,
+ 		plugins
+ 	});
++	const policy = byName.get("security") ?? security();
++	const page = {
++		...policy,
++		async post(state) {
++			await policy.post(state);
++			await docsPageStep.post(state);
++		}
++	};
+ 	return {
+ 		preset: false,
+ 		autoClose: true,
+-		plugins: [...plugins, docsPageStep]
++		plugins: [...plugins.filter((plugin) => plugin !== policy), page]
+ 	};
+ }
+ const pixels = (value) => {

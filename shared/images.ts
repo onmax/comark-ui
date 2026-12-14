@@ -5,14 +5,18 @@ const svg = /^data:image\/svg\+xml[;,]/i;
 
 /** Use the parser's configured security plugin to check URLs before writing renderer-only image props. For SVGs
  * supplied by our image producers, check whether the policy allows inline images without passing it the SVG bytes. */
-export async function allowedImages(state: ComarkParsePostState, images: Iterable<string>) {
+export async function allowedImages(
+  state: ComarkParsePostState,
+  images: Iterable<string>,
+  tag: "img" | "span" = "img",
+) {
   const check = state.options.plugins?.find((plugin) => plugin.name === "security")?.post;
   const unique = [...new Set(images)];
   if (!check || !unique.length) return new Map(unique.map((image) => [image, image]));
   const probes = new Map<string, ElementNode>();
   for (const image of unique) {
     const url = svg.test(image) ? raster : image;
-    if (!probes.has(url)) probes.set(url, ["img", { src: url }]);
+    if (!probes.has(url)) probes.set(url, [tag, { src: url }]);
   }
   const tree = { frontmatter: {}, meta: {}, nodes: [...probes.values()] };
   await check({ ...state, tree, reusableNodes: undefined });
@@ -40,6 +44,7 @@ export async function resolveImages<T extends { image: string } | { problem: str
   const allowed = await allowedImages(
     state,
     [...resolved.values()].flatMap((value) => ("image" in value ? [value.image] : [])),
+    "span",
   );
   const images = new Map<string, T>();
   for (const [name, value] of resolved) {

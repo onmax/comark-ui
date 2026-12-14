@@ -40,6 +40,14 @@ const stripStyles = (html: string) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("comark-icon", () => {
+  it("keeps CSS icons when the host allows spans but not img tags", async () => {
+    const renderer = createHtmlRenderer({
+      plugins: [icon({ collections }), security({ allowedTags: ["p", "icon", "span"] })],
+      components,
+    });
+    expect(await renderer(':icon{name="/icons/dot.svg"}')).toContain("/icons/dot.svg");
+  });
+
   it("honors the parser's policy for external and inline images", async () => {
     const markdown =
       ':icon{name="https://blocked.test/icon.svg"} :icon{name="https://allowed.test/icon.svg"} :icon{name="lucide:apple"}';

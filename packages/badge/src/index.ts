@@ -173,7 +173,7 @@ export default defineComarkPlugin<BadgeOptions, BadgeMeta>((options = {}) => ({
         if (!isElement(node)) continue;
         if (node[0] === "badge") {
           badge(node, ++count, data, issues, options, live);
-          if (typeof node[1].image === "string") pictures.push(node);
+          if (node[1].image) pictures.push(node);
         }
         walk(childrenOf(node));
       }
