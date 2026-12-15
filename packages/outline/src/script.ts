@@ -235,7 +235,20 @@ export function start(): () => void {
     });
   };
 
-  const resized = new ResizeObserver(() => update(true));
+  // Wrapping a line moves headings vertically. Dropping and restoring the reserved column
+  // would lay out the entire page twice while the reader types.
+  let column = 0;
+  let viewport = 0;
+  let blocks = 0;
+  const resized = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const width = entry.contentRect.width;
+    const count = entry.target.childElementCount;
+    update(width !== column || root.clientWidth !== viewport || count !== blocks);
+    column = width;
+    viewport = root.clientWidth;
+    blocks = count;
+  });
   let observed: Element | null = null;
   function watch() {
     const nav = rail();
