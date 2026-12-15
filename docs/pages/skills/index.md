@@ -48,7 +48,7 @@ Sync links each skill into `.agents/skills/` and the directory of each agent you
 
 Ask in your own words, such as "Write up your review of #418." Your agent loads the skill whose description matches. To be sure, name it, as in "Use the review-document skill." The skills combine, so a review document can carry a before/after compare as one finding's evidence.
 
-Each skill starts from the finished example rendered on its page, and each step ends with a check the agent passes before the next. Before handing it over, the agent lints the document with `vp dlx`, or `pnpm dlx` without Vite+, and looks at the render, so it needs Node and a browser.
+Each skill starts from the finished example rendered on its page, and each step ends with a check the agent passes before the next. Hosts such as [Drop](https://drop.vitehub.dev/?utm_source=comark-ui&utm_medium=skills) lint the document on publish. Elsewhere the agent runs Comark lint locally with Node. Ask for a visual check if you want the agent to inspect the rendered page.
 
 ## Bundle them in your app
 

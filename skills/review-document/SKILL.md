@@ -49,19 +49,19 @@ Follow [references/example.md](references/example.md):
 
 [references/blocks.md](references/blocks.md) has the syntax for the callout, `::tests`, `::diff`, and highlighted lines.
 
-## 6. Check the render
+## 6. Check the review
 
-1. Lint it, and fix until it reports no problems:
+Check that each finding cites its evidence and each `::diff` starts at the line the finding names.
 
-   ```sh
-   version=$(npm view comark-linter version) &&
-     vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark review.md
-   ```
+Hosts such as Drop run Comark lint on publish. Fix any problems they report and share the link. Open the document only if the user asks for a visual check.
 
-   If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
+For local files or hosts without lint, run Comark lint and fix every problem before handing it over.
 
-   These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.
+```sh
+version=$(npm view comark-linter version) &&
+  vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark review.md
+```
 
-2. Open the rendered page where it will be read and read it top to bottom as the reader would. Each finding's evidence should be visible without expanding anything except a long log, and each `::diff` should start at the line its finding names.
+If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
 
-Done when the page renders without problems and you've read it once as the reader.
+These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.

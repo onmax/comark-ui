@@ -68,20 +68,21 @@ Keep open what the reader decides on, and fold what they would only check: each 
 
 Done when the page follows this order and nothing the reader decides on is folded.
 
-## 5. Check the render
+## 5. Check the report
 
-1. Lint it, and fix until it reports no problems:
+Check each chart against its source data and the sentence it supports.
 
-   ```sh
-   version=$(npm view comark-linter version) &&
-     vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark report.md
-   ```
+Hosts such as Drop run Comark lint on publish. Fix any problems they report and share the link. Open the document only if the user asks for a visual check.
 
-   If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
+For local files or hosts without lint, run Comark lint and fix every problem before handing it over.
 
-   These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.
+```sh
+version=$(npm view comark-linter version) &&
+  vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark report.md
+```
 
-2. Render it as [references/blocks.md](references/blocks.md#render-it-locally) shows, and read every screenshot, closed and open. Labels must not overlap, each chart must say what its sentence says, table cells must stay short, and diagram text must read at the size of the body text. A wide flowchart renders small: switch it to `TB`, shorten its labels, or split it past about ten nodes.
-3. Hand it over where the task says. When it goes to a host such as Drop, publish it as the host's skill describes and give the link.
+If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
 
-Done when lint reports no problems and you've read every screenshot of the render.
+These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.
+
+For a requested visual check, [render the report locally](references/blocks.md#render-it-locally) and check the labels with sections open and closed.
