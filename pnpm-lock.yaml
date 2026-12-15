@@ -561,6 +561,18 @@ importers:
         specifier: 'catalog:'
         version: 3.5.44(typescript@6.0.3)
 
+  packages/calendar:
+    devDependencies:
+      '@comark/html':
+        specifier: ^0.10.1
+        version: 0.10.1
+      comark:
+        specifier: ^0.10.1
+        version: 0.10.1
+      comark-zoom:
+        specifier: workspace:*
+        version: link:../zoom
+
   packages/cards:
     dependencies:
       comark-icon:
@@ -1423,6 +1435,9 @@ importers:
       comark-bundle:
         specifier: workspace:*
         version: link:../bundle
+      comark-calendar:
+        specifier: workspace:*
+        version: link:../calendar
       comark-cards:
         specifier: workspace:*
         version: link:../cards
@@ -2519,6 +2534,9 @@ importers:
       comark-bundle:
         specifier: workspace:^
         version: link:../bundle
+      comark-calendar:
+        specifier: workspace:^
+        version: link:../calendar
       comark-cards:
         specifier: workspace:^
         version: link:../cards

@@ -104,6 +104,11 @@ describe("docs and playground registration", () => {
       '::field{name="options" type="object" :required="true"}\nOptions.\n::',
       '<code class="cfl-name">options</code>',
     ],
+    [
+      "calendar",
+      '::calendar\n:::event{at="2026-10-23" title="Release"}\nLaunch.\n:::\n::',
+      'class="ccal-event"',
+    ],
     ["file-tree", "::file-tree\n```\nsrc/\n  index.ts\n```\n::", "<details open>"],
     ["github", "> [!TIP]\n> Keep it.", 'class="cgc"'],
     ["icon", ':icon{name="audit:check"}', '<span class="ci"'],

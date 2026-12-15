@@ -40,6 +40,7 @@ export const packageOrder = [
   "code-notes",
   "cards",
   "steps",
+  "calendar",
   "quiz",
   "cjk",
   "figure",

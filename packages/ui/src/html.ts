@@ -1,6 +1,7 @@
 import type { NodeHandler } from "comark";
 import * as annotate from "comark-annotate/html";
 import * as badge from "comark-badge/html";
+import * as calendar from "comark-calendar/html";
 import * as cards from "comark-cards/html";
 import * as carousel from "comark-carousel/html";
 import * as cast from "comark-cast/html";
@@ -72,6 +73,9 @@ export function renderIssues(
  */
 export const mermaidScript = inlineScript(`(${start.toString()})()`);
 
+/** Exact inline script for hosts that allow the calendar by CSP hash. */
+export const calendarScript = calendar.scripts[0]!;
+
 const mermaidStyles = once(`<style data-comark-mermaid>${mermaidCss}</style>`);
 const mermaidRuntime = once(`<script>${mermaidScript}</script>`);
 
@@ -110,6 +114,7 @@ export default (options?: PresetOptions): Preset<NodeHandler> =>
     {
       annotate,
       badge,
+      calendar,
       cards,
       carousel,
       cast,
