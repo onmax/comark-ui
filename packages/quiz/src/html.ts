@@ -117,20 +117,20 @@ async function render(node: ElementNode, state: State) {
     const named = (tag: string) =>
       parts.find((part): part is ElementNode => isElement(part) && part[0] === tag);
     const picture = named("quiz-picture");
-    // A question's rationale waits for the answer, in the key; a poll has none, so a card's is its description.
-    const detail = columns && kind === "poll" ? named("quiz-rationale") : undefined;
+    const detail = kind === "poll" ? named("quiz-rationale") : undefined;
+    const description = `${uid}-description-${key}`;
     // SAFETY: the parse plugin writes `recommended` only as a string, on a poll's options.
     const recommended = option.recommended as string | undefined;
     const pill = recommended === undefined ? "" : recommended || labels.recommended;
     return (
       `<div class="cqz-option" data-slot="option" data-key="${key}" data-state="idle"${option.correct === "true" ? " data-correct" : ""}${pill ? ` data-recommended="${attr(pill)}"` : ""}${columns ? ` data-card${picture ? " data-picture" : ""}` : ""}>` +
-      `<label class="cqz-choice"><span class="cqz-indicator" data-slot="indicator"><input class="cqz-input" type="${type}" name="${uid}" value="${key}"${kind === "poll" ? " disabled" : ""}>${marks[type]}</span>` +
+      `<label class="cqz-choice"><span class="cqz-indicator" data-slot="indicator"><input class="cqz-input" type="${type}" name="${uid}" value="${key}"${detail ? ` aria-describedby="${description}"` : ""}${kind === "poll" ? " disabled" : ""}>${marks[type]}</span>` +
       (picture
         ? `<span class="cqz-picture" data-slot="picture">${await flow(picture)}</span>`
         : "") +
       `<span class="cqz-label" data-slot="label">${await flow(label)}${pill ? `<span class="cqz-pill" data-slot="recommended">${escapeHtml(pill)}</span>` : ""}</span><span class="cqz-verdict" data-slot="verdict"></span><span class="cqz-tail"><span class="cqz-voters" data-slot="voters"></span><span class="cqz-percent" data-slot="percent"></span></span></label>` +
       (detail
-        ? `<div class="cqz-rationale" data-slot="rationale">${await flow(detail)}</div>`
+        ? `<div class="cqz-rationale" data-slot="rationale" id="${description}">${await flow(detail)}</div>`
         : "") +
       `<span class="cqz-bar" data-slot="bar" aria-hidden="true"></span></div>`
     );

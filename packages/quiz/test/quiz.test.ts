@@ -274,6 +274,17 @@ describe("::poll", () => {
     expect(html.match(/data-recommended/g)).toHaveLength(1);
   });
 
+  it("pairs a poll row's short label with its full draft without changing the vote key", async () => {
+    const draft = "I run the short jobs first so a quick check doesn't wait behind a build.";
+    const plain = poll();
+    const { html } = await run(plain.replace("Workers", `Workers\n  > ${draft}`));
+    expect(rows(html)).toEqual(rows((await run(plain)).html));
+    const id = /<input [^>]*aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(id).toBeTruthy();
+    expect(html).toContain(`id="${id}">${draft}</div>`);
+    expect(html.match(/aria-describedby=/g)).toHaveLength(1);
+  });
+
   it("shows a clipped reply once in rows and cards without changing its vote key", async () => {
     const start = "We can run the short jobs first and keep one machine free for longer builds";
     const reply = start + " during the day.";
@@ -714,7 +725,7 @@ describe("columns", () => {
     expect(cooking).toContain('data-recommended="Recommended"');
     expect(cooking).toContain('<span class="cqz-pill" data-slot="recommended">Recommended</span>');
     expect(cooking).toMatch(
-      /<div class="cqz-rationale" data-slot="rationale">.*The only one with both of us\./s,
+      /<div class="cqz-rationale" data-slot="rationale"[^>]*>.*The only one with both of us\./s,
     );
     expect(html.match(/data-slot="rationale"/g)).toHaveLength(1);
   });

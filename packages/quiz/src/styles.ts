@@ -32,6 +32,8 @@ const cards = [
     return `@container (width<${n * CARD_MIN + (n - 1) * GAP}rem){.cqz-options:is(${these.join(",")}){${columnsOf(n - 1)}}}`;
   }),
 ];
+const described = ".cqz[data-quiz-kind='poll'] .cqz-option:has(>.cqz-rationale)";
+const stretched = `:is(.cqz-option[data-card],${described})`;
 const picked = ":is([data-state='selected'],[data-state='voted'])";
 const lit = (color: string) =>
   `inset 0 0 0 1px color-mix(in oklab,${color} 50%,var(--_comark-border))`;
@@ -131,8 +133,8 @@ export const css = `@layer comark{${[
   ...cards,
   ".cqz-option[data-card]{display:flex;flex-direction:column}",
   ".cqz-option[data-card]>.cqz-choice{flex:1;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'indicator label percent' '. verdict verdict';row-gap:.125rem}",
-  ".cqz-option[data-card]>.cqz-choice::after{content:'';position:absolute;inset:0}",
-  ".cqz-option[data-card] :is(.cqz-label a,.cqz-voters){position:relative;z-index:1}",
+  `${stretched}>.cqz-choice::after{content:'';position:absolute;inset:0}`,
+  `${stretched} :is(.cqz-label a,.cqz-voters){position:relative;z-index:1}`,
   ".cqz-option[data-card] .cqz-verdict{justify-self:start}",
   ".cqz-option[data-picture]>.cqz-choice{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'picture picture' 'label percent' 'verdict verdict';align-content:start;padding:0;row-gap:0}",
   ".cqz-option[data-card]>.cqz-choice:has(.cqz-voters:not(:empty)){grid-template-columns:auto minmax(0,1fr);grid-template-areas:'indicator label' '. verdict' 'percent percent'}",
@@ -147,8 +149,11 @@ export const css = `@layer comark{${[
   ".cqz-option[data-picture] .cqz-tail{align-self:start;padding:.625rem .75rem .625rem 0}",
   ".cqz-option[data-picture] .cqz-tail:has(.cqz-voters:not(:empty)){padding:0 .75rem .625rem}",
   ".cqz-option[data-picture] .cqz-verdict{padding:0 .75rem .625rem}",
-  ".cqz-option[data-card]>.cqz-rationale{margin:0;padding:0 .75rem .75rem;color:var(--_comark-muted);font-size:.8125rem;line-height:1.25rem}",
-  ".cqz-option[data-card]:not([data-picture])>.cqz-rationale{padding-inline-start:2.5rem}",
+  `${described} .cqz-label{font-size:.9375rem;font-weight:600}`,
+  `${described}>.cqz-choice{padding-bottom:.25rem;min-height:0}`,
+  `${described}[data-picture] .cqz-label{padding-bottom:0}`,
+  `${described}>.cqz-rationale{margin:0;color:color-mix(in oklab,var(--_comark-muted) 75%,var(--_comark-foreground));font-size:.8125rem;line-height:1.25rem}`,
+  `${described}[data-picture]>.cqz-rationale{padding-inline-start:.75rem}`,
   ".cqz-rationale a{position:relative}",
   `.cqz-option[data-card]${picked}{box-shadow:inset 0 0 0 1px var(--_cqz-primary)}`,
   `.cqz-option[data-card]${graded}{box-shadow:${lit("var(--_cqz-correct)")}}`,

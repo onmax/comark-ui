@@ -219,6 +219,23 @@ test("arrow keys move the selection without checking it", async ({ page }) => {
   expect(await answers(page)).toHaveLength(1);
 });
 
+test("a poll description names the draft and a click on it selects the row", async ({ page }) => {
+  const draft = "I keep builds on one machine and run the shortest jobs first.";
+  await open(page, poll.replace("Workers", `One queue\n  > ${draft}`));
+  await send(page, { answers: {}, voting: { open: true } });
+  const row = option(page, "One queue");
+  const radio = row.getByRole("radio", { name: "One queue" });
+  await expect(radio).toHaveAccessibleDescription(draft);
+  await expect(row.locator(".cqz-label")).toHaveCSS("font-size", "15px");
+  await expect(row.locator(".cqz-label")).toHaveCSS("font-weight", "600");
+  const description = row.locator(".cqz-rationale");
+  await expect(description).toHaveCSS("font-size", "13px");
+  const box = (await description.boundingBox())!;
+  await page.mouse.click(box.x + 12, box.y + 8);
+  await expect(radio).toBeChecked();
+  expect(await answers(page)).toHaveLength(1);
+});
+
 test("a poll waits for a host, then votes, shows its results, and changes the vote", async ({
   page,
 }) => {

@@ -41,12 +41,25 @@ Promise callbacks are microtasks, and a timer's callback is a task.
 | `::poll` | `#id`, `multiple`, `closes` (an ISO date; after it the poll shows as closed), `note` (a field for a note with or without a vote; `note="Why?"` sets its placeholder), `columns`. Options are never shuffled. `- [ ] Option {recommended}` (or `{recommended="Our pick"}`) puts that option first with a pill. |
 | `::recall` | `#id`, `number="false"`, and the required slot `#answer`. |
 
-- When readers choose between drafts, write each draft in full once as the option. Let long replies wrap in rows. A clipped preview followed by the same reply on a `>` line makes readers compare the text with itself.
+- For long options, give each row a short title that names what sets it apart. Readers should be able to compare the titles alone. Under each title, indent a `>` line by two spaces. When choosing between drafts, put the exact text to send there, once and in full. Keep the title in the reader's language and the draft in its original language. Never use the first few words of the draft followed by an ellipsis as the title. Leave short, self-explanatory options on one line.
+
+  ```md
+  ::poll{#reply}
+  Which reply should we send?
+
+  - [ ] One shared queue
+    > I run all the builds on one machine. Short jobs go first so a quick check can finish while the next build waits.
+  - [ ] Split the work across machines
+    > I send long builds to a second machine so I can keep running tests locally.
+  - [ ] Skip this one
+  ::
+  ```
+
 - Use `columns` (2 to 6, bare means 3) when the options are pictures or short names to compare at a glance, such as photos, screenshots, or designs to pick from: `::poll{#album multiple columns=3}` with options like `- [ ] ![A beach at dusk](c.jpg) Railay`. An option that starts with an image becomes a picture card, with that image cropped on top and the rest as its caption; options without one are text cards, and a `>` line under a poll's card is its description. Give every picture alt text, since the plugin reports one without, and keep the number of options small enough to fill rows. Leave `columns` off for sentences, since long options read better in rows. The grid drops columns on a narrow block by itself.
 - Use `note` on a poll when the reader's reason matters, instead of a "My own words" option. Only the reader and the host see it. A host can store and restore a note with `choice: []` when there is no vote. An omitted `note` leaves the note alone; `note: ""` clears it.
 - Use `{recommended}` only in a poll, to show your pick: on a question's option it gives the answer away, so the plugin reports it and drops it.
 - Mark a right option `[x]` and a wrong one `[ ]`. One right option makes radios and several make checkboxes; `multiple` forces checkboxes even with one. Mark no option in a poll.
-- Put a `>` line under an option to say why it is right or wrong. Give every wrong option a reason, since that is the lesson for a reader who picked it.
+- In a `::question`, put a `>` line under an option to say why it is right or wrong. Give every wrong option a reason, since that is the lesson for a reader who picked it.
 - A plain newline inside an option's text is a line break in questions and polls. Replacing a space with a plain newline keeps the option's key; a Markdown hard break (two trailing spaces or a backslash) uses a different key. A wrong option that runs onto a second line with no `>` reason is reported, since that line is usually the reason missing its `>`.
 - Leave a blank line before `#hint` and `#explain`. Without it, the text above swallows the slot, and the plugin reports it.
 - Give every block an `#id`. Hosts save answers by id. Without one the id derives from the prompt and options, changes when you reword them, and the plugin reports it. Keep the id when you reword the prompt.
