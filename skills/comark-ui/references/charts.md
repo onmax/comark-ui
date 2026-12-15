@@ -71,9 +71,9 @@ The 200 ms budget.
 
 `mark`, `color`, and `side` work as on screenshots: red for a problem, green for a fix, and `side="top"` with `mark="none"` for the one point that matters most. The renderer finds the bar, point, or slice and draws the mark around it, so there is nothing to measure. Keep it to two or three marks a chart.
 
-## Preview
+## Check the data
 
-The linter names each chart by its position, such as `` `::chart` 2 ``. No command renders a chart on its own. When you can render the document, with the app that publishes it or the renderer under Install in SKILL.md, open it and confirm the chart says what your text says: the right type, every series named, and the numbers in the expected order.
+The linter names each chart by its position, such as `` `::chart` 2 ``. Compare the chart type, series names and order of values with the claim in the text.
 
 ## Register
 

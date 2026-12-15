@@ -34,6 +34,12 @@ describe.each(skills.map((skill) => [skill.name, skill] as const))("%s", (name, 
     expect(skill.files[0]?.path).toBe("SKILL.md");
   });
 
+  it("lets a host validate a document on publish without opening a browser", () => {
+    const guide = skill.files[0]!.text;
+    expect(guide).toMatch(/Comark lint on publish/i);
+    expect(guide).toMatch(/only if the user asks for a visual check/i);
+  });
+
   it("holds the same files as its installable folder", () => {
     const installed = readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())

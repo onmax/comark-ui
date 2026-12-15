@@ -3,7 +3,7 @@ title: Before/after evidence
 description: Two comparable screenshots with measured marks for a change people can see, or a short clip for a change in motion.
 icon: git-compare
 keywords: PR evidence, screenshots, screen recording, animation, visual review, visual diff, UI change
-tagline: Your agent captures both states the same way, measures each mark from the page or the pixels, and checks the render before a reviewer opens it.
+tagline: Your agent captures both states the same way, measures each mark from the page or the pixels, and checks the document with Comark lint.
 ---
 
 ::skill{name="before-after-evidence"}
@@ -40,6 +40,5 @@ Choose by what you want:
 - Each mark sits on the field, label, or button that changed, red before and green after, and nothing unchanged is marked. A guessed box on a half-width image lands on the neighbouring button, so the agent measures every mark.
 - Each note uses words visible on its side.
 - The document is one sentence, one line of steps to reach the screen, and the compare. Test runs and retries go in the agent's report to you, not in the evidence.
-- The report names any mark the agent couldn't check in the render.
 - A clip starts and ends at rest, plays by itself in a loop, and shows the motion the first sentence describes.
 - A tour, when there is one, sits under its compare as a tour of the same screenshots, and every mark it draws lands where the compare's does.

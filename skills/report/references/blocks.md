@@ -64,7 +64,7 @@ Frontmatter `status`, `date`, and `tags` render as a properties box at the top w
 
 - With a `vega-lite` spec, `::chart` takes only `title`; `type`, `x`, and `y` are lint errors. Name the columns in `encoding`.
 - Set `width` in pixels. `"container"` renders about 230px wide.
-- Labels overlap when two points share a spot or sit close. Give each label layer a `filter` and move those points' labels left (`align: right`, `dx: -12`) or below (`dy: 16`). Look at the render; the lint can't see overlap.
+- Labels overlap when two points share a spot or sit close. Give each label layer a `filter` and move those points' labels left (`align: right`, `dx: -12`) or below (`dy: 16`).
 - Write a range such as 4–5 as its middle, 4.5, and say so in the item's detail.
 
 ## Bar chart: sizes, with one mark
@@ -187,7 +187,7 @@ Trimming the lists saves :delta{from=23515 to=10981 unit="chars" better="lower"}
 
 ## Render it locally
 
-A host renders the report only after you publish it, and a private page may need the user's sign-in, so check the render before you hand it over. Copy this skill's [scripts/render.mjs](../scripts/render.mjs) next to the report, then:
+Only for a requested visual check, copy [scripts/render.mjs](../scripts/render.mjs) next to the report and run these commands.
 
 ```sh
 mkdir -p tmp/report-render && cd tmp/report-render

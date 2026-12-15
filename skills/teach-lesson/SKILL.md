@@ -63,19 +63,19 @@ Use [`::question`](references/blocks.md#the-check-question) to test the outcome.
 
 Done when the question tests the stated outcome with one changed input, every option has a rationale, and the shared explanation resolves each misconception.
 
-## 5. Check the render
+## 5. Check the lesson
 
-1. Lint it, and fix until it reports no problems:
+Check that the right answer follows from the worked example and each option has a rationale.
 
-   ```sh
-   version=$(npm view comark-linter version) &&
-     vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark lesson.md
-   ```
+Hosts such as Drop run Comark lint on publish. Fix any problems they report and share the link. Open the document only if the user asks for a visual check.
 
-   If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
+For local files or hosts without lint, run Comark lint and fix every problem before handing it over.
 
-   These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.
+```sh
+version=$(npm view comark-linter version) &&
+  vp dlx --package "comark-linter@$version" --package "comark-ui@$version" lint-comark lesson.md
+```
 
-2. Open the rendered page where it will be read. Select each option and check its rationale. Pick the right option, or press Show answer, and check the shared explanation.
+If the project already uses Comark UI, replace `$(npm view comark-linter version)` with its exact installed version. Without a version, `dlx` can reuse a release cached up to a day ago, which reports newer blocks as unknown components.
 
-Done when lint reports no problems, every worked step and diagram is visible, and each option reveals its rationale. Confirm that the correct answer follows from the example and that the lesson fits a five-minute read.
+These commands use the [global Vite+ CLI](https://viteplus.dev/guide/global-cli). Without it, `pnpm dlx` takes the same arguments.

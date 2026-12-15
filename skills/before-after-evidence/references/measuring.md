@@ -45,6 +45,6 @@ A frame from a screen recording, a design export, or an image attached to an iss
 
 For a pair of video frames, take both at the same playback size and use the same crop for both, as you would clip two page captures.
 
-## In the render
+## When the image changes
 
-The rendered page is the last check. A mark that misses there has the wrong numbers: measure it again from the source.
+Measure the mark again on the new image.

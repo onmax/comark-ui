@@ -27,7 +27,7 @@ queue -> map: pigeon pin
 
 ## Mermaid
 
-Through comark-ui, a ` ```mermaid ` fence is drawn as SVG by comark-pele while rendering, with no network, and themed with the other blocks. A diagram Pele can't draw shows its source, and nothing goes in `meta.issues`, so check it in a render.
+Through comark-ui, a ` ```mermaid ` fence is drawn as SVG by comark-pele while rendering, with no network, and themed with the other blocks. A diagram Pele can't draw shows its source, and nothing goes in `meta.issues`.
 
 With `comark-ui/html`, a click, `Enter`, or `Space` zooms the diagram, and its buttons copy it as a PNG on the page's background or as its ` ```mermaid ` fence. The Vue, React, and Svelte entries draw the same buttons, and Pele zooms the diagram in place there. `zoom: false` in `comarkUi()` turns the zoom off; the buttons stay. A host with a strict Content Security Policy allows the buttons' script by the hash of `mermaidScript` from `comark-ui/html`, and Copy image needs `img-src data:`.
 
@@ -35,7 +35,7 @@ With `comark-ui/html`, a click, `Enter`, or `Space` zooms the diagram, and its b
 
 Send an internal architecture or a schema with sensitive names only to the host's own Kroki server. With the default `server`, each diagram's source goes to `https://kroki.io`, a public service.
 
-The linter sends nothing, so it can't tell whether a diagram draws. Render the document, or post the source to the same Kroki server and read the answer:
+The linter sends nothing, so it can't tell whether a diagram draws. To check a Kroki diagram, post its source to the same server and read the answer.
 
 ```sh
 curl -s -H "Content-Type: text/plain" --data-binary @flow.d2 https://kroki.io/d2/svg
