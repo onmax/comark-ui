@@ -221,7 +221,7 @@ test("arrow keys move the selection without checking it", async ({ page }) => {
 
 test("a poll description names the draft and a click on it selects the row", async ({ page }) => {
   const draft = "I keep builds on one machine and run the shortest jobs first.";
-  await open(page, poll.replace("Workers", `One queue\n  > ${draft}`));
+  await open(page, notePoll.replace("Workers", `One queue\n  > ${draft}`));
   await send(page, { answers: {}, voting: { open: true } });
   const row = option(page, "One queue");
   const radio = row.getByRole("radio", { name: "One queue" });
@@ -234,6 +234,12 @@ test("a poll description names the draft and a click on it selects the row", asy
   await page.mouse.click(box.x + 12, box.y + 8);
   await expect(radio).toBeChecked();
   expect(await answers(page)).toHaveLength(1);
+  await page.getByRole("button", { name: "Add a note" }).click();
+  await page.getByRole("textbox").fill("Ship this");
+  await page.getByRole("button", { name: "Send note" }).click();
+  await expect(radio).toHaveAccessibleDescription(`${draft} Your note: Ship this`);
+  await page.getByRole("button", { name: "Change vote" }).click();
+  await expect(radio).toHaveAccessibleDescription(draft);
 });
 
 test("a poll waits for a host, then votes, shows its results, and changes the vote", async ({

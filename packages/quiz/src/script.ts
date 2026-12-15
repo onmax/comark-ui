@@ -451,10 +451,15 @@ export function script(config: ScriptConfig): void {
       area.setAttribute("aria-label", area.placeholder);
     }
     if (!mine) return;
-    for (const input of model.inputs)
-      if (input.getAttribute("aria-describedby") === mine.id)
-        input.removeAttribute("aria-describedby");
     mine.hidden = !shown || (model.writeIn && model.noting);
+    for (const [index, input] of model.inputs.entries()) {
+      const ids = (input.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .filter((id) => id && id !== mine.id);
+      if (!mine.hidden && index === at) ids.push(mine.id);
+      if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
+      else input.removeAttribute("aria-describedby");
+    }
     if (mine.hidden) return;
     const said = document.createElement("span");
     said.className = "cqz-sr";
@@ -465,7 +470,6 @@ export function script(config: ScriptConfig): void {
       return;
     }
     option.append(mine);
-    model.inputs[at]?.setAttribute("aria-describedby", mine.id);
   }
 
   function paintRecall(model: Model) {
