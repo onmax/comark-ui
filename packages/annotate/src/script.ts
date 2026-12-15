@@ -12,8 +12,8 @@ declare global {
 /**
  * Starts every `.ca-swipe` slider on the page: a drag anywhere on the pair moves the divider, and the handle takes
  * arrow keys. The handle is a focusable `role="separator"`, a window splitter, so the motion layer, where the page
- * runs it, bends its line past either edge and springs it back. Also lets a reader copy a screenshot with its
- * marks, by its Copy button, Control or Command+C, or the browser's menu on the image. Returns a function that stops it. The
+ * runs it, bends its line past either edge and springs it back. Also lets a reader copy a screenshot
+ * by its Copy button, Control or Command+C, or the browser's menu on the image. Returns a function that stops it. The
  * function is self-contained: the HTML renderer inlines its source as a script, so it must not use anything from
  * outside its body.
  */
@@ -222,6 +222,10 @@ export function start(): () => void {
       return zoomed && target.closest(".ca-screenshot") ? zoomed : null;
     return target.closest<HTMLElement>(".ca-screenshot");
   };
+  const controlsOf = (figure: HTMLElement) =>
+    figure === zoomed ? zoomCopy : figure.querySelector(".ca-frame");
+  const marksHidden = (figure: HTMLElement) =>
+    controlsOf(figure)?.querySelector(".ca-hide :checked");
   const keyOf = (figure: HTMLElement) => {
     const { width, height } = figure.getBoundingClientRect();
     return `${Math.round(width)}x${Math.round(height)} ${getComputedStyle(figure).color}`;
@@ -282,8 +286,8 @@ export function start(): () => void {
     return image;
   }
 
-  async function compose(figure: HTMLElement): Promise<Blob> {
-    const thumb = figure.closest("[data-comark-zoom-ready] .ca-thumb:not(.cz-dialog *)");
+  async function compose(figure: HTMLElement, plain = false): Promise<Blob> {
+    const thumb = !plain && figure.closest("[data-comark-zoom-ready] .ca-thumb:not(.cz-dialog *)");
     if (thumb) {
       const staging = document.createElement("div");
       staging.className = "ca ca-export";
@@ -314,6 +318,11 @@ export function start(): () => void {
     const image = shown instanceof SVGSVGElement ? await raster(shown) : shown;
     image.loading = "eager";
     if (!image.complete || !image.naturalWidth) await image.decode();
+    if (plain) {
+      return png(image, image.naturalWidth, image.naturalHeight, 1, (context, source) =>
+        context.drawImage(source, 0, 0),
+      );
+    }
     await document.fonts.ready;
     const paint: Paint[] = [];
     // Read with every mark at rest, so a hovered one doesn't come out highlighted. Transitions stay off until the hover
@@ -533,11 +542,29 @@ export function start(): () => void {
     const scale = Math.min(
       3,
       Math.max(devicePixelRatio || 1, body ? 2 : image.naturalWidth / (shot.width || 1)),
-      8192 / width,
-      8192 / height,
     );
     const background =
       getComputedStyle(figure).getPropertyValue("--_comark-background").trim() || "#fff";
+    return png(image, width, height, scale, (context, source) => {
+      context.fillStyle = background;
+      context.fillRect(0, 0, width, height);
+      if (crop) context.translate(PAD - inkLeft, 0);
+      for (const step of paint) {
+        context.save();
+        step(context, source);
+        context.restore();
+      }
+    });
+  }
+
+  async function png(
+    image: HTMLImageElement,
+    width: number,
+    height: number,
+    density: number,
+    draw: Paint,
+  ) {
+    const scale = Math.min(density, 8192 / width, 8192 / height);
     const render = (source: HTMLImageElement) =>
       new Promise<Blob>((resolve, reject) => {
         const canvas = document.createElement("canvas");
@@ -546,14 +573,7 @@ export function start(): () => void {
         const context = canvas.getContext("2d");
         if (!context) return reject(new Error("No canvas."));
         context.scale(scale, scale);
-        context.fillStyle = background;
-        context.fillRect(0, 0, width, height);
-        if (crop) context.translate(PAD - inkLeft, 0);
-        for (const step of paint) {
-          context.save();
-          step(context, source);
-          context.restore();
-        }
+        draw(context, source);
         // Throws a SecurityError when the image came from another origin without CORS.
         canvas.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error("No image."))),
@@ -627,7 +647,7 @@ export function start(): () => void {
     (event) => {
       if (event.pointerType !== "mouse") return;
       const figure = figureOf(event.target);
-      if (figure) prepare(figure).catch(() => {});
+      if (figure && !marksHidden(figure)) prepare(figure).catch(() => {});
     },
     { signal },
   );
@@ -641,7 +661,7 @@ export function start(): () => void {
       const frame = target?.closest(".ca-frame");
       const figure = figureOf(frame ?? null);
       const ready = figure && made.get(figure);
-      if (!frame || !ready || target?.closest(SKIP)) return;
+      if (!frame || !ready || marksHidden(figure) || target?.closest(SKIP)) return;
       // A copy from before a late layout change still beats the menu on the bare image; the next one gets a fresh copy.
       if (ready.key !== keyOf(figure)) prepare(figure).catch(() => {});
       armed = overlayOf(frame);
@@ -673,16 +693,17 @@ export function start(): () => void {
     );
   };
 
-  function copy(figure: HTMLElement, frame: Element | null) {
+  function copy(figure: HTMLElement) {
+    const frame = controlsOf(figure);
     let failed: unknown;
     // The item takes a promise, so the write starts inside the click or key press, as Safari requires.
-    const blob = prepare(figure).then(
-      (ready) => ready.blob,
-      (error: unknown) => {
-        failed = error;
-        throw error;
-      },
-    );
+    const screenshot = marksHidden(figure)
+      ? compose(figure, true)
+      : prepare(figure).then((ready) => ready.blob);
+    const blob = screenshot.catch((error: unknown) => {
+      failed = error;
+      throw error;
+    });
     navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(
       () => say(frame, "Copied", "done"),
       (error: unknown) => {
@@ -708,7 +729,7 @@ export function start(): () => void {
       const figure = figureOf(button);
       if (!button || !figure || !copying) return;
       event.preventDefault();
-      copy(figure, button.closest(".ca-zoom-tools,.ca-frame"));
+      copy(figure);
     },
     { signal },
   );
@@ -720,15 +741,11 @@ export function start(): () => void {
       if (event.key.toLowerCase() !== "c" || !(event.ctrlKey || event.metaKey)) return;
       if (event.altKey || event.shiftKey || !copying || !getSelection()?.isCollapsed) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
-      const own = target?.matches(".ca-stage") && !target.closest(".cz-dialog");
-      const figure = own
-        ? figureOf(target)
-        : target?.matches(".cz-dialog")
-          ? figureOf(target.querySelector(".ca-screenshot"))
-          : null;
-      if (!target || !figure) return;
+      if (!target?.matches(".ca-stage,.ca-hide input,.ca-copy,.cz-dialog")) return;
+      const figure = target.matches(".cz-dialog") ? zoomed : figureOf(target);
+      if (!figure) return;
       event.preventDefault();
-      copy(figure, (own ? figure : target).querySelector(".ca-zoom-tools,.ca-frame"));
+      copy(figure);
     },
     { signal },
   );

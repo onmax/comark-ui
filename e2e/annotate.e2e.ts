@@ -732,10 +732,47 @@ A wide row.
   expect(found.red).toBeGreaterThan(0);
 });
 
-test("Hide marks hides the marks and arrows without zooming, and Copy still draws them", async ({
+async function copiedOriginal(image: Locator) {
+  return image.evaluate(async (source: HTMLImageElement) => {
+    const [item] = await navigator.clipboard.read();
+    const bitmap = await createImageBitmap(await item!.getType("image/png"));
+    const { width, height } = bitmap;
+    if (width !== source.naturalWidth || height !== source.naturalHeight) return false;
+    const context = new OffscreenCanvas(width, height).getContext("2d")!;
+    context.drawImage(source, 0, 0);
+    const expected = context.getImageData(0, 0, width, height).data;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, width, height).data.every((v, i) => v === expected[i]);
+  });
+}
+
+test("Copy in zoom follows its own Hide marks toggle after hover prepares an annotated copy", async ({
   page,
   context,
 }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, compare);
+  const figure = page.locator("main .ca-screenshot").last();
+  const image = figure.locator(".ca-frame > img:not(.ca-overlay)");
+  await image.hover();
+  await expect(figure.locator(".ca-overlay")).toHaveAttribute("src", /^blob:/);
+  await image.click();
+  const tools = page.locator(".cz-header");
+  await tools.locator(".ca-hide").click();
+  await tools.locator(".ca-copy").click();
+  await expect(tools.locator(".ca-copy-status")).toHaveText("Copied");
+  expect(await copiedOriginal(image)).toBe(true);
+  await expect(figure.locator(".ca-hide input")).not.toBeChecked();
+
+  await tools.locator(".ca-hide").click();
+  await expect(tools.locator(".ca-copy-status")).toBeEmpty();
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(tools.locator(".ca-copy-status")).toHaveText("Copied");
+  expect(await copiedOriginal(image)).toBe(false);
+});
+
+test("Hide marks copies only the original image without zooming", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(
     page,
@@ -775,25 +812,10 @@ Apply sits low.
 
   await figure.locator(".ca-copy").click();
   await expect(figure.locator(".ca-copy-status")).toHaveText("Copied");
-  const [copied, expected] = await figure.evaluate(async (node) => {
-    const [item] = await navigator.clipboard.read();
-    const bitmap = await createImageBitmap(await item!.getType("image/png"));
-    const box = node.getBoundingClientRect();
-    const stamp = node.querySelector(".ca-mark .ca-stamp")!;
-    const at = stamp.getBoundingClientRect();
-    const scale = bitmap.width / (box.width + 32);
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext("2d")!;
-    context.drawImage(bitmap, 0, 0);
-    const x = Math.round((at.left + at.width / 2 - box.left + 16) * scale);
-    const y = Math.round((at.top + 2 - box.top + 16) * scale);
-    const pixel = [...context.getImageData(x, y, 1, 1).data].slice(0, 3);
-    context.fillStyle = getComputedStyle(stamp).backgroundColor;
-    context.fillRect(0, 0, 1, 1);
-    return [pixel, [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)];
-  });
-  for (const [index, channel] of copied.entries())
-    expect(Math.abs(channel - expected[index]!)).toBeLessThan(24);
+  const image = figure.locator(".ca-frame > img:not(.ca-overlay)");
+  expect(await copiedOriginal(image)).toBe(true);
+  await image.dispatchEvent("pointerdown", { button: 2 });
+  await expect(figure.locator(".ca-overlay[data-menu]")).toHaveCount(0);
 
   // A zoomed copy keeps the reader's choice, and the keyboard brings the marks back.
   await figure.locator(".ca-stage").click({ position: { x: 10, y: 10 } });

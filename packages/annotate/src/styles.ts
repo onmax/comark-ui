@@ -86,7 +86,6 @@ export const css = `@layer comark{${[
   ".ca-screenshot:is(:hover,:focus-visible,:has(:focus-visible)) .ca-copy,.ca-copy:focus-visible,.ca-copy[data-state],.cz-dialog .ca-copy{opacity:1}",
   "@media (hover:none){[data-annotate-copy] .ca-copy{opacity:1}}",
   // Hide marks shows where Copy does, beside it, and stays while the marks are hidden so the reader can bring them back.
-  // Hidden marks keep their paint, so Copy still draws them.
   ".ca-hide{position:absolute;top:.5rem;right:.5rem;display:grid;place-items:center;width:1.75rem;height:1.75rem;box-sizing:border-box;border:1px solid var(--_comark-border);border-radius:calc(var(--_comark-radius) - 4px);background:var(--_comark-background);color:var(--_comark-foreground);cursor:pointer;opacity:0;transition:opacity .15s ease,background .15s ease}",
   "[data-annotate-copy] .ca-frame:has(>.ca-copy)>.ca-hide{right:2.75rem}",
   ".ca-frame:has(>.ca-hide)>.ca-copy-status{right:5rem}",

@@ -80,7 +80,7 @@ const HEAD = `<svg class="ca-arrow-head" viewBox="0 0 12 12"><path d="M8.5 1.5Q5
 const ARROW_DOWN = `<svg class="ca-arrow-line" viewBox="0 0 24 100" preserveAspectRatio="none"><path d="M17 2C2 26 3 66 12 98" vector-effect="non-scaling-stroke"/></svg>`;
 // Shown once the script starts and the browser can write images to the clipboard; a check replaces the icon once it has.
 const COPY =
-  `<button type="button" class="ca-copy" aria-label="Copy the screenshot with its marks" title="Copy with marks">` +
+  `<button type="button" class="ca-copy" aria-label="Copy the screenshot" title="Copy screenshot">` +
   `<svg class="ca-copy-idle" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>` +
   `<svg class="ca-copy-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>` +
   `<span class="ca-copy-status" role="status"></span>`;
