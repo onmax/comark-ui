@@ -16,6 +16,15 @@ import { walk } from "../shared/nodes.ts";
 // timed as HTML in the studio plugin, so the studio draws them here first.
 // The Vue components are named in PascalCase, `Tabs` for `tabs`.
 const name = (tag: string) => tag.replaceAll("-", "").toLowerCase();
+// Reserve the renderer's internal node before the studio and page plugins generate their own.
+const sourceBlocks = defineComarkPlugin(() => ({
+  name: "docs-source-blocks",
+  post(state) {
+    walk(state.tree.nodes, ([tag]) => {
+      if (name(tag) === "comarkhtml") return "";
+    });
+  },
+}));
 const vue = new Set(Object.keys(vueComponents).map(name));
 // comark-links' `span` only fixes how the HTML renderer writes `aria-hidden`, which Vue writes right.
 const htmlOnly = Object.keys(html).filter((tag) => tag !== "span" && !vue.has(name(tag)));
@@ -30,7 +39,7 @@ const studioHtml = defineComarkPlugin(() => ({
       return drawn;
     });
     for (const [node, drawn] of blocks)
-      drawn[1].html = await renderHtmlFromDocument({ nodes: [node] }, { components: html });
+      drawn[1].rendered = await renderHtmlFromDocument({ nodes: [node] }, { components: html });
   },
 }));
 
@@ -52,12 +61,13 @@ const studio = studioPlugin(() => [
     { "comark-time": timeNow, "comark-github": { references: { repo: "onmax/comark-ui" } } },
     { typeset: false },
   ),
+  sourceBlocks(),
   security(),
   studioHtml(),
 ]);
 
 export default {
-  plugins: [...blocks(), security(), studio],
+  plugins: [...blocks(), sourceBlocks(), security(), studio],
   // An example opens in the playground with its Markdown; a Doctor rule's `::correct` and `::incorrect` don't.
   examples: {
     play: (source, tag) => (tag === "example" && playable(source) ? playLink(source) : undefined),

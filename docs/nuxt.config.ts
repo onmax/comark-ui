@@ -47,7 +47,7 @@ export default defineNuxtConfig({
   vitehub: {
     name: "comark-ui",
     host: "cloudflare",
-    // Comments, the editor's sessions in the Content cms preset (server/content.ts), and nothing else use the database.
+    // Only Comments and the editor sessions for the GitHub store use the database.
     database: {
       driver: "cloudflare",
       databaseId: "66cd474e-9408-4af3-bab9-75e06b76f099",

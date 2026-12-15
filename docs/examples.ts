@@ -97,9 +97,10 @@ const examples = splitSource({
 
 /** Every example, in the rail's order: `packageOrder`'s packages, each one's pages, then the recipes. */
 export async function loadExamples(packageOrder: readonly string[]): Promise<Example[]> {
-  const items = await useSource(examples, {
+  const [error, items] = await useSource(examples, {
     rootDir: fileURLToPath(new URL("../", import.meta.url)),
   }).items();
+  if (error) throw error;
   const rank = ({ group, page }: Example) => {
     const name = page.slice(group.length + 1);
     // A page pageOrder doesn't name is a sub-page, listed after its package's page; docs/build.ts checks that page

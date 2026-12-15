@@ -1,6 +1,5 @@
 import { defineContent } from "vite-hub/content";
 import { documents } from "vite-hub/content/collections";
-import cms from "vite-hub/cms";
 import * as v from "valibot";
 import { inTeam } from "./utils/team.ts";
 
@@ -20,16 +19,12 @@ const fields = { title: v.optional(v.string()), description: v.optional(v.string
 
 export default defineContent({
   route: false,
-  extends: [
-    cms,
-    {
-      store: "github",
-      repo: "onmax/comark-ui",
-      publish: "pr",
-      draftBranch: "vitehub/content",
-      root: "",
-    },
-  ],
+  store: {
+    repo: "onmax/comark-ui",
+    publish: "pr",
+    draftBranch: "vitehub/content",
+    root: "",
+  },
   collections: {
     // docs/pages/guide/theming.md is /guide/theming.
     pages: documents({

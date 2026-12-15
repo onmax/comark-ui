@@ -1,12 +1,8 @@
-import { commentsRoleAllows, defineComments } from "vite-hub/comments";
-import { hasConsoleGrant, inTeam } from "./utils/team.ts";
+import { defineComments } from "vite-hub/comments";
+import { inTeam } from "./utils/team.ts";
 
-// Draft previews and published pages share comment threads. Only the team may use Comments, even with a Site Access grant.
+// ViteHub checks each signed page role before calling us. Only a Console member can use email to prove team membership.
 export const comments = defineComments({
-  authorize: ({ user, action }) =>
-    inTeam(user) ||
-    (user?.emailVerified === true &&
-      hasConsoleGrant(user.role) &&
-      inTeam({ email: user.email }) &&
-      commentsRoleAllows(user, action)),
+  authorize: ({ user, console: admitted }) =>
+    inTeam(admitted ? user : { id: user?.id, login: user?.login }),
 });
