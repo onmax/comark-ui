@@ -20,7 +20,7 @@ export default defineAuth(({ env, requestOrigin }) => ({
       overrideUserInfoOnSignIn: true,
     },
   },
-  // The ViteHub Console's Auth section keeps site access as admin() roles, and refuses to open without it.
+  // The Auth section of the Console uses Better Auth's admin plugin to manage app users.
   plugins: [admin()],
   // Where /sign-in sends someone who isn't signed in yet. Back on the site, the session turns comment mode on.
   access: { signIn: { provider: "github" }, afterSignIn: "/" },

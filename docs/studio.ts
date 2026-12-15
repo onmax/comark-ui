@@ -137,8 +137,8 @@ async function studio(node: ElementNode, plugins: () => ComarkPlugin[]) {
   };
   const visit = (node: Node) => {
     if (!isElement(node)) return;
-    if (node[0] === "comark-html" && typeof node[1].html === "string")
-      node[1].html = timed(node[1].html);
+    if (node[0] === "comark-html" && typeof node[1].rendered === "string")
+      node[1].rendered = timed(node[1].rendered);
     childrenOf(node).forEach(visit);
   };
   nodes.forEach(visit);

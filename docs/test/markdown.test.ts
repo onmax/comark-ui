@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createDocsParser } from "@vite-hub/docs/server";
 import security from "comark/plugins/security";
 import { expect, it } from "vite-plus/test";
@@ -30,7 +31,7 @@ it("keeps permitted page images while enforcing the configured policy", async ()
 
 it("keeps rendered quiz citations but strips author-supplied HTML props", async () => {
   const parse = createDocsParser(config);
-  const { nodes } = await parse(`:comark-html{html="untrusted"}
+  const { nodes } = await parse(`:comark-html{html="untrusted" rendered="untrusted"}
 
 ::recall{#lesson}
 When?
@@ -43,9 +44,23 @@ After every task :cite[1].
 1. [Event loops](https://example.com)
 ::`);
   const blocks: unknown[] = [];
-  walk(nodes, (node) => {
-    if (node[0] === "comark-html") blocks.push(node[1].html);
+  walk(nodes, ([tag, { html, rendered }]) => {
+    if (tag !== "comark-html") return;
+    expect(html).toBeUndefined();
+    blocks.push(rendered);
   });
   expect(blocks).not.toContain("untrusted");
   expect(blocks).toContainEqual(expect.stringContaining('id="cso-1-cite-1"'));
+});
+
+it("keeps the timed annotations in the landing page demo", async () => {
+  const parse = createDocsParser(config);
+  const { nodes } = await parse(
+    readFileSync(new URL("../pages/index.md", import.meta.url), "utf8"),
+  );
+  const blocks: unknown[] = [];
+  walk(nodes, ([tag, { rendered }]) => {
+    if (tag === "comark-html") blocks.push(rendered);
+  });
+  expect(blocks).toContainEqual(expect.stringMatching(/data-fixed data-at="\d+"/));
 });
