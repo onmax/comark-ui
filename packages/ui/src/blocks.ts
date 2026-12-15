@@ -3,14 +3,14 @@ import { textContent } from "comark/utils";
 import { type Issue, report } from "../../../shared/issues.ts";
 import { childrenOf, isContent, isElement, walk } from "../../../shared/nodes.ts";
 import { dataOf, propsOf } from "../../../shared/props.ts";
+import { isString } from "../../../shared/text.ts";
 
 function part(node: ElementNode) {
   return { node, children: childrenOf(node), text: textContent(node) };
 }
 
 function linkOf(node: ElementNode): (ReturnType<typeof part> & { href: string }) | undefined {
-  if (node[0] === "a" && typeof node[1].href === "string")
-    return { ...part(node), href: node[1].href };
+  if (node[0] === "a" && isString(node[1].href)) return { ...part(node), href: node[1].href };
   if (node[0] !== "p" && node[0] !== "li") return;
   const content = childrenOf(node).filter(isContent);
   if (content.length === 1 && isElement(content[0])) return linkOf(content[0]);

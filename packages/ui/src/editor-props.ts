@@ -1,3 +1,5 @@
+import { isString } from "../../../shared/text.ts";
+
 type Props = Record<string, unknown>;
 
 /** A string field keeps the spelling in the file, even if a newer schema changed its default. */
@@ -25,8 +27,6 @@ export function readComponentProp(props: Props, name: string, type: string): unk
   if (type === "json") return parsed;
   return isString(parsed) ? parsed : JSON.stringify(parsed);
 }
-
-const isString = (value: unknown): value is string => typeof value === "string";
 
 function parse(text: string): unknown {
   try {

@@ -24,6 +24,9 @@ export const text = (value: unknown): string => scalar(value)?.trim() ?? "";
 /** A prop value as text exactly as written, or empty when it has none. */
 export const rawText = (value: unknown): string => scalar(value) ?? "";
 
+/** Keep an expression as written, without converting a number or a boolean into a string. */
+export const isString = (value: unknown): value is string => typeof value === "string";
+
 /** Text as one line of at most 40 characters, for quoting what an author wrote in an issue. */
 export const clip = (value: string): string => {
   const words = value.trim().replace(/\s+/g, " ");

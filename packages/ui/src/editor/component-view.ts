@@ -19,6 +19,7 @@ import {
 } from "vue";
 import { componentPropName, readComponentProp, writeComponentProp } from "../editor-props.ts";
 import { addStyles } from "../../../../shared/styles.ts";
+import { isString } from "../../../../shared/text.ts";
 
 /** One prop a component takes, as the props panel edits it. */
 export interface ComponentProp {
@@ -69,8 +70,6 @@ export interface ComponentViewOptions {
 }
 
 type Props = Record<string, unknown>;
-
-const isString = (value: unknown): value is string => String(value) === value;
 
 // The text of the field an event came from.
 const valueOf = (event: Event) =>
