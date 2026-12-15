@@ -62,6 +62,15 @@ const idsOf = (file: string) => {
 };
 
 const problems = new Set<string>();
+// The canvas loads its cards after hydration, so their links never appear in index.html.
+const canvas: string = JSON.parse(readFileSync(join(root, "canvas-cards.json"), "utf8"));
+const cards = canvas.match(/<a class="demo-link"[^>]*>/g);
+if (!cards) throw new Error("The landing canvas has no links.");
+for (const path of linksOf(cards.join(""))) {
+  if (!fileOf(path)?.endsWith(".html"))
+    problems.add(`The canvas links to ${path}, which has no prerendered page.`);
+}
+
 for (const file of files) {
   const page = urlOf(file);
   const html = readFileSync(file, "utf8");

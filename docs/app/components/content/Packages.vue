@@ -7,6 +7,7 @@
 // from column to column. Only the cards in view are in the page, cloned from the fetched cards as they come in, at
 // heights known before any is shown. It holds still: it follows a drag and coasts to rest after it, and pans sideways
 // with a trackpad.
+import { script as startCalendar } from "../../../../packages/calendar/src/script.ts";
 import landing from "../../../.generated/landing.json";
 
 type View = "canvas" | "list";
@@ -76,6 +77,8 @@ onMounted(async () => {
   if (!canvas || !viewport.value || !stage.value || !dots.value) return;
   const [port, board, grid] = [viewport.value, stage.value, dots.value];
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  // The calendar builds its week when the card connects, including in the measuring probe.
+  startCalendar();
   const fetched = document.createElement("template");
   fetched.innerHTML = html;
   canvas.prepend(...fetched.content.querySelectorAll("style"));
@@ -698,15 +701,15 @@ const onListFocus = () => {
   zoom: var(--z, 0.82);
 }
 
-.canvas .demo-page :is(p, ul, ol, table, blockquote, pre, figure) {
+.canvas .demo-page :is(p, ul, ol, table, blockquote, pre, figure):not(nav ul) {
   margin: 0 0 0.75rem;
 }
 
-.canvas .demo-page :is(ul, ol) {
+.canvas .demo-page :is(ul, ol):not(nav ul) {
   padding-left: 1.25rem;
 }
 
-.canvas .demo-page ul {
+.canvas .demo-page ul:not(nav ul) {
   list-style: disc;
 }
 
@@ -714,7 +717,7 @@ const onListFocus = () => {
   list-style: decimal;
 }
 
-.canvas .demo-page a {
+.canvas .demo-page a:not([data-file]) {
   color: var(--fg);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -834,6 +837,11 @@ const onListFocus = () => {
 .canvas-viewport * {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Only the week fits a card. The link opens the full example with its reading pane. */
+.canvas .demo-calendar .ccal-pane {
+  display: none;
 }
 
 .canvas .demo-diff {
