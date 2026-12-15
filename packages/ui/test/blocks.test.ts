@@ -1,0 +1,148 @@
+import { parseMarkdown } from "comark";
+import { expect, it } from "vite-plus/test";
+import { defineComponent, h } from "vue";
+import { svelteBundle } from "../../math/test/svelte-bundle.ts";
+import { blocks, readBlock } from "../src/blocks.ts";
+import { createEditorCodec } from "../src/editor.ts";
+import { vueServerRender } from "./vue-server-render.ts";
+
+const markdown = `::field-note{:speaker="authors.0"}
+## **New** routes
+
+Read [the map](/map).
+
+- [Walk](/walk)
+- [Ride](/ride)
+
+> [A note](/note) with *emphasis*.
+
+:::more
+### More routes
+:::
+::
+`;
+
+const notes = blocks({
+  "field-note"({ headings, props, hasSlot, slot, issue }) {
+    if (headings[0]) {
+      if (props.headline) issue("Remove the headline prop and keep the Markdown heading.");
+      slot("headline", headings[0]);
+    } else if (!props.headline && !hasSlot("headline")) issue("Add a Markdown heading.");
+  },
+});
+
+it.each([true, false])("reads direct Markdown with autoUnwrap %s", async (autoUnwrap) => {
+  const { nodes } = await parseMarkdown(markdown, { autoUnwrap });
+  const node = nodes[0];
+  if (!Array.isArray(node) || node[0] !== "field-note") throw new Error("Missing field note");
+  const original = structuredClone(node);
+  const block = readBlock(node);
+  expect(block.headings.map((item) => item.text)).toEqual(["New routes"]);
+  expect(block.links.map(({ href, text }) => [href, text])).toEqual([
+    ["/walk", "Walk"],
+    ["/ride", "Ride"],
+  ]);
+  expect(block.lists[0]?.items.map((item) => item.text)).toEqual(["Walk", "Ride"]);
+  expect(block.quotes[0]?.text).toBe("A note with emphasis.");
+  expect(block.paragraphs[0]?.text).toBe("Read the map.");
+  expect(node).toEqual(original);
+});
+
+it.each([true, false])(
+  "distinguishes a lone link from a sentence with autoUnwrap %s",
+  async (autoUnwrap) => {
+    const links: string[] = [];
+    await parseMarkdown("::note\nRead [more](/more).\n::\n\n::note\n[Map](/map)\n::", {
+      autoUnwrap,
+      plugins: [
+        blocks({
+          note(block) {
+            links.push(...block.links.map((link) => link.href));
+          },
+        }),
+      ],
+    });
+    expect(links).toEqual(["/map"]);
+  },
+);
+
+it("keeps an existing slot and the unclaimed heading", async () => {
+  const doc = await parseMarkdown("::field-note\n## Title\n\n#headline\nExisting\n::", {
+    plugins: [notes],
+  });
+  expect(doc.meta.issues).toEqual([
+    "`::field-note` 1: Use one direct child for the `headline` slot.",
+  ]);
+  expect(doc.nodes[0]).toMatchObject({
+    2: ["h2", expect.anything(), "Title"],
+    3: ["template", { name: "headline" }, "Existing"],
+  });
+});
+
+it("accepts a manual slot and flags two sources for the same title", async () => {
+  const doc = await parseMarkdown(
+    '::field-note\n#headline\nManual\n::\n\n::field-note{headline="Old"}\n## New\n::',
+    { plugins: [notes] },
+  );
+  expect(doc.meta.issues).toEqual([
+    "`::field-note` 2: Remove the headline prop and keep the Markdown heading.",
+  ]);
+});
+
+it("keeps the original binding and reports only the block that needs a heading", async () => {
+  const doc = await parseMarkdown(
+    markdown + '\n::field-note{headline="Legacy"}\n::\n\n::field-note\nIntro.\n::\n',
+    { plugins: [notes] },
+  );
+  expect(doc.nodes[0]).toMatchObject({ 1: { ":speaker": "authors.0" } });
+  expect(doc.meta.issues).toEqual(["`::field-note` 3: Add a Markdown heading."]);
+  expect(doc.meta.issueRules).toEqual({
+    "`::field-note` 3: Add a Markdown heading.": "comark/plugin-issue",
+  });
+});
+
+it("edits Markdown and derives the slots again after saving", async () => {
+  const codec = createEditorCodec({ plugins: [notes] });
+  const doc = await codec.fromMarkdown(markdown);
+  const title = doc.content?.[0]?.content?.[0];
+  expect(title?.type).toBe("heading");
+  const word = title?.content?.[0];
+  if (!word) throw new Error("Missing title");
+  word.text = "Old";
+  const saved = await codec.toMarkdown(doc);
+  expect(saved).toBe(markdown.replace("New", "Old"));
+  expect(await codec.verify(saved)).toMatchObject({ writable: true });
+  const page = await parseMarkdown(saved, { plugins: [notes] });
+  expect(page.nodes[0]).toMatchObject({
+    2: ["template", { name: "headline" }, ["strong", {}, "Old"], " routes"],
+  });
+});
+
+it("renders each rich part once in Vue and Svelte", async () => {
+  const source =
+    "---\nauthors:\n  - Ada\n---\n\n" + markdown.replace("authors.0", "frontmatter.authors.0");
+  const doc = await parseMarkdown(source, { plugins: [notes] });
+  const FieldNote = defineComponent({
+    props: { speaker: String },
+    setup:
+      (props, { slots }) =>
+      () =>
+        h("section", [h("h2", slots.headline?.()), slots.default?.(), h("footer", props.speaker)]),
+  });
+  const code = await svelteBundle(
+    new URL("./fixtures/block-server.ts", import.meta.url).href,
+    "server",
+  );
+  const { render } = await import(
+    /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  );
+  for (const html of [await vueServerRender(doc, { "field-note": FieldNote }), render(doc)]) {
+    const body = html.replace(/<!--.*?-->/g, "");
+    expect(body).toContain("<h2><strong>New</strong> routes</h2>");
+    expect(body.match(/New/g)).toHaveLength(1);
+    expect(body).toContain('href="/walk"');
+    expect(body).toContain("<em>emphasis</em>");
+    expect(body).toContain("More routes");
+    expect(body).toContain("<footer>Ada</footer>");
+  }
+});
