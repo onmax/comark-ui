@@ -44,7 +44,7 @@ Pass the parts, and `streaming` for the message still arriving. While it streams
 
 ```vue
 <script setup lang="ts">
-import { MessageParts } from "comark-chat/vue";
+import { MessageParts } from "comark-ui/chat/vue";
 import comarkUi from "comark-ui/vue";
 
 const { plugins, components } = comarkUi();
@@ -96,6 +96,10 @@ Use `read()` from `comark-chat` to build your own renderer. It returns the block
 A tool's `status` is `running`, `waiting` for the user's approval, `error`, or `done`. Its title is the part's `title` when it has one. Otherwise it's the tool's name with dashes and underscores as spaces, or a dynamic tool's `toolName`. Values show as JSON. A cyclic one shows `[Circular]`, and one that throws shows `[Value cannot be shown]`. Only http and https URLs, and a named file's data URL, get a link. Images load only from http and https URLs, URLs relative to the page such as `/uploads/a.png`, data image URLs, and blob URLs.
 
 ### Package
+
+If you use `comark-ui`, import `MessageParts` from `comark-ui/chat/vue`, `comark-ui/chat/react`, or `comark-ui/chat/svelte` with the matching Comark renderer installed. For server rendering, import `comark-ui/chat/style.css`. The document preset leaves chat styles out.
+
+For chat alone:
 
 ```sh
 pnpm add comark-chat @comark/vue

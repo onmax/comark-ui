@@ -145,7 +145,7 @@ Put a tag, a placeholder, or a generic type named in prose in backticks: `<a>`, 
 
 | To show | Use | Reference |
 | --- | --- | --- |
-| An AI SDK chat message, with its reasoning, tool calls, sources, and files | `MessageParts` from `comark-chat` | [chat](references/chat.md) |
+| An AI SDK chat message, with its reasoning, tool calls, sources, and files | `MessageParts` from `comark-ui/chat/vue`, `/react`, or `/svelte` | [chat](references/chat.md) |
 
 ## Marks
 
