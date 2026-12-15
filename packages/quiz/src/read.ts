@@ -1,6 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import type { QuizLabels } from "./labels.ts";
+import { isPollPreview } from "./option.ts";
 import { hash, scalar, text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { propsOf, type Data } from "../../../shared/props.ts";
@@ -510,9 +511,17 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       wrap(
         "quiz-options",
         order.map((option) => {
+          // The written label still identifies the vote, even when the reader sees the full reply.
+          const expand =
+            kind === "poll" &&
+            option.rationale.length > 0 &&
+            !option.label.some(isElement) &&
+            option.rationale.every(isInline) &&
+            isPollPreview(option.text, words(option.rationale));
           const parts = option.picture ? [wrap("quiz-picture", [option.picture])] : [];
-          parts.push(wrap("quiz-label", option.label));
-          if (option.rationale.length) parts.push(wrap("quiz-rationale", option.rationale));
+          parts.push(wrap("quiz-label", expand ? breakLines(option.rationale) : option.label));
+          if (option.rationale.length && !expand)
+            parts.push(wrap("quiz-rationale", option.rationale));
           const row = wrap("quiz-option", parts, { key: option.key });
           if (kind === "question" && option.correct) row[1].correct = "true";
           if (kind === "poll" && option.recommended !== undefined)
