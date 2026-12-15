@@ -149,6 +149,15 @@ function breakLines(nodes: Node[]): Node[] {
   });
 }
 
+// Keep the written label for the vote key. Inside the label, a blank line separates paragraphs.
+function fullReply({ label, text, rationale }: Option) {
+  if (!rationale.length || label.some(isElement)) return;
+  const reply = rationale.flatMap((node, at): Node[] =>
+    isElement(node) && node[0] === "p" ? [...(at ? ["\n\n"] : []), ...childrenOf(node)] : [node],
+  );
+  if (reply.every(isInline) && isPollPreview(text, words(reply))) return breakLines(reply);
+}
+
 // Comark puts attributes after an item's text on its `li` or the paragraph with the checkbox.
 function recommendedOf(item: ElementNode, paragraph?: ElementNode): string | undefined {
   const value =
@@ -511,16 +520,10 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       wrap(
         "quiz-options",
         order.map((option) => {
-          // The written label still identifies the vote, even when the reader sees the full reply.
-          const expand =
-            kind === "poll" &&
-            option.rationale.length > 0 &&
-            !option.label.some(isElement) &&
-            option.rationale.every(isInline) &&
-            isPollPreview(option.text, words(option.rationale));
+          const reply = kind === "poll" ? fullReply(option) : undefined;
           const parts = option.picture ? [wrap("quiz-picture", [option.picture])] : [];
-          parts.push(wrap("quiz-label", expand ? breakLines(option.rationale) : option.label));
-          if (option.rationale.length && !expand)
+          parts.push(wrap("quiz-label", reply ?? option.label));
+          if (option.rationale.length && !reply)
             parts.push(wrap("quiz-rationale", option.rationale));
           const row = wrap("quiz-option", parts, { key: option.key });
           if (kind === "question" && option.correct) row[1].correct = "true";

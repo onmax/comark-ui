@@ -291,7 +291,14 @@ describe("::poll", () => {
       expect(rows(html)[0]).toEqual({ ...rows(before.html)[0], label: reply });
       expect(html).toContain("<strong>day</strong>");
       expect(html.split(start)).toHaveLength(2);
-      expect(html).toContain('data-recommended="Recommended"');
+
+      const paragraphs = await poll(`\n  > ${reply}\n  >\n  > Send the results to **everyone**.`);
+      expect(rows(paragraphs.html)[0]!.key).toBe(rows(before.html)[0]!.key);
+      expect(paragraphs.html).toContain(
+        `${reply}<br><br>Send the results to <strong>everyone</strong>.`,
+      );
+      expect(paragraphs.html.split(start)).toHaveLength(2);
+      expect(paragraphs.html).toContain('data-recommended="Recommended"');
     }
   });
 
