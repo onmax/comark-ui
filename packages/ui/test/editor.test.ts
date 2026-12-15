@@ -341,6 +341,34 @@ describe("the docs examples", async () => {
 describe("createEditorCodec", () => {
   const codec = createEditorCodec();
 
+  it.each([
+    ["shared links", "[Walk][trail] and [Hike][trail]\n\n[trail]: /walk\n"],
+    ["an image", "![Map][trail]\n\n[trail]: /map.png\n"],
+    ["a component", "::note\n[Walk][trail]\n\n[trail]: /walk\n::\n"],
+    ["an unused definition", "[trail]: /walk\n"],
+  ])("opens %s read-only when a save would drop a link definition", async (_, body) => {
+    expect(await codec.verify(body)).toEqual({ writable: false });
+  });
+
+  it("keeps inline links and bindings editable while another parse reads a definition", async () => {
+    const body = '::note{:speaker="frontmatter.authors.0"}\n[Walk](/walk)\n::\n';
+    const linked = body.replace("[Walk](/walk)", "[Walk][trail]") + "\n[trail]: /walk\n";
+    expect(
+      await Promise.all([codec.verify(body), codec.verify(linked), codec.verify(body)]),
+    ).toEqual([
+      { writable: true, canonical: body },
+      { writable: false },
+      { writable: true, canonical: body },
+    ]);
+  });
+
+  it.each([
+    ["code", "```md\n[trail]: /walk\n```\n"],
+    ["a footnote", "See the map[^trail].\n\n[^trail]: /walk\n"],
+  ])("does not mistake %s for a link definition", async (_, body) => {
+    expect(await codec.verify(body)).toEqual({ writable: true, canonical: body });
+  });
+
   it("reads and writes a room's body", async () => {
     const doc = await codec.fromMarkdown("# Title\n\n- [x] Done\n");
     expect(await codec.toMarkdown(doc)).toBe("# Title\n\n- [x] Done\n");

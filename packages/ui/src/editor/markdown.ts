@@ -750,7 +750,7 @@ export async function fromMarkdown(
 ): Promise<EditorDocument> {
   const options = readOptionsFor(page);
   const tree = await parseMarkdown(markdown, options);
-  const reading: Reading = { lossy: false, looseLists: new Set() };
+  const reading: Reading = { lossy: tree.meta.hasLinkDefinitions === true, looseLists: new Set() };
   const wrapped = lists(tree.nodes);
   let list = wrapped.next();
   if (!list.done) {

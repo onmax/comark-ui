@@ -56,6 +56,22 @@ const footnoteMarkers = defineComarkPlugin(() => ({
   markdownItPlugins: footnotes().markdownItPlugins,
 }));
 
+// Markdown resolves references before Comark builds the tree. A save would duplicate their URLs
+// and drop the definitions. Each parse has its own token list, even when it shares the parser.
+const withDefinitions = new WeakSet<Token[]>();
+const linkDefinitions = defineComarkPlugin(() => ({
+  name: "editor-link-definitions",
+  markdownItPlugins: [
+    (md: MarkdownExit) =>
+      md.core.ruler.push("editor_link_definitions", ({ env, tokens }) => {
+        if (env.references) withDefinitions.add(tokens);
+      }),
+  ],
+  post({ tree, tokens }) {
+    tree.meta.hasLinkDefinitions = withDefinitions.has(tokens);
+  },
+}));
+
 // Comark's alert plugin reads a callout's title into its first paragraph, so the title couldn't be told from a first
 // line. Without it, `> [!NOTE] Title` stays a quote that opens with a `[!NOTE]` span and writes back unchanged.
 const noAlert = defineComarkPlugin(() => ({ name: "alert" }));
@@ -89,5 +105,6 @@ export const syntax = [
   deflist(),
   cjk(),
   footnoteMarkers(),
+  linkDefinitions(),
   shorthands(),
 ];
