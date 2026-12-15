@@ -123,6 +123,7 @@ const ComponentView = defineComponent({
     // `isEditable` isn't reactive, so the panel reads it each time it opens.
     const editable = ref(props.editor.isEditable);
     const adding = ref({ key: "", value: "" });
+    const editing = ref<{ field: string; prop: string }>();
     // JSON commits on change, so document transactions must leave even an incomplete draft intact.
     const drafts = ref(new Map<string, string>());
 
@@ -164,8 +165,12 @@ const ComponentView = defineComponent({
       const html = current.$ instanceof Object;
       const info = options.components?.[name];
       const schema = info?.props ?? {};
-      const typed = Object.entries(schema).map(([name, spec]) => ({
-        prop: componentPropName(current, name, spec.type ?? "string"),
+      const typed = Object.entries(schema).map(([field, spec]) => ({
+        field,
+        prop:
+          editing.value?.field === field
+            ? editing.value.prop
+            : componentPropName(current, field, spec.type ?? "string"),
         spec,
       }));
       const rest = Object.keys(current).filter(
@@ -173,7 +178,7 @@ const ComponentView = defineComponent({
       );
       const can = editable.value;
 
-      function typedField({ prop, spec }: (typeof typed)[number]) {
+      function typedField({ field, prop, spec }: (typeof typed)[number]) {
         const type = spec.type ?? "string";
         const value = readComponentProp(current, prop, type);
         const fieldId = `${id}-${prop}`;
@@ -250,7 +255,11 @@ const ComponentView = defineComponent({
             disabled: !can,
             onInput: (event: Event) => {
               const text = valueOf(event);
+              if (type === "string") editing.value = { field, prop };
               update(text === "" ? undefined : type === "number" ? Number(text) : text);
+            },
+            onBlur: () => {
+              editing.value = undefined;
             },
           });
         const label = h("label", { for: fieldId }, spec.label ?? prop);

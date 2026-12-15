@@ -182,6 +182,9 @@ const two = 2;
       expect(panel.querySelector(".cev-raw")).toBeNull();
       const speaker = field<HTMLInputElement>(panel, stored);
       expect(speaker.value).toBe(old);
+      type(speaker, "");
+      await nextTick();
+      await vi.waitFor(() => expect(markdown.value).not.toContain("speaker"));
       type(speaker, next);
       await vi.waitFor(() => expect(markdown.value).toContain(`::note{${stored}="${next}"}`));
     },
