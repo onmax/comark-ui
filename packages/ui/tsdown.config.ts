@@ -78,11 +78,13 @@ export default definePackage({
   minify: true,
   entry: [
     "src/index.ts",
+    "src/blocks.ts",
     "src/chat-react.ts",
     "src/chat-svelte.ts",
     "src/chat-vue.ts",
     "src/client.ts",
     "src/editor.ts",
+    "src/editor-props.ts",
     "src/editor-vue.ts",
     "src/highlighter.ts",
     "src/html.ts",

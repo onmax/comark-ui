@@ -18,6 +18,46 @@ import comarkUi from "comark-ui/html";
 const render = createHtmlRenderer(comarkUi());
 ```
 
+## Read a component's Markdown
+
+Keep settings on the fence. Write the text as Markdown so a person can select it in an editor and an agent can change the same line in the file.
+
+Use `blocks` when you parse the page. Each callback sees one matching component. It can move the contents of a direct child into a named slot and leave the other children in order.
+
+```ts
+import { parseMarkdown } from "comark";
+import { blocks } from "comark-ui/blocks";
+
+const markdown = `::field-note{tone="quiet"}
+## **New** routes
+
+Read [the map](/map).
+
+- [Walk](/walk)
+- [Ride](/ride)
+
+> Leave before *noon*.
+::
+`;
+
+const notes = blocks({
+  "field-note"({ headings, props, hasSlot, slot, issue }) {
+    if (headings[0]) {
+      if (props.headline) issue("Remove the headline prop and keep the Markdown heading.");
+      slot("headline", headings[0]);
+    } else if (!props.headline && !hasSlot("headline")) issue("Add a Markdown heading.");
+  },
+});
+
+const page = await parseMarkdown(markdown, { plugins: [notes] });
+```
+
+In Vue, render `<h2><slot name="headline" /></h2><slot />`. In Svelte, take `headline` and `children` from `$props()` and render `<h2>{@render headline?.()}</h2>{@render children?.()}`. Both keep the bold word. An existing named slot stays in place. Check `page.meta.issues` for conflicts and missing headings. Save the original Markdown with the editor codec. The slots belong to the rendered page.
+
+If you only need data, call `readBlock(node)` on a Comark element. It leaves the element intact. Both APIs give you `headings`, `paragraphs`, `quotes`, `lists` with `items`, and `links` with `href`. Each part has its original `node`, its rich `children`, and plain `text`. Only links that stand alone count. The example returns Walk and Ride and leaves the map link in its sentence. With `autoUnwrap` on, Comark can unwrap a lone paragraph. Use `autoUnwrap: false` when you need that paragraph's wrapper.
+
+For custom editor fields, import `readComponentProp` and `writeComponentProp` from `comark-ui/editor/props`. A string field named `:speaker` edits the reference in `:speaker="frontmatter.authors.0"`. A field named `speaker` writes a literal. Pass `undefined` to remove the prop.
+
 ## Options
 
 Every plugin is on but `include`. Pass `false` to turn one off, which drops its components too, or an object to pass it options:

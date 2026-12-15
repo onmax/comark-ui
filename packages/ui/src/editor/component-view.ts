@@ -17,6 +17,7 @@ import {
   type VNode,
   type VNodeChild,
 } from "vue";
+import { componentPropName, readComponentProp, writeComponentProp } from "../editor-props.ts";
 import { addStyles } from "../../../../shared/styles.ts";
 
 /** One prop a component takes, as the props panel edits it. */
@@ -69,50 +70,7 @@ export interface ComponentViewOptions {
 
 type Props = Record<string, unknown>;
 
-// Comark keeps `name="text"` as text under `name`, and `:name="value"` under `:name`, as text for a number or a boolean
-// and parsed for an object or an array.
-function readProp(props: Props, name: string, type: string): unknown {
-  if (Object.hasOwn(props, name)) {
-    const value = props[name];
-    if (type === "boolean") return value !== "false";
-    if (type === "number") return value === "" ? undefined : Number(value);
-    return value;
-  }
-  const bound = props[`:${name}`];
-  if (bound === undefined) return undefined;
-  const parsed = isString(bound) ? parse(bound) : bound;
-  if (type === "boolean") return parsed === true || parsed === "true";
-  if (type === "number") return Number(parsed);
-  if (type === "json") return parsed;
-  return isString(parsed) ? parsed : JSON.stringify(parsed);
-}
-
 const isString = (value: unknown): value is string => String(value) === value;
-
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-// Writes `value` in place of the prop under either key, keeping the props' order. Strings go under `name`, every
-// other value under `:name` as JSON text, which Comark writes on one line, inline components included.
-function writeProp(props: Props, name: string, value: unknown): Props | undefined {
-  const key = value === undefined || isString(value) ? name : `:${name}`;
-  const next: Props = {};
-  let placed = value === undefined;
-  for (const [current, old] of Object.entries(props)) {
-    if (current !== name && current !== `:${name}`) next[current] = old;
-    else if (!placed) {
-      next[key] = isString(value) ? value : JSON.stringify(value);
-      placed = true;
-    }
-  }
-  if (!placed) next[key] = isString(value) ? value : JSON.stringify(value);
-  return Object.keys(next).length ? next : undefined;
-}
 
 // The text of the field an event came from.
 const valueOf = (event: Event) =>
@@ -207,18 +165,21 @@ const ComponentView = defineComponent({
       const html = current.$ instanceof Object;
       const info = options.components?.[name];
       const schema = info?.props ?? {};
-      const typed = Object.keys(schema);
+      const typed = Object.entries(schema).map(([name, spec]) => ({
+        prop: componentPropName(current, name, spec.type ?? "string"),
+        spec,
+      }));
       const rest = Object.keys(current).filter(
-        (key) => key !== "$" && !typed.includes(key.replace(/^:/, "")),
+        (key) => key !== "$" && !typed.some(({ prop }) => prop === key || `:${prop}` === key),
       );
       const can = editable.value;
 
-      function typedField(prop: string) {
-        const spec = schema[prop]!;
+      function typedField({ prop, spec }: (typeof typed)[number]) {
         const type = spec.type ?? "string";
-        const value = readProp(current, prop, type);
+        const value = readComponentProp(current, prop, type);
         const fieldId = `${id}-${prop}`;
-        const update = (next: unknown) => setProps((current) => writeProp(current, prop, next));
+        const update = (next: unknown) =>
+          setProps((current) => writeComponentProp(current, prop, next));
         const custom = options.field?.({
           component: name,
           name: prop,
@@ -321,7 +282,9 @@ const ComponentView = defineComponent({
                   class: "cev-remove",
                   "aria-label": `Remove ${key}`,
                   onClick: () =>
-                    setProps((current) => writeProp(current, key.replace(/^:/, ""), undefined)),
+                    setProps((current) =>
+                      writeComponentProp(current, key.replace(/^:/, ""), undefined),
+                    ),
                 },
                 "×",
               )
@@ -340,7 +303,8 @@ const ComponentView = defineComponent({
                 if (!/^:?[\w-]+$/.test(key) || key.replace(/^:/, "") === "$") return;
                 const value = adding.value.value;
                 setProps((current) => {
-                  const without = writeProp(current, key.replace(/^:/, ""), undefined) ?? {};
+                  const without =
+                    writeComponentProp(current, key.replace(/^:/, ""), undefined) ?? {};
                   return { ...without, [key]: value };
                 });
                 adding.value = { key: "", value: "" };
@@ -391,8 +355,8 @@ const ComponentView = defineComponent({
         ],
       );
       const summary = [
-        ...typed.flatMap((prop) => {
-          const value = readProp(current, prop, schema[prop]!.type ?? "string");
+        ...typed.flatMap(({ prop, spec }) => {
+          const value = readComponentProp(current, prop, spec.type ?? "string");
           return value === undefined ? [] : [`${prop}=${shown(value)}`];
         }),
         ...rest.map((key) => `${key}=${shown(current[key])}`),

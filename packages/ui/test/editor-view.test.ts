@@ -157,6 +157,36 @@ const two = 2;
     expect(markdown.value).not.toContain(":value=");
   });
 
+  it("edits a binding once and keeps the reference on the fence", async () => {
+    const { markdown, host } = await mount('::note{:speaker="authors.0"}\nFirst\n::\n', {
+      components: { note: { props: { ":speaker": { label: "Speaker" } } } },
+    });
+    const panel = panelOf(host, "note");
+    expect(panel.querySelector(".cev-raw")).toBeNull();
+    const speaker = field<HTMLInputElement>(panel, "Speaker");
+    expect(speaker.value).toBe("authors.0");
+    type(speaker, "authors.1");
+    await vi.waitFor(() => expect(markdown.value).toContain('::note{:speaker="authors.1"}'));
+  });
+
+  it.each([
+    ["speaker", ":speaker", "Ada", "Sam"],
+    [":speaker", "speaker", "authors.0", "authors.1"],
+  ])(
+    "keeps the stored spelling %s after the schema changes",
+    async (stored, fieldName, old, next) => {
+      const { markdown, host } = await mount(`::note{${stored}="${old}"}\nFirst\n::\n`, {
+        components: { note: { props: { [fieldName]: { type: "string" } } } },
+      });
+      const panel = panelOf(host, "note");
+      expect(panel.querySelector(".cev-raw")).toBeNull();
+      const speaker = field<HTMLInputElement>(panel, stored);
+      expect(speaker.value).toBe(old);
+      type(speaker, next);
+      await vi.waitFor(() => expect(markdown.value).toContain(`::note{${stored}="${next}"}`));
+    },
+  );
+
   it("edits typed props, and writes them as Comark does", async () => {
     const { markdown, host } = await mount(nested, {
       components: {

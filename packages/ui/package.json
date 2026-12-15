@@ -28,12 +28,14 @@
   ],
   "exports": {
     ".": "./dist/index.mjs",
+    "./blocks": "./dist/blocks.mjs",
     "./chat/react": "./dist/chat-react.mjs",
     "./chat/svelte": "./dist/chat-svelte.mjs",
     "./chat/vue": "./dist/chat-vue.mjs",
     "./chat/style.css": "./dist/chat.css",
     "./client": "./dist/client.mjs",
     "./editor": "./dist/editor.mjs",
+    "./editor/props": "./dist/editor-props.mjs",
     "./editor/vue": "./dist/editor-vue.mjs",
     "./html": "./dist/html.mjs",
     "./html/vue": "./dist/html-vue.mjs",
@@ -124,6 +126,7 @@
   "devDependencies": {
     "@comark/html": "catalog:",
     "@comark/react": "catalog:",
+    "@comark/svelte": "catalog:",
     "@comark/vue": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-image": "catalog:",
