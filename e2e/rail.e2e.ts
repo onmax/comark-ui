@@ -148,6 +148,30 @@ test("beside a carousel whose slides run into the room, the outline keeps a colu
   expect(nav.right).toBeLessThanOrEqual(edge - 24);
 });
 
+test("wrapping a paragraph keeps the outline column in place", async ({ page }) => {
+  await open(page, 1440, { room: true, extra: carousel });
+  await expect(page.locator(".cto-rail")).toBeVisible();
+  expect(await reserved(page)).toBe(true);
+  const changes = await page.evaluate(async () => {
+    const frame = () => new Promise(requestAnimationFrame);
+    await frame();
+    await frame();
+    let changes = 0;
+    const observer = new MutationObserver((records) => (changes += records.length));
+    observer.observe(document.documentElement, { attributeFilter: ["data-comark-rail"] });
+    const paragraph = document.querySelector("main > p")!;
+    paragraph.append("Another line of text. ".repeat(20));
+    await frame();
+    await frame();
+    await frame();
+    observer.disconnect();
+    return changes;
+  });
+  expect(changes).toBe(0);
+  await page.locator("main").evaluate((main) => (main.style.width = "70rem"));
+  await expect(page.locator(".cto-rail")).toBeHidden();
+});
+
 test("reserving the rail cannot clip a two-slide carousel when room goes negative", async ({
   page,
 }) => {
