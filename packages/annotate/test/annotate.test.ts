@@ -315,9 +315,7 @@ describe("comark-annotate", () => {
       `::screenshot{src="a.png" alt="A"}\n:::annotation{x=10 y=10 w=10 h=10}\nNote\n:::\n::\n\n${compare}`,
     );
     expect(
-      html.match(
-        /<button type="button" class="ca-copy" aria-label="Copy the screenshot with its marks"/g,
-      ),
+      html.match(/<button type="button" class="ca-copy" aria-label="Copy the screenshot"/g),
     ).toHaveLength(3);
     // In the frame, after the marks, so it sits on the image's corner.
     expect(html).toMatch(

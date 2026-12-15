@@ -20,7 +20,7 @@ Extra filters collapse into **+2 filters**.
 
 - Each [`annotation`](/annotate/components/annotation) inside it draws one mark and its note.
 - A click anywhere on the screenshot zooms it, with its notes beside it.
-- The Copy button copies it as a PNG with its marks and notes drawn in.
+- Copy saves the screenshot to the clipboard as a PNG with its marks and notes by default.
 - The Hide marks toggle beside it hides the marks and arrows, so readers can see what's under them.
 - Zoomed, both move into the header beside Close, so neither covers the image.
 - Hovering a mark or its note fades the other marks.
@@ -151,7 +151,7 @@ The search and filters it exports.
 
 ### Copy a screenshot
 
-Press a screenshot's Copy button, or focus it and press Ctrl+C or ⌘C, to copy a PNG with its marks and notes drawn in. The browser's own Copy Image gives the same PNG once the pointer has been over the screenshot.
+Press a screenshot's Copy button, or focus it and press Ctrl+C or ⌘C, to copy a PNG with its marks and notes drawn in. Turn on Hide marks to copy just the image, without marks, arrows or notes. This works in the zoomed view too. The browser's Copy Image follows the same setting once you hover over the screenshot.
 
 Copying needs setup in two cases:
 
@@ -162,7 +162,7 @@ Copying needs setup in two cases:
 
 The image keeps its `alt` text. Each numbered mark is an image named by its number and note, such as "Annotation 1: Extra filters collapse into +2 filters." A side note's mark is named "Side note:" and its note. The arrows are hidden from screen readers.
 
-The image is one tab stop that opens the [zoomed view](/zoom). The Copy button is labelled "Copy the screenshot with its marks", and a status announces "Copied" once the PNG is on the clipboard. The Hide marks toggle is a checkbox labelled "Hide marks", and works without the script.
+The image is one tab stop that opens the [zoomed view](/zoom). The Copy button is labelled "Copy the screenshot", and a status announces "Copied" once the PNG is on the clipboard. The Hide marks toggle is a checkbox labelled "Hide marks", and works without the script.
 
 ### Keyboard interactions
 
@@ -170,7 +170,7 @@ The image is one tab stop that opens the [zoomed view](/zoom). The Copy button i
 | --- | --- |
 | `Enter`, `Space` | Opens the focused screenshot in the zoomed view. |
 | `Escape` | Closes the zoomed view. |
-| `Ctrl+C`, `⌘C` | Copies the focused or zoomed screenshot with its marks, unless text is selected. |
+| `Ctrl+C`, `⌘C` | Copies the focused or zoomed screenshot using the current Hide marks setting, unless text is selected. |
 
 ## API
 

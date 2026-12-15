@@ -40,7 +40,7 @@ Moon phase and vibes don't fit, so the toolbar wraps onto a second row.
 
 Coordinates are percentages of the image, written as numbers without `%`. Marks are `box`, `circle`, `underline`, `line`, `highlight`, `bracket`, `cross`, and `check`. Colors are `blue` (default), `red`, `amber`, `green`, `gray`, or a 3- or 6-digit hex. Add `side="left"`, `side="right"`, or `side="top"` to put a note beside or above the image with a hand-drawn arrow, and `mark="none"` to let the arrow do the pointing. `::compare{mode="slider"}` lays the two screenshots over each other with a divider the reader drags.
 
-A screenshot's Copy button, or Ctrl+C or ⌘C while it's focused, copies it as a PNG with its marks and notes. An image from another origin needs CORS headers for that, and an iframe needs `allow="clipboard-write"`. Side notes and labels are handwritten in Caveat, inlined with the styles. Set `--ca-note-font: inherit` for the page font.
+A screenshot's Copy button, or Ctrl+C or ⌘C while it's focused, copies it as a PNG with its marks and notes. Turn on Hide marks to copy just the image. An image from another origin needs CORS headers for that, and an iframe needs `allow="clipboard-write"`. Side notes and labels are handwritten in Caveat, inlined with the styles. Set `--ca-note-font: inherit` for the page font.
 
 The plugin adds every problem to `meta.issues`, one sentence each naming the block and the fix, so a host can reject a document before publishing it.
 

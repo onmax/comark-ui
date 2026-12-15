@@ -147,7 +147,7 @@ Week 15 is missing for the pigeons.
 
 - Hover a mark to highlight its note, or a note to highlight its mark.
 - Click a screenshot to zoom it, with its notes beside it.
-- Copy a screenshot as a PNG with its marks and notes drawn in.
+- Copy a screenshot as a PNG with or without annotations.
 - Compare two screenshots side by side, or one over the other with a slider.
 - It all reads the same without a script.
 - [zoom](/zoom) and [carousel](/carousel) come with the package.
@@ -182,7 +182,7 @@ Use [`compare`](/annotate/components/compare) to show two screenshots side by si
 
 ### Share a screenshot
 
-The Copy button copies a screenshot as a PNG with its marks and notes. The [screenshot page](/annotate/components/screenshot#copy-a-screenshot) has the keys and the setup some pages need.
+Copy includes the marks and notes by default. Turn on Hide marks to copy the image alone. The [screenshot page](/annotate/components/screenshot#copy-a-screenshot) has the keys and the setup some pages need.
 
 ### Side notes
 
