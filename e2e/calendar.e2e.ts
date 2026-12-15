@@ -88,3 +88,19 @@ test("without scripts every event and its links are visible", async ({ page }) =
   await expect(page.getByRole("link", { name: "Print" })).toBeVisible();
   await expect(page.locator('[data-quiz-id="print-choice"]')).toHaveCount(1);
 });
+
+test("opening and following a link scrolls the referenced week into view", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-17T06:00:00Z"));
+  const body = await render(week);
+  await page.route("**/weeks/", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><a href="#proof">View proof</a>
+        <main style="margin-top:200vh">${body}</main>`,
+    }),
+  );
+  await page.goto("/weeks/#cover");
+  await expect(page.locator("#cover")).toBeInViewport();
+  await page.getByText("View proof").click();
+  await expect(page.locator("#proof")).toBeInViewport();
+});

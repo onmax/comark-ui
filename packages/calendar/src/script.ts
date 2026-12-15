@@ -29,6 +29,16 @@ export function script() {
     el.dataset.tone = states.get(status.toLowerCase()) ?? "neutral";
     return el;
   }
+  // The parser can connect the calendar before the browser assigns :target.
+  function fragment() {
+    const id = location.hash.slice(1);
+    if (!id) return null;
+    try {
+      return document.getElementById(decodeURIComponent(id));
+    } catch {
+      return document.getElementById(id);
+    }
+  }
   function setup(root: HTMLElement) {
     const layout = root.querySelector<HTMLElement>(":scope > .ccal-layout")!;
     const es = root.lang === "es";
@@ -208,8 +218,7 @@ export function script() {
       return !!item;
     }
     root.addEventListener("comark:reveal", (event) => reveal(event.target));
-    if (!reveal(document.querySelector(":target")))
-      show(monday(today) >= first && monday(today) <= last ? today : first);
+    if (!reveal(fragment())) show(monday(today) >= first && monday(today) <= last ? today : first);
   }
   if (customElements.get("comark-calendar-end")) return;
   customElements.define(
@@ -221,9 +230,10 @@ export function script() {
       }
     },
   );
-  window.addEventListener("hashchange", () =>
-    document
-      .querySelector(":target")
-      ?.dispatchEvent(new CustomEvent("comark:reveal", { bubbles: true })),
-  );
+  window.addEventListener("hashchange", () => {
+    const target = fragment();
+    if (!target?.closest(".ccal-event")) return;
+    target.dispatchEvent(new CustomEvent("comark:reveal", { bubbles: true }));
+    target.scrollIntoView();
+  });
 }
