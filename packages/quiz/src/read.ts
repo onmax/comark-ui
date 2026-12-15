@@ -1,6 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import type { QuizLabels } from "./labels.ts";
+import { isPollPreview } from "./option.ts";
 import { hash, scalar, text, clip } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { propsOf, type Data } from "../../../shared/props.ts";
@@ -146,6 +147,15 @@ function breakLines(nodes: Node[]): Node[] {
     if (line === undefined) return [node];
     return line.split("\n").flatMap((part, at) => (at ? [["br", {}], part] : [part]));
   });
+}
+
+// Keep the written label for the vote key. Inside the label, a blank line separates paragraphs.
+function fullReply({ label, text, rationale }: Option) {
+  if (!rationale.length || label.some(isElement)) return;
+  const reply = rationale.flatMap((node, at): Node[] =>
+    isElement(node) && node[0] === "p" ? [...(at ? ["\n\n"] : []), ...childrenOf(node)] : [node],
+  );
+  if (reply.every(isInline) && isPollPreview(text, words(reply))) return breakLines(reply);
 }
 
 // Comark puts attributes after an item's text on its `li` or the paragraph with the checkbox.
@@ -510,9 +520,11 @@ function quiz(node: ElementNode, kind: Kind, walk: Walk): string {
       wrap(
         "quiz-options",
         order.map((option) => {
+          const reply = kind === "poll" ? fullReply(option) : undefined;
           const parts = option.picture ? [wrap("quiz-picture", [option.picture])] : [];
-          parts.push(wrap("quiz-label", option.label));
-          if (option.rationale.length) parts.push(wrap("quiz-rationale", option.rationale));
+          parts.push(wrap("quiz-label", reply ?? option.label));
+          if (option.rationale.length && !reply)
+            parts.push(wrap("quiz-rationale", option.rationale));
           const row = wrap("quiz-option", parts, { key: option.key });
           if (kind === "question" && option.correct) row[1].correct = "true";
           if (kind === "poll" && option.recommended !== undefined)

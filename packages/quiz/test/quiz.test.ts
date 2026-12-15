@@ -274,6 +274,42 @@ describe("::poll", () => {
     expect(html.match(/data-recommended/g)).toHaveLength(1);
   });
 
+  it("shows a clipped reply once in rows and cards without changing its vote key", async () => {
+    const start = "We can run the short jobs first and keep one machine free for longer builds";
+    const reply = start + " during the day.";
+    for (const [layout, end] of [
+      ["", "…"],
+      [" columns=2", "..."],
+    ]) {
+      const poll = (detail: string) =>
+        run(
+          `::poll{#reply${layout}}\nWhich reply?\n\n- [ ] ${start}${end} {recommended}${detail}\n- [ ] Skip\n::`,
+        );
+      const before = await poll("");
+      const { html, issues } = await poll(`\n  > ${start} during the **day**.`);
+      expect(issues).toEqual([]);
+      expect(rows(html)[0]).toEqual({ ...rows(before.html)[0], label: reply });
+      expect(html).toContain("<strong>day</strong>");
+      expect(html.split(start)).toHaveLength(2);
+
+      const paragraphs = await poll(`\n  > ${reply}\n  >\n  > Send the results to **everyone**.`);
+      expect(rows(paragraphs.html)[0]!.key).toBe(rows(before.html)[0]!.key);
+      expect(paragraphs.html).toContain(
+        `${reply}<br><br>Send the results to <strong>everyone</strong>.`,
+      );
+      expect(paragraphs.html.split(start)).toHaveLength(2);
+      expect(paragraphs.html).toContain('data-recommended="Recommended"');
+    }
+  });
+
+  it("keeps a short label and its distinct explanation, even when they start alike", async () => {
+    const { html } = await run(
+      "::poll{#time columns}\nWhen?\n\n- [ ] Wait…\n  > Waiting gives us time to review.\n- [ ] Now\n::",
+    );
+    expect(rows(html)[0]!.label).toBe("Wait…");
+    expect(html).toContain("Waiting gives us time to review.");
+  });
+
   it("keys a {recommended} option by its text alone", async () => {
     const plain = await run("::poll{#db}\nWhich?\n\n- [ ] Postgres\n- [ ] Neon\n::");
     const marked = await run("::poll{#db}\nWhich?\n\n- [ ] Postgres\n- [ ] Neon {recommended}\n::");
