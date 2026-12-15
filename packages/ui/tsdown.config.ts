@@ -55,13 +55,13 @@ const { version, dependencies } = manifest as {
   dependencies: Record<string, string>;
 };
 
-// `comark-ui/style.css` is every package's own `style.css`, the Mermaid wrapper's styles, and the issues box's: the rules
+// `comark-ui/style.css` is every document plugin's `style.css`, the Mermaid wrapper's styles, and the issues box's: the rules
 // the components add on mount, in one file for a page to link or import. The build script refreshes dependencies before
 // loading it.
 const require = createRequire(import.meta.url);
 const stylesheet = [
   ...Object.entries(dependencies)
-    .filter(([, range]) => range.startsWith("workspace:"))
+    .filter(([name, range]) => name !== "comark-chat" && range.startsWith("workspace:"))
     .flatMap(([name]) => {
       // SAFETY: every workspace package's manifest has an `exports` map; publint fails the build of one without.
       const { exports } = require(`${name}/package.json`) as { exports: Record<string, unknown> };
@@ -78,6 +78,9 @@ export default definePackage({
   minify: true,
   entry: [
     "src/index.ts",
+    "src/chat-react.ts",
+    "src/chat-svelte.ts",
+    "src/chat-vue.ts",
     "src/client.ts",
     "src/editor.ts",
     "src/editor-vue.ts",
@@ -115,6 +118,11 @@ export default definePackage({
       name: "style-css",
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "style.css", source: stylesheet });
+        this.emitFile({
+          type: "asset",
+          fileName: "chat.css",
+          source: readFileSync(require.resolve("comark-chat/style.css")),
+        });
       },
     },
   ],

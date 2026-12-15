@@ -17,15 +17,22 @@ const { dependencies } = require("comark-ui/package.json") as {
 };
 const styled = Object.keys(dependencies).filter(
   (name) =>
+    name !== "comark-chat" &&
     "./style.css" in
-    (require(`${name}/package.json`) as { exports: Record<string, unknown> }).exports,
+      (require(`${name}/package.json`) as { exports: Record<string, unknown> }).exports,
 );
 
-it("holds every package's styles, the Mermaid wrapper's, and the issues box's", () => {
+it("holds every document plugin's styles, the Mermaid wrapper's, and the issues box's", () => {
   expect(styled).toEqual(expect.arrayContaining(["comark-code", "comark-tabs", "comark-zoom"]));
   for (const name of styled) expect(css, name).toContain(read(`${name}/style.css`));
   expect(css).toContain(mermaidCss);
   expect(css).toContain(issuesCss);
+});
+
+it("ships chat styles separately from the document styles", () => {
+  const chat = read("comark-chat/style.css");
+  expect(read("comark-ui/chat/style.css")).toBe(chat);
+  expect(css).not.toContain(chat);
 });
 
 it("keeps every rule in the comark layer", () => {

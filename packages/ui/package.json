@@ -28,6 +28,10 @@
   ],
   "exports": {
     ".": "./dist/index.mjs",
+    "./chat/react": "./dist/chat-react.mjs",
+    "./chat/svelte": "./dist/chat-svelte.mjs",
+    "./chat/vue": "./dist/chat-vue.mjs",
+    "./chat/style.css": "./dist/chat.css",
     "./client": "./dist/client.mjs",
     "./editor": "./dist/editor.mjs",
     "./editor/vue": "./dist/editor-vue.mjs",
@@ -71,6 +75,7 @@
     "comark-carousel": "workspace:^",
     "comark-cast": "workspace:^",
     "comark-charts": "workspace:^",
+    "comark-chat": "workspace:^",
     "comark-chips": "workspace:^",
     "comark-cjk": "workspace:^",
     "comark-code": "workspace:^",

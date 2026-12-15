@@ -2531,6 +2531,9 @@ importers:
       comark-charts:
         specifier: workspace:^
         version: link:../charts
+      comark-chat:
+        specifier: workspace:^
+        version: link:../chat
       comark-chips:
         specifier: workspace:^
         version: link:../chips
