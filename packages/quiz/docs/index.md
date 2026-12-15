@@ -238,6 +238,24 @@ What should the next lesson cover?
 > [!NOTE]
 > A poll needs a host that collects votes, such as [Drop](https://drop.vitehub.dev). Without one, its options show disabled.
 
+#### Long replies
+
+Give each option a short title that tells it apart from the others. Indent a `>` line under the title for the complete reply. Clicking either line selects the option. Editing the description keeps the vote key.
+
+::example
+```md
+::poll{#reply}
+Which reply should we send?
+
+- [ ] One shared queue
+  > I run all the builds on one machine. Short jobs go first so a quick check can finish while the next build waits.
+- [ ] Split the work across machines
+  > I send long builds to a second machine so I can keep running tests locally.
+- [ ] Skip this one
+::
+```
+::
+
 #### Recommended
 
 Write `{recommended}` after an option to mark your pick. It goes first, whatever order you wrote, with a Recommended pill after its text. Write `{recommended="Our pick"}` to say something else on the pill.
@@ -311,7 +329,7 @@ Which screenshots go in the album?
 
 The whole card is the label of a real checkbox or radio, so a click anywhere on it picks the option, and the keyboard works as it does for rows. The picked card has a thicker border and a filled mark, not just a color. Columns drop as the block narrows, by the block's own width rather than the window's, so a card never gets smaller than about 8rem, and a phone shows two or one.
 
-Everything else works in cards: `multiple`, `{recommended}`, `shuffle`, `number`, `closes`, `note`, and the results and the right-answer states. A `>` line under an option is the card's description in a poll, where rows don't show one, and the reason revealed after checking in a question. A picture needs alt text, since it names the option for a screen reader; the plugin adds an issue for one without.
+Everything else works in cards: `multiple`, `{recommended}`, `shuffle`, `number`, `closes`, `note`, and the results and the right-answer states. A `>` line under an option is the description in a poll, just as in rows, and the reason revealed after checking in a question. A picture needs alt text, since it names the option for a screen reader; the plugin adds an issue for one without.
 
 > [!NOTE]
 > A `columns` outside 2 to 6, or one that isn't a number, adds an issue, and the nearest valid number is used. A picture in a card doesn't zoom, since a click picks the card.
@@ -677,7 +695,7 @@ Every part has a `data-slot`, and the block and each option a `data-state`:
 | `[data-slot="options"]` | The `fieldset` of options |
 | `[data-slot="option"]` | Each option, with `data-key`, `data-state`, `data-correct` on a question's right ones, `data-recommended` on a poll's recommended ones, and `data-leading` on a poll's most chosen |
 | `[data-slot="indicator"]` | The radio or checkbox, and the icon that replaces it once answered |
-| `[data-slot="label"]`, `[data-slot="rationale"]` | An option's text and its reason, or a card's caption and description |
+| `[data-slot="label"]`, `[data-slot="rationale"]` | An option's label and its poll description or answer rationale |
 | `[data-columns]`, `[data-card]`, `[data-picture]`, `[data-slot="picture"]` | With `columns`: the `fieldset` with the column count, each option as a card (`data-picture` when it starts with an image), and the picture's box, `.cqz-picture`, in which the image is cropped |
 | `[data-slot="recommended"]` | The pill at the end of a recommended option's text |
 | `[data-slot="verdict"]`, `[data-slot="percent"]`, `[data-slot="bar"]` | An option's label ("Your answer" or "Correct answer"), percent, and fill |
