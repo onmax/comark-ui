@@ -52,6 +52,7 @@
     "comark-annotate": "workspace:*",
     "comark-badge": "workspace:*",
     "comark-bundle": "workspace:*",
+    "comark-calendar": "workspace:*",
     "comark-cards": "workspace:*",
     "comark-carousel": "workspace:*",
     "comark-cast": "workspace:*",
@@ -109,6 +110,7 @@
     "comark-annotate": "workspace:^",
     "comark-badge": "workspace:^",
     "comark-bundle": "workspace:^",
+    "comark-calendar": "workspace:^",
     "comark-cards": "workspace:^",
     "comark-carousel": "workspace:^",
     "comark-cast": "workspace:^",
@@ -171,6 +173,9 @@
       "optional": true
     },
     "comark-cards": {
+      "optional": true
+    },
+    "comark-calendar": {
       "optional": true
     },
     "comark-carousel": {

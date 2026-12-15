@@ -1,6 +1,7 @@
 import annotate from "./annotate.ts";
 import badge from "./badge.ts";
 import cards from "./cards.ts";
+import calendar from "./calendar.ts";
 import carousel from "./carousel.ts";
 import cast from "./cast.ts";
 import charts from "./charts.ts";
@@ -51,6 +52,7 @@ export const catalog = {
   ...core,
   ...annotate,
   ...cards,
+  ...calendar,
   ...carousel,
   ...charts,
   ...chips,

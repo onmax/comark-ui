@@ -2,6 +2,7 @@ import { componentInfo as annotate } from "comark-annotate/info";
 import { componentInfo as badge } from "comark-badge/info";
 import { componentInfo as bundle } from "comark-bundle/info";
 import { componentInfo as cards } from "comark-cards/info";
+import { componentInfo as calendar } from "comark-calendar/info";
 import { componentInfo as carousel } from "comark-carousel/info";
 import { componentInfo as cast } from "comark-cast/info";
 import { componentInfo as charts } from "comark-charts/info";
@@ -40,6 +41,7 @@ export type { ComponentInfo, ComponentProp } from "../../../shared/component-inf
 // Each package's blocks, by the preset option that turns it on. GitHub's are its callout blocks, read apart below.
 const INFO: [keyof PresetOptions, Record<string, ComponentInfo>][] = [
   ["annotate", annotate],
+  ["calendar", calendar],
   ["carousel", carousel],
   ["cast", cast],
   ["charts", charts],

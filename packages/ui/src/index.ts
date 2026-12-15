@@ -70,6 +70,8 @@ export type PresetOptions = {
   include?: IncludeOptions | boolean;
   /** HTML only: Vue, React, and Svelte have no annotate components. */
   annotate?: AnnotateOptions | boolean;
+  /** A weekly calendar with Markdown details, in HTML. */
+  calendar?: boolean;
   carousel?: boolean;
   /** Reads no cast files unless you pass `{ root }` or `{ read }`; inline casts render either way. */
   cast?: CastOptions | boolean;
@@ -194,6 +196,7 @@ type Part<C, O = void> = {
 /** One renderer's entry of each package with components, by the option that turns it on. */
 export type Renderer<C> = {
   annotate?: Part<C, AnnotateOptions>;
+  calendar?: Part<C>;
   carousel: Part<C>;
   cast: Part<C, CastOptions>;
   charts: Part<C, ChartsOptions>;
@@ -353,6 +356,7 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
   // code goes late, after every plugin that writes code blocks.
   if (on(options.include, false)) plugins.push(include(optionsOf(options.include)));
   add(renderer.annotate, options.annotate);
+  add(renderer.calendar, options.calendar);
   add(renderer.carousel, options.carousel);
   add(renderer.cast, options.cast, optionsOf(options.cast) ?? noFiles);
   parse(cjk, options.cjk);
@@ -441,10 +445,10 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
     plugins.push(typeset());
     components[TYPESET_TAG] = renderer.typeset;
   }
-  // Annotate, comments, diff, and quiz have no Vue, React, or Svelte renderer, so those presets leave them out.
-  const { annotate, comments, diff, quiz } = renderer;
-  const absent = Object.entries({ annotate, comments, diff, quiz }).flatMap(([key, part]) =>
-    part ? [] : [key],
+  // Annotate, calendar, comments, diff, and quiz have no Vue, React, or Svelte renderer, so those presets leave them out.
+  const { annotate, calendar, comments, diff, quiz } = renderer;
+  const absent = Object.entries({ annotate, calendar, comments, diff, quiz }).flatMap(
+    ([key, part]) => (part ? [] : [key]),
   );
   const enabled = (key: keyof PresetOptions) =>
     on(options[key], key !== "include") && !absent.includes(key);
