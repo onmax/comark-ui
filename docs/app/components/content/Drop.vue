@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button, Icon } from "@vite-hub/ui";
 // `::drop`: the landing's band for Drop, its pitch beside the list in it, drawn as numbered steps.
 </script>
 
@@ -7,16 +8,15 @@
     <img src="/drop.svg" alt="" width="36" height="36" />
     <slot />
     <div class="landing-drop-actions">
-      <UButton
+      <Button variant="solid"
         to="https://drop.vitehub.dev"
-        color="neutral"
         size="lg"
-        trailing-icon="i-lucide-arrow-up-right"
         label="Try Drop"
-      />
-      <UButton
+      >
+        <template #trailing><Icon name="i-lucide-arrow-up-right" /></template>
+      </Button>
+      <Button
         to="/recipes/share"
-        color="neutral"
         variant="outline"
         size="lg"
         label="Read the recipe"

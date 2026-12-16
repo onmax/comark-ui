@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon } from "@vite-hub/ui";
 // `::hero`, after docs/studio.ts: the Markdown beside the page rendered from it, under a bar with the steps between
 // them. It rests on the fixed Markdown and page with the issue it fixed, and plays while the pointer is on it or on Play:
 // data-phase steps through writing, checking, fixing, and rendering, and the stylesheet animates each. Without the
@@ -78,7 +79,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout));
       @pointerenter="onEnter"
     >
       <div class="studio-bar">
-        <span class="studio-file"><UIcon name="i-lucide-file-input" />review.md</span>
+        <span class="studio-file"><Icon name="i-lucide-file-input" />review.md</span>
         <ol class="studio-steps" aria-label="Steps">
           <li
             v-for="(step, i) in steps"
@@ -97,10 +98,10 @@ onBeforeUnmount(() => timers.forEach(clearTimeout));
           aria-label="Play"
           @click="replay"
         >
-          <UIcon name="i-lucide-rotate-ccw" /><span>Play</span>
+          <Icon name="i-lucide-rotate-ccw" /><span>Play</span>
         </button>
         <a class="studio-open" :href="play" aria-label="Open in playground">
-          <UIcon name="i-lucide-flask-conical" /><span>Open in playground</span>
+          <Icon name="i-lucide-flask-conical" /><span>Open in playground</span>
         </a>
       </div>
       <div class="studio-body">
@@ -122,7 +123,7 @@ onBeforeUnmount(() => timers.forEach(clearTimeout));
               >
             </p>
             <p class="studio-ok" :aria-hidden="phase !== 'fix' && phase !== 'render'">
-              <UIcon name="i-lucide-check" />No problems
+              <Icon name="i-lucide-check" />No problems
             </p>
           </div>
         </div>

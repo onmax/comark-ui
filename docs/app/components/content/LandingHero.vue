@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button, CopyButton, Icon, TabList } from "@vite-hub/ui";
 // `::landing-hero`: the landing's headline and pitch beside the install command, the way in, and the repository.
 // Humans install the packages with their package manager; agents install the comark-ui skill.
 import landing from "../../../.generated/landing.json";
@@ -20,26 +21,10 @@ const command = computed(() => {
   ];
   return `${add} ${packages.value}`;
 });
-// A raised pill on a muted track, as a segmented control. The indicator renders only in the browser. Until then Nuxt
-// UI draws the active tab's pill behind its trigger, so that pill gets the same look. Tailwind finds classes by their
-// full text, so the variant is written out each time.
-const segmented = {
-  indicator: "bg-default shadow-xs ring ring-default",
-  trigger: [
-    "data-[state=active]:text-highlighted!",
-    "in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:bg-default",
-    "in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:ring",
-    "in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:ring-default",
-  ].join(" "),
-};
-const copied = ref(false);
-let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-async function copy(text: string) {
-  await navigator.clipboard.writeText(text);
-  copied.value = true;
-  clearTimeout(copiedTimer);
-  copiedTimer = setTimeout(() => (copied.value = false), 1200);
-}
+const failed = ref(false);
+watch(command, () => {
+  failed.value = false;
+});
 
 const stars =
   landing.stars == null
@@ -53,42 +38,29 @@ const stars =
       <slot />
       <div class="landing-hero-links">
         <DocsPageHeaderLinks />
-        <UButton
+        <Button
           to="https://github.com/onmax/comark-ui"
-          color="neutral"
           variant="outline"
           size="sm"
-          icon="i-simple-icons-github"
           :aria-label="`comark-ui on GitHub${stars ? `, ${landing.stars} stars` : ''}`"
         >
+          <template #icon><Icon name="i-simple-icons-github" /></template>
           GitHub
           <span v-if="stars" class="landing-hero-stars"
-            ><UIcon name="i-lucide-star" />{{ stars }}</span
+            ><Icon name="i-lucide-star" />{{ stars }}</span
           >
-        </UButton>
+        </Button>
       </div>
     </div>
 
     <div>
       <div class="landing-installer">
         <div class="landing-installer-bar">
-          <UTabs
-            v-model="audience"
-            :items="audiences"
-            :content="false"
-            variant="pill"
-            size="xs"
-            :ui="segmented"
-            aria-label="Audience"
-          />
-          <UTabs
+          <TabList v-model="audience" :items="audiences" aria-label="Audience" />
+          <TabList
             v-if="audience === 'humans'"
             v-model="manager"
             :items="managers"
-            :content="false"
-            variant="pill"
-            size="xs"
-            :ui="segmented"
             aria-label="Package manager"
           />
         </div>
@@ -96,38 +68,37 @@ const stars =
           Install the <a href="https://viteplus.dev/guide/global-cli">global Vite+ CLI</a> before
           running this command. Without it, replace <code>vp dlx</code> with <code>pnpm dlx</code>.
         </p>
-        <button
-          type="button"
+        <CopyButton
           class="landing-install"
-          title="Copy the install command"
-          @click="void copy(command)"
+          :value="command"
+          aria-label="Copy the install command"
+          @copy="failed = false"
+          @error="failed = true"
         >
           <span aria-hidden="true">$</span>
           <code>{{ command }}</code>
-          <UIcon
-            :name="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-            class="landing-install-icon"
-            :class="{ copied }"
-          />
-          <span class="sr-only" aria-live="polite">{{ copied ? "Copied" : "" }}</span>
-        </button>
+        </CopyButton>
+        <p v-if="failed" class="mt-2 text-sm text-error">
+          Copy failed. Select the command below to copy it manually.
+          <code class="block select-all wrap-anywhere">{{ command }}</code>
+        </p>
       </div>
       <div class="landing-hero-actions">
-        <UButton
+        <Button variant="solid"
           to="/play"
-          color="neutral"
           size="lg"
-          icon="i-lucide-flask-conical"
           label="Open the playground"
-        />
-        <UButton
+        >
+          <template #icon><Icon name="i-lucide-flask-conical" /></template>
+        </Button>
+        <Button
           to="/introduction"
-          color="neutral"
           variant="outline"
           size="lg"
-          trailing-icon="i-lucide-arrow-right"
           label="Read the docs"
-        />
+        >
+          <template #trailing><Icon name="i-lucide-arrow-right" /></template>
+        </Button>
       </div>
     </div>
   </section>
@@ -252,13 +223,12 @@ const stars =
   white-space: nowrap;
 }
 
-.landing-install-icon {
-  flex: none;
-  color: var(--muted);
-}
-
-.landing-install-icon.copied {
-  color: #16a34a;
+.landing-install :deep([data-slot="copy-button-label"]) {
+  display: flex;
+  flex: 1;
+  order: -1;
+  gap: inherit;
+  min-width: 0;
 }
 
 .landing-hero-actions {

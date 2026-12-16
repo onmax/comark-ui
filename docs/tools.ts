@@ -29,7 +29,7 @@ rmSync(data, { recursive: true, force: true });
 mkdirSync(new URL("play/gallery/", out), { recursive: true });
 mkdirSync(data, { recursive: true });
 
-// A lucide icon as inline SVG, for the markup written here; the pages draw theirs with UIcon.
+// A lucide icon as inline SVG, for the markup written here; the pages draw theirs with Icon.
 export const lucideSvg = (name: string, size = 14) => {
   const icon = lucide.icons[name] ?? lucide.icons.box!;
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${icon.body}</svg>`;
