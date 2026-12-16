@@ -173,20 +173,21 @@ interface Demo {
 async function demoCard({ id, pkg, page, label, source }: Demo) {
   const still = await renderDemo(pkg.slug, source);
   const command = escapeHtml(`pnpm add ${pkg.npm}`);
+  const subtitle = label === pkg.label ? "" : label.toLowerCase();
   return (
     `<article class="demo demo-${pkg.slug.replaceAll("/", "-")}" data-package="${pkg.slug}" data-example="${id}">` +
-    `<a class="demo-link" href="/${page}" draggable="false" tabindex="-1">${icon(pkg.icon)}<strong>${escapeHtml(pkg.label)}</strong>${label ? `<span>${escapeHtml(label.toLowerCase())}</span>` : ""}</a>` +
+    `<a class="demo-link" href="/${page}" draggable="false" tabindex="-1">${icon(pkg.icon)}<strong>${escapeHtml(pkg.label)}</strong>${subtitle ? `<span>${escapeHtml(subtitle)}</span>` : ""}</a>` +
     `<button type="button" class="demo-copy" data-copy="${command}" tabindex="-1" title="Copy ${command}" aria-label="Copy ${command}">${copyIcon}${checkIcon}</button>` +
-    // A block's scripted layout applies under an ancestor marked ready (shared/scripted.ts), so tabs and magic move
-    // show their strip and first panel, as a reader sees them.
-    `<div class="demo-screen" inert><div class="demo-page" data-tabs-ready data-magic-move-ready>${still}</div></div></article>`
+    // A block's scripted layout applies under an ancestor marked ready (shared/scripted.ts), so tabs, magic move and
+    // file browsers show their selected panel.
+    `<div class="demo-screen" inert><div class="demo-page" data-tabs-ready data-magic-move-ready data-browser-ready>${still}</div></div></article>`
   );
 }
 
 // The cards in a fixed shuffle, so neighbours on the canvas are mostly of different packages, and never two of one
 // package in a row.
 function deal(demos: Demo[]) {
-  let seed = 7;
+  let seed = 173;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const deck = demos
     .map((demo) => ({ demo, key: random() }))
@@ -227,8 +228,10 @@ const onCanvas = new Set([
   "annotate-side-notes",
   "badge-inline",
   "bundle-two-builds",
+  "calendar-launch-week",
   "cards-link-cards",
   "cards-states",
+  "carousel-gallery",
   "cast-log",
   "cast-test-run",
   "charts-area",
@@ -247,11 +250,13 @@ const onCanvas = new Set([
   "comments-sign-in-copy-review",
   "critic-suggested-edits",
   "diagrams-graphviz",
+  "diff-grouped-by-scope",
   "diff-suggested-change",
   "embed-video",
   "figure-in-a-list",
   "file-tree-indented",
   "file-tree-what-changed",
+  "files-files",
   "footnotes-references",
   "git-graph-release-branches",
   "github-callouts",
@@ -270,6 +275,9 @@ const onCanvas = new Set([
   "recipes-pull-request",
   "recipes-review",
   "recipes-zoom",
+  "social-conversation",
+  "social-thread",
+  "social-x",
   "sources-citations",
   "steps-headings",
   "table-colors",
