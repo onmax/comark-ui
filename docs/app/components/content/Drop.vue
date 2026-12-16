@@ -8,19 +8,10 @@ import { Button, Icon } from "@vite-hub/ui";
     <img src="/drop.svg" alt="" width="36" height="36" />
     <slot />
     <div class="landing-drop-actions">
-      <Button variant="solid"
-        to="https://drop.vitehub.dev"
-        size="lg"
-        label="Try Drop"
-      >
+      <Button variant="solid" to="https://drop.vitehub.dev" size="lg" label="Try Drop">
         <template #trailing><Icon name="i-lucide-arrow-up-right" /></template>
       </Button>
-      <Button
-        to="/recipes/share"
-        variant="outline"
-        size="lg"
-        label="Read the recipe"
-      />
+      <Button to="/recipes/share" variant="outline" size="lg" label="Read the recipe" />
     </div>
   </section>
 </template>

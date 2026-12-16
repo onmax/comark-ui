@@ -354,7 +354,9 @@ const onListFocus = () => {
           size="sm"
           @click="setView(option, true)"
         >
-          <template #icon><Icon :name="option === 'canvas' ? 'i-lucide-layout-dashboard' : 'i-lucide-rows-2'" /></template>
+          <template #icon
+            ><Icon :name="option === 'canvas' ? 'i-lucide-layout-dashboard' : 'i-lucide-rows-2'"
+          /></template>
         </Button>
       </div>
     </div>

@@ -84,19 +84,10 @@ const stars =
         </p>
       </div>
       <div class="landing-hero-actions">
-        <Button variant="solid"
-          to="/play"
-          size="lg"
-          label="Open the playground"
-        >
+        <Button variant="solid" to="/play" size="lg" label="Open the playground">
           <template #icon><Icon name="i-lucide-flask-conical" /></template>
         </Button>
-        <Button
-          to="/introduction"
-          variant="outline"
-          size="lg"
-          label="Read the docs"
-        >
+        <Button to="/introduction" variant="outline" size="lg" label="Read the docs">
           <template #trailing><Icon name="i-lucide-arrow-right" /></template>
         </Button>
       </div>
