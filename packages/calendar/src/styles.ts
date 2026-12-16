@@ -31,7 +31,7 @@ ${theme(".ccal", "status")}
 .ccal-empty{display:block;margin:1rem 0}
 .ccal-card{display:grid;width:100%;text-align:left;gap:.35rem;padding:.55rem .45rem;line-height:1.3}
 .ccal-card+.ccal-card{margin-top:.55rem}
-.ccal-card[aria-pressed=true]{border-color:var(--ccal-ink);box-shadow:0 0 0 1px var(--ccal-ink)}
+.ccal-card[aria-pressed=true]{background:var(--ccal-soft);border-color:color-mix(in srgb,var(--ccal-ink) 50%,var(--ccal-paper))}
 .ccal-title{font-weight:550}
 .ccal-pictures{gap:2px;overflow:hidden;border-radius:.375rem}
 .ccal-pictures>.ccal-thumb{display:block;flex:1;min-width:0;width:100%;height:2.2rem;object-fit:cover;pointer-events:none;margin:0}
