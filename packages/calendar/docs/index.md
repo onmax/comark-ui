@@ -8,58 +8,56 @@ blurb: Weekly calendar and event details
 ---
 
 ::examples
-:::example{label="Studio week"}
+:::example{label="Launch week"}
 ```md
 ::calendar{tz="Europe/Madrid"}
-:::event{#prints at="2026-12-14T09:30" title="At the press" status="Published"}
-::::post{author="North Studio" platform="x"}
-The first proofs are ready. Which cover would you pick?
+:::event{at="2026-12-14T09:30" title="git-graph" status="Published"}
+::::post{platform="x" author="Maxi" handle="_onmax" avatar="@onmax"}
+Copy what git log --graph prints and paste it in your Markdown. No converting, my agent just pastes what it saw.
 ::::
 :::
-:::event{at="2026-12-14T16:17" title="New inks" status="Published"}
-Four new colours for winter.
+:::event{at="2026-12-14T16:10" title="Bundle" status="Published"}
+Compare the two builds with `::bundle`.
 :::
-:::event{at="2026-12-16T16:13" title="Colour guide" status="Scheduled"}
-Share the ink recipes.
-:::
-:::event{at="2026-12-17T08:45" title="First sketch" status="Scheduled"}
-Show the pencil sketch beside the print.
-:::
-:::event{at="2026-12-17T11:00" title="January palette" status="Pending"}
-Pick the blue for the next run.
-:::
-:::event{at="2026-12-17T14:20" title="At the printer" status="Scheduled"}
-::::post{author="North Studio" handle="northstudio" platform="x"}
-The print proofs are ready.
+:::event{at="2026-12-15T10:00" title="Social cards" status="Scheduled"}
+::::post{platform="x" author="Maxi" handle="_onmax" avatar="@onmax"}
+This tweet fits in a Markdown file. The replies fit in the same file.
 ::::
 :::
-:::event{at="2026-12-17T17:23" title="Winter atlas" status="Pending"}
-::::post{author="North Studio" platform="x"}
-A new print for the winter collection.
+:::event{#this-tweet at="2026-12-16T09:30" title="Calendar" status="Pending"}
+::::post{platform="x" author="Maxi" handle="_onmax" avatar="@onmax"}
+I asked my agent to draft a few tweets for the week.
 
-![A pond in winter](/pond.svg)
+He gave me a Markdown table. I wanted to click on Wednesday and read the tweet.
+
+So I added a calendar to Comark UI 🙈
 ::::
 
 #footer
-::::poll{#winter-print}
-Ready to print?
+::::poll{#post-it}
+Post it?
 
 - [ ] Yes
-- [ ] Revise
+- [ ] Rewrite it
 ::::
 :::
-:::event{at="2026-12-17" title="Notebook" status="Idea"}
-Try a smaller format.
+:::event{at="2026-12-17T11:00" title="Files" status="Scheduled"}
+Open `SKILL.md` beside the folder it came from.
 :::
-:::event{at="2026-12-18T12:40" title="Making of" status="Scheduled"}
-Film the press in action.
+:::event{at="2026-12-17T16:20" title="Pull requests" status="Pending"}
+Show the fix and its test together in one `::pull`.
 :::
-:::event{at="2026-12-19T16:13" title="Two covers" status="Pending"}
-![Pond](/pond.svg)
-![Fence](/pond-fence.svg)
+:::event{at="2026-12-18T12:40" title="Release" status="Scheduled"}
+Link to the seven new blocks.
 :::
-:::event{at="2026-12-20" title="Field notes" status="Idea"}
-Pick a story from the trip.
+:::event{at="2026-12-19" title="Cover image" status="Idea"}
+Which screenshot makes the change easier to spot?
+
+![Toolbar on two rows](/before.png)
+![Toolbar on one row](/after.png)
+:::
+:::event{at="2026-12-19" title="Dev tools" status="Idea"}
+Record the agent turning a failing test into a repro.
 :::
 ::
 ```
@@ -79,8 +77,8 @@ Put each `:::event` inside a `::calendar`.
 
 ```md
 ::calendar
-:::event{at="2026-12-17" title="Proofs"}
-Check the margins.
+:::event{at="2026-12-17" title="Release notes"}
+Check the links.
 :::
 ::
 ```
@@ -102,13 +100,11 @@ Use the `tz` prop to mark today in the author's time zone. Times stay as written
 
 ```md
 ::calendar{tz="Europe/Madrid" lang="es"}
-:::event{at="2026-12-17T14:20" title="At the printer" status="Scheduled"}
-::::post{author="North Studio" handle="northstudio" platform="x"}
-The print proofs are ready.
-::::
+:::event{at="2026-12-17T14:20" title="Calendario" status="Programado"}
+Enseñar la vista semanal.
 :::
-:::event{at="2026-12-17T17:23" title="Cartel" status="Por aprobar"}
-Revisar el color.
+:::event{at="2026-12-17T17:23" title="Hilo sobre Files" status="Por aprobar"}
+Revisar el texto.
 :::
 ::
 ```
@@ -121,8 +117,8 @@ Use the `at` prop for a date, with an optional 24-hour time. Use the `status` pr
 
 ```md
 ::calendar
-:::event{at="2026-12-17T09:30" title="Ink" status="Scheduled"}
-Order indigo.
+:::event{at="2026-12-17T09:30" title="Demo" status="Scheduled"}
+Record the new file browser.
 :::
 ::
 ```
@@ -133,15 +129,15 @@ Use the `title` prop for the heading and a unique id to link to the detail. For 
 
 ```md
 ::calendar
-:::event{#covers at="2026-12-19" title="Choose the January covers"}
+:::event{#screenshots at="2026-12-19" title="Choose the screenshots for the release notes"}
 #summary
-Two covers
+Screenshots
 
 #default
-Check the paper samples.
+Compare the desktop and phone layouts.
 
 #footer
-Bring both to the studio.
+Include the Markdown source.
 :::
 ::
 ```

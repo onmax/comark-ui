@@ -25,18 +25,21 @@ export const writeOptions: RenderMarkdownOptions = {
   },
 };
 
-const TABLE = "comark-editor-table";
+const BLOCK = "comark-editor-block";
 
 /**
- * A block component, `::name`. Written with no parent, since Comark indents a component inside another, and authors
- * write them flush: the colons already say how deep each one is.
+ * A block component, `::name`. Written under a placeholder tag so Comark's list-item writer and tag handlers never
+ * mistake a component named `a`, `span`, or `table` for an HTML element, and with no parent because authors write
+ * nested fences flush.
  */
-export const blockComponent: NodeHandler = async (node, state) => {
-  const [tag, attrs, ...children] = node;
-  // Comark's writer prints any element named `table` as an HTML table.
-  if (tag !== "table") return state.handlers.mdc(node, state);
-  return (await state.handlers.mdc([TABLE, attrs, ...children], state)).replace(TABLE, "table");
-};
+export function blockComponent(tag: string): NodeHandler {
+  return async (node, state) => (await state.handlers.mdc(node, state)).replace(BLOCK, tag);
+}
+
+/** An AST node whose tag hides the component name from Comark's HTML tag checks until `blockComponent` writes it. */
+export function blockNode(tag: string, attrs: ElementNode[1], children: Node[]): ElementNode {
+  return own([BLOCK, attrs, ...children], blockComponent(tag));
+}
 
 /** An inline component, `:name[text]{props}`, which Comark would write as a block when it's alone in its paragraph. */
 export const inlineComponent: NodeHandler = async (node, state, parent) => {

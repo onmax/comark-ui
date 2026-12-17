@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
+const card = (page: string) => JSON.stringify(`<a class="demo-link" href="${page}"></a>`);
+
 const check = (html: string, files: Record<string, string> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "comark-docs-links-"));
   try {
@@ -12,7 +14,7 @@ const check = (html: string, files: Record<string, string> = {}) => {
     for (const file of ["links.ts", "link-excludes.ts"])
       copyFileSync(new URL(`../docs/${file}`, import.meta.url), join(dir, file));
     writeFileSync(join(dir, "dist/public/index.html"), html);
-    for (const [path, body] of Object.entries(files)) {
+    for (const [path, body] of Object.entries({ "canvas-cards.json": card("/"), ...files })) {
       const file = join(dir, "dist/public", path);
       mkdirSync(join(file, ".."), { recursive: true });
       writeFileSync(file, body);
@@ -172,6 +174,14 @@ describe("built docs links", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("1 broken link");
     expect(result.stderr).toContain('no heading or element with the id "missing"');
+  });
+
+  it("rejects a canvas card whose page was not prerendered", () => {
+    const result = check("", { "canvas-cards.json": card("/calendar") });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "The canvas links to /calendar, which has no prerendered page.",
+    );
   });
 
   it("reports a trailing slash and a missing fragment", () => {

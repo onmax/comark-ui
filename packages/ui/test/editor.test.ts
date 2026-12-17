@@ -163,6 +163,40 @@ describe("fromMarkdown and toMarkdown", () => {
     expect(await roundTrip(markdown)).toBe(markdown);
   });
 
+  // HTML draws these tags inline, but `::input` is a block: outside raw HTML, Comark keeps every paragraph explicit.
+  it.each(["a", "br", "code", "del", "em", "img", "input", "ins", "mark", "span", "strong"])(
+    "keeps a block component named %s",
+    async (name) => {
+      const markdown = [
+        `::${name}{icon="x"}\n### Demand\n\nSales history.\n\n:::${name}\nNested.\n:::\n::\n`,
+        `::${name}{icon="x"}\n::\n`,
+        `> ::${name}\n> In a quote.\n> ::\n`,
+        `- Item\n  ::${name}\n  In a list.\n  ::\n`,
+        `- ::${name}\n  Only item.\n  ::\n`,
+      ].join("\n");
+      expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+    },
+  );
+
+  it("keeps an inline component named like an inline tag alone on its line", async () => {
+    const markdown = ':input{icon="x"}\n';
+    expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+  });
+
+  // A mark needs text to sit on, so with none these are components.
+  it.each(["a", "code", "del", "em", "strong"])(
+    "keeps an inline component named %s that has no text",
+    async (name) => {
+      const markdown = `:${name}{icon="x"}\n\nText :${name}{icon="x"} more.\n`;
+      expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+    },
+  );
+
+  it("keeps a link that has no text", async () => {
+    const markdown = "[](/x)\n\nSee [](/x) here.\n";
+    expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+  });
+
   it("keeps a callout's title on its marker line", async () => {
     const markdown = "> [!NOTE] Heads up\n> Read this.\n\n> [!TIP]\n> No title.\n";
     expect(await roundTrip(markdown)).toBe(markdown);
