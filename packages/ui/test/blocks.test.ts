@@ -2,12 +2,11 @@ import { parseMarkdown } from "comark";
 import { expect, it } from "vite-plus/test";
 import { defineComponent, h } from "vue";
 import { svelteBundle } from "../../math/test/svelte-bundle.ts";
-import { blocks, readBlock } from "../src/blocks.ts";
+import { blocks, defineBlocks, readBlock } from "../src/blocks.ts";
 import { createEditorCodec } from "../src/editor.ts";
 import { vueServerRender } from "./vue-server-render.ts";
 
-const markdown = `::field-note{:speaker="authors.0"}
-## **New** routes
+const body = `## **New** routes
 
 Read [the map](/map).
 
@@ -18,7 +17,9 @@ Read [the map](/map).
 
 :::more
 ### More routes
-:::
+:::`;
+const markdown = `::field-note{:speaker="authors.0"}
+${body}
 ::
 `;
 
@@ -101,9 +102,21 @@ it("keeps the original binding and reports only the block that needs a heading",
   });
 });
 
+const guide = defineBlocks({
+  "field-note": {
+    label: "Field note",
+    description: "Start with a heading.",
+    props: { ":speaker": { type: "string", default: "authors.0" } },
+    content: { headline: { from: "heading", required: true } },
+    template: body,
+  },
+});
+
 it("edits Markdown and derives the slots again after saving", async () => {
-  const codec = createEditorCodec({ plugins: [notes] });
-  const doc = await codec.fromMarkdown(markdown);
+  const codec = createEditorCodec({ plugins: [guide.plugin] });
+  const inserted = await guide.create("field-note");
+  expect(inserted).toBe(markdown.trimEnd());
+  const doc = await codec.fromMarkdown(inserted);
   const title = doc.content?.[0]?.content?.[0];
   expect(title?.type).toBe("heading");
   const word = title?.content?.[0];
@@ -112,7 +125,7 @@ it("edits Markdown and derives the slots again after saving", async () => {
   const saved = await codec.toMarkdown(doc);
   expect(saved).toBe(markdown.replace("New", "Old"));
   expect(await codec.verify(saved)).toMatchObject({ writable: true });
-  const page = await parseMarkdown(saved, { plugins: [notes] });
+  const page = await parseMarkdown(saved, { plugins: [guide.plugin] });
   expect(page.nodes[0]).toMatchObject({
     2: ["template", { name: "headline" }, ["strong", {}, "Old"], " routes"],
   });
@@ -121,7 +134,7 @@ it("edits Markdown and derives the slots again after saving", async () => {
 it("renders each rich part once in Vue and Svelte", async () => {
   const source =
     "---\nauthors:\n  - Ada\n---\n\n" + markdown.replace("authors.0", "frontmatter.authors.0");
-  const doc = await parseMarkdown(source, { plugins: [notes] });
+  const doc = await parseMarkdown(source, { plugins: [guide.plugin] });
   const FieldNote = defineComponent({
     props: { speaker: String },
     setup:

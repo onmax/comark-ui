@@ -72,6 +72,7 @@
   "dependencies": {
     "comark-annotate": "workspace:^",
     "comark-badge": "workspace:^",
+    "comark-blocks": "workspace:^",
     "comark-bundle": "workspace:^",
     "comark-calendar": "workspace:^",
     "comark-cards": "workspace:^",

@@ -20,6 +20,8 @@ const render = createHtmlRenderer(comarkUi());
 
 ## Read a component's Markdown
 
+Use [comark-blocks](https://comark-ui.onmax.me/blocks) to define the insert template, props and named slots together. Import `defineBlocks` from `comark-ui/blocks` or install `comark-blocks` on its own.
+
 Keep settings on the fence. Write the text as Markdown so a person can select it in an editor and an agent can change the same line in the file.
 
 Use `blocks` when you parse the page. Each callback sees one matching component. It can move the contents of a direct child into a named slot and leave the other children in order.

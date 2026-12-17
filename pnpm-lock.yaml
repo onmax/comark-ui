@@ -519,6 +519,12 @@ importers:
         specifier: 'catalog:'
         version: 3.5.44(typescript@6.0.3)
 
+  packages/blocks:
+    devDependencies:
+      comark:
+        specifier: ^0.10.1
+        version: 0.10.1
+
   packages/bundle:
     devDependencies:
       '@comark/html':
@@ -2525,6 +2531,9 @@ importers:
       comark-badge:
         specifier: workspace:^
         version: link:../badge
+      comark-blocks:
+        specifier: workspace:^
+        version: link:../blocks
       comark-bundle:
         specifier: workspace:^
         version: link:../bundle

@@ -54,6 +54,7 @@ export const packageOrder = [
   "include",
   "outline",
   "xref",
+  "blocks",
   "reading-time",
   "chat",
   "lint",

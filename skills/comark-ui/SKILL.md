@@ -139,6 +139,7 @@ Put a tag, a placeholder, or a generic type named in prose in backticks: `<a>`, 
 | A shared section, or real source lines, pasted from a file | `:include{src}` | [include](references/include.md) |
 | A table of contents of the page's headings | `::toc` | [outline](references/outline.md) |
 | Figures and tables numbered and referred to by number | `{#fig-name}`, `:ref{#fig-name}` | [xref](references/xref.md) |
+| A site component for a CMS or editor | Its fence, settings and Markdown body | [blocks](references/blocks.md) |
 | Word count and reading time, for the page's layout | nothing; it writes `meta.readingTime` | [reading-time](references/reading-time.md) |
 | Springs on presses, tabs, chevrons, tooltips, and zoom | nothing; the blocks get it by their roles | [motion](references/motion.md) |
 
