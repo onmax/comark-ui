@@ -1,6 +1,8 @@
 # comark-blocks
 
-Define the Markdown a component accepts once. Give the same definition to an agent, an editor and the page that renders the result. The host chooses how to store, review and publish documents.
+Markdown is the source a writer and an agent can both edit. A component gives that text an interface. The editor saves the Markdown. The page derives rich slots from it.
+
+**If a writer might select the words and make them bold, put them in the body.** A card's destination is a URL setting. Its title is a heading. A link inside a sentence is ordinary Markdown. For repeated content use a list or nested blocks. Keep settings small enough to validate.
 
 ```sh
 pnpm add comark comark-blocks
@@ -10,20 +12,71 @@ pnpm add comark comark-blocks
 import { parseMarkdown } from "comark";
 import { defineBlocks } from "comark-blocks";
 
-const notes = defineBlocks({
-  "field-note": {
-    label: "Field note",
-    description: "Start with a heading and list the routes.",
-    props: { tone: { type: "string", default: "quiet", options: ["quiet", "bright"] } },
-    template: "## **New** routes\n\n- [Walk](/walk)\n- [Ride](/ride)",
-    content: { headline: { from: "heading", required: true } },
+const page = defineBlocks({
+  "trail-card": {
+    label: "Trail card",
+    description: "Start with a heading. Add directions and a list of stops.",
+    props: {
+      href: { type: "string", format: "url", default: "/walk" },
+      tone: { type: "string", options: ["quiet", "bright"], default: "quiet" },
+    },
+    template: `
+      ## **Sunday** walk
+
+      Bring [a map](/map).
+
+      1. Station
+         - Meet at the gate
+      2. Hill
+    `,
+    content: {
+      title: { from: "heading", required: true },
+      stops: { from: "list" },
+    },
   },
 });
 
-const markdown = await notes.create("field-note");
-const page = await parseMarkdown(markdown, { plugins: [notes.plugin] });
+const markdown = await page.create("trail-card");
+const doc = await parseMarkdown(markdown, { plugins: [page.plugin] });
 ```
 
-Send `notes.componentInfo` as JSON to an agent or pass it to the editor as `components`. Keep the original Markdown for edits. Render the `headline` slot and the default slot on the page. Check `page.meta.issues` for missing or duplicate content.
+Render the title inside a heading. Render the stops slot directly. It includes the complete ordered list. The paragraph stays in the default slot. Only headings unwrap by default. Set `unwrap: true` to take another element's children. To read individual items use `readBlock(node).lists[0]?.items`.
+
+Pass `page.componentInfo` to an editor or send it as JSON to an agent. Its `template` is a worked example. Blank lines separate paragraphs. Indent a continuation under the list item's text. The template drops source indentation when both backticks sit on their own lines. An explicit body passed to `create(tag, body)` keeps its whitespace.
+
+## Repeat a component
+
+```ts
+const help = defineBlocks({
+  faq: {
+    label: "FAQ",
+    description: "Add one faq-item per question.",
+    children: { "faq-item": { required: true } },
+    template: `
+      :::faq-item{:expanded="true"}
+      ### Can I cancel?
+
+      Open [Settings](/settings).
+
+      You keep access until renewal.
+      :::
+    `,
+  },
+  "faq-item": {
+    label: "Question",
+    description: "Start with a question heading. The rest is the answer.",
+    props: { expanded: { type: "boolean", default: false } },
+    content: { question: { from: "heading", required: true } },
+  },
+});
+```
+
+Use `::faq` and close it with `::`. Each child adds one colon at both ends. Render the parent's default slot for all the items. In each item, render the question slot and the default slot for the full answer.
+
+## Choose a setting
+
+Use a boolean, a finite number or a string with `options` or `format` (`url`, `id`, `reference`). Write `:expanded="true"` or `:count="3"`. For a binding, declare `":author": { type: "string", format: "reference" }` and write `:author="frontmatter.author"`. Put free text and collections in the body.
+
+Check `doc.meta.issues` before publishing. The plugin reports mistakes and keeps the original data. Your app controls storage, review and publication.
 
 The same API ships in `comark-ui/blocks`. See [the guide](https://comark-ui.onmax.me/blocks) for images, repeated components and custom rules.

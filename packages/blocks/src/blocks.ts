@@ -65,10 +65,12 @@ export type BlockOptions = Record<
   string,
   (
     block: Block & {
+      /** Original attributes, including the colon on bindings. */
+      attributes: Readonly<Record<string, unknown>>;
       props: Record<string, unknown>;
       hasSlot: (name: string) => boolean;
       /** Move the contents of a direct child to a named slot. The default slot keeps the rest in order. */
-      slot: (name: string, source: ReturnType<typeof part>) => void;
+      slot: (name: string, source: ReturnType<typeof part>, unwrap?: boolean) => void;
       /** Give the author a fix in Markdown. The plugin adds the block name and occurrence. */
       issue: (message: string) => void;
     },
@@ -105,17 +107,18 @@ export const blocks = defineComarkPlugin<BlockOptions, BlockMeta>((options = {})
       }
       options[tag]!({
         ...block,
+        attributes: node[1],
         props: propsOf(node, data),
         issue,
         hasSlot: (name) => slots.has(name),
-        slot(name, part) {
+        slot(name, part, unwrap = true) {
           const index = block.children.indexOf(part.node);
           if (index < 0 || slots.has(name)) {
             slotIssue(name);
             return;
           }
           slots.add(name);
-          block.children[index] = ["template", { name }, ...part.children];
+          block.children[index] = ["template", { name }, ...(unwrap ? part.children : [part.node])];
         },
       });
       node.splice(2, node.length - 2, ...block.children);

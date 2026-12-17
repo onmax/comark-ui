@@ -43,3 +43,12 @@ export function hash(source: string): string {
     value = Math.imul(value ^ source.charCodeAt(at), 0x01000193);
   return (value >>> 0).toString(36);
 }
+
+export const indentOf = (line: string) => line.length - line.trimStart().length;
+
+export function dedent(lines: string[]) {
+  const indent = lines
+    .filter((line) => line.trim())
+    .reduce((least, line) => Math.min(least, indentOf(line)), Infinity);
+  return Number.isFinite(indent) ? lines.map((line) => line.slice(indent)) : lines;
+}

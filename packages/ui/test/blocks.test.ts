@@ -106,7 +106,7 @@ const guide = defineBlocks({
   "field-note": {
     label: "Field note",
     description: "Start with a heading.",
-    props: { ":speaker": { type: "string", default: "authors.0" } },
+    props: { ":speaker": { type: "string", format: "reference", default: "authors.0" } },
     content: { headline: { from: "heading", required: true } },
     template: body,
   },
@@ -158,4 +158,65 @@ it("renders each rich part once in Vue and Svelte", async () => {
     expect(body).toContain("More routes");
     expect(body).toContain("<footer>Ada</footer>");
   }
+});
+
+it("renders the nested template with only the first answer open and the list intact", async () => {
+  const help = defineBlocks({
+    faq: {
+      label: "FAQ",
+      description: "Add one item per question.",
+      children: { "faq-item": { required: true } },
+      template: `
+        :::faq-item{:expanded="true"}
+        ### Can I *cancel*?
+
+        Open [Settings](/settings).
+
+        You keep access until renewal.
+        :::
+
+        :::faq-item
+        ### Where are invoices?
+
+        3. Open Billing.
+           - Choose Invoices.
+        4. Download the PDF.
+        :::
+      `,
+    },
+    "faq-item": {
+      label: "Question",
+      description: "Start with the question.",
+      props: { expanded: { type: "boolean", default: false } },
+      content: { question: { from: "heading", required: true }, steps: { from: "list" } },
+    },
+  });
+  const doc = await parseMarkdown(await help.create("faq"), { plugins: [help.plugin] });
+  expect(doc.meta.issues).toEqual([]);
+  const html = await vueServerRender(doc, {
+    faq: defineComponent({
+      setup:
+        (_, { slots }) =>
+        () =>
+          h("section", slots.default?.()),
+    }),
+    "faq-item": defineComponent({
+      props: { expanded: Boolean },
+      setup:
+        (props, { slots }) =>
+        () =>
+          h("details", { open: props.expanded }, [
+            h("summary", slots.question?.()),
+            slots.default?.(),
+            slots.steps?.(),
+          ]),
+    }),
+  });
+  const output = html.replace(/<!--.*?-->/g, "");
+  expect(output.match(/<details[^>]*>/g)).toEqual(["<details open>", "<details>"]);
+  expect(output).toContain("<summary>Can I <em>cancel</em>?</summary>");
+  expect(output).toContain('href="/settings"');
+  expect(output).toContain("<p>You keep access until renewal.</p>");
+  expect(output).toContain('<ol start="3">');
+  expect(output).toContain("<ul><li>Choose Invoices.</li></ul>");
 });

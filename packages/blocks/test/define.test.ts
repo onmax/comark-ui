@@ -8,7 +8,7 @@ const page = defineBlocks({
     description: "Start with a heading and list the routes.",
     props: {
       tone: { type: "string", default: "quiet", options: ["quiet", "bright"] },
-      ":guide": { type: "string", default: "frontmatter.guides.0" },
+      ":guide": { type: "string", format: "reference", default: "frontmatter.guides.0" },
       distance: { type: "number", default: 0 },
       featured: { type: "boolean", default: false },
     },
@@ -45,8 +45,12 @@ ${info["trail-guide"]?.template}
     3: [
       "template",
       { name: "routes" },
-      ["li", {}, ["a", { href: "/walk" }, "Walk"]],
-      ["li", {}, ["a", { href: "/ride" }, "Ride"]],
+      [
+        "ul",
+        {},
+        ["li", {}, ["a", { href: "/walk" }, "Walk"]],
+        ["li", {}, ["a", { href: "/ride" }, "Ride"]],
+      ],
     ],
   });
 });
@@ -134,25 +138,21 @@ it("rejects a name that Comark would rewrite before matching the plugin", () => 
   );
 });
 
-it.each(["hello\nworld", `It's "new"`])(
-  "preserves %j without adding text to the body",
-  async (title) => {
-    const notes = defineBlocks({
-      "field-note": {
-        label: "Note",
-        description: "A note.",
-        props: { title: { type: "string", default: title } },
-        content: { headline: { from: "heading", required: true } },
-      },
-    });
-    const md = await notes.create("field-note", "## Routes");
-    const doc = await parseMarkdown(md, { plugins: [notes.plugin] });
-    expect(doc.nodes).toEqual([
-      ["field-note", { title }, ["template", { name: "headline" }, "Routes"]],
-    ]);
-    expect(doc.meta.issues).toEqual([]);
-  },
-);
+it("preserves both kinds of quotes in a choice", async () => {
+  const size = `5' 6"`;
+  const notes = defineBlocks({
+    "field-note": {
+      label: "Note",
+      description: "A note.",
+      props: { size: { type: "string", options: [size], default: size } },
+    },
+  });
+  const doc = await parseMarkdown(await notes.create("field-note", "## Routes"), {
+    plugins: [notes.plugin],
+  });
+  expect(doc.nodes[0]).toMatchObject({ 1: { size }, 2: ["h2", expect.anything(), "Routes"] });
+  expect(doc.meta.issues).toEqual([]);
+});
 
 it("reports repeated manual slots without dropping either section", async () => {
   const md = await page.create("trail-guide", "[Map](/map)\n\n#headline\nOne\n\n#headline\nTwo");
@@ -164,4 +164,59 @@ it("reports repeated manual slots without dropping either section", async () => 
     3: ["template", { name: "headline" }, "One"],
     4: ["template", { name: "headline" }, "Two"],
   });
+});
+
+it("shows nesting and wrapping in JSON and reports missing or unknown children", async () => {
+  const group = defineBlocks({
+    group: {
+      label: "Group",
+      description: "Add cards.",
+      children: { card: { required: true } },
+      content: { intro: { from: "paragraph", unwrap: true }, quote: { from: "quote" } },
+      template: ":::card\n## Walk\n:::",
+    },
+    card: { label: "Card", description: "One card." },
+  });
+  expect(JSON.parse(JSON.stringify(group.componentInfo)).group).toMatchObject({
+    children: { card: { required: true } },
+    content: { intro: { unwrap: true }, quote: { unwrap: false } },
+  });
+  const doc = await parseMarkdown("::group\n**Intro**\n\n> Quote\n\n:::other\nHi\n:::\n::", {
+    plugins: [group.plugin],
+  });
+  expect(doc.meta.issues).toEqual([
+    expect.stringContaining(":::other"),
+    expect.stringContaining(":::card"),
+  ]);
+  expect(doc.nodes[0]).toMatchObject({
+    2: ["template", { name: "intro" }, ["strong", {}, "Intro"]],
+    3: ["template", { name: "quote" }, ["blockquote", {}, "Quote"]],
+    4: ["other", {}, "Hi"],
+  });
+});
+
+it("reads the rich values of a route card from nested list items", async () => {
+  const doc = await parseMarkdown(`::trail-card{href="/routes/marmot-ridge"}
+## Marmot Ridge
+
+- Distance
+  - **8** km
+- Climb
+  - 320 m
+
+> Look for marmots near the pass.
+::`);
+  const node = doc.nodes[0];
+  if (!Array.isArray(node) || node[0] !== "trail-card") throw new Error("Missing card");
+  const trail = readBlock(node);
+  expect(
+    trail.lists[0]?.items.map((item) => [
+      item.children[0],
+      readBlock(item.node).lists[0]?.items[0]?.children,
+    ]),
+  ).toEqual([
+    ["Distance", [["strong", {}, "8"], " km"]],
+    ["Climb", ["320 m"]],
+  ]);
+  expect(trail.quotes[0]?.text).toBe("Look for marmots near the pass.");
 });

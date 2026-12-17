@@ -1,6 +1,6 @@
 import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { errorText } from "../../../shared/text.ts";
+import { dedent, errorText, indentOf } from "../../../shared/text.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
 import { report } from "../../../shared/issues.ts";
 
@@ -69,7 +69,6 @@ const extensionOf = (path: string) => {
   return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
 };
 const isTrue = (value: string | undefined) => value !== undefined && value !== "false";
-const indentOf = (line: string) => line.length - line.trimStart().length;
 
 /**
  * Marks each line that sits outside fenced code, where an include or a block marker means something. Fences may sit in
@@ -127,13 +126,6 @@ function openBlocks(lines: string[]) {
     if (colons && name) stack.push({ colons, name });
   }
   return stack;
-}
-
-function dedent(lines: string[]) {
-  const indent = lines
-    .filter((line) => line.trim())
-    .reduce((least, line) => Math.min(least, indentOf(line)), Infinity);
-  return Number.isFinite(indent) ? lines.map((line) => line.slice(indent)) : lines;
 }
 
 /** The lines between `#region name` and `#endregion name`, without marker lines, or why there are none. */
