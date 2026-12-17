@@ -1,4 +1,5 @@
 import annotate from "./annotate.ts";
+import blocks from "./blocks.ts";
 import badge from "./badge.ts";
 import cards from "./cards.ts";
 import calendar from "./calendar.ts";
@@ -94,4 +95,5 @@ export const catalog = {
   ...bundle,
   ...social,
   ...files,
+  ...blocks,
 } satisfies Record<string, RuleInfo>;

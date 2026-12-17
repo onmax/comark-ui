@@ -3,7 +3,7 @@ import type { ComarkPlugin, ElementNode, HeadingIdsOption, MarkdownDocument, Nod
 import { parseMarkdown } from "comark";
 import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { isHtmlVoidElement } from "comark/utils";
-import { htmlTags } from "./html-tags.ts";
+import { htmlTags } from "../../../shared/html-tags.ts";
 import {
   checkLinks,
   checkPending,

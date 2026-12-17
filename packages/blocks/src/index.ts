@@ -6,3 +6,4 @@ export {
   writeComponentProp,
 } from "./props.ts";
 export { defineBlocks, type BlockDefinition } from "./define.ts";
+export type { BlockProp } from "./settings.ts";

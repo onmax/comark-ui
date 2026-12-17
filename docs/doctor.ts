@@ -6,6 +6,7 @@ import type { Node } from "comark";
 import { parseMarkdown } from "comark";
 import { textContent } from "comark/utils";
 import { icons as lucide } from "@iconify-json/lucide";
+import { defineBlocks } from "../packages/blocks/src/index.ts";
 import cards from "../packages/cards/src/index.ts";
 import critic, { type CriticOptions } from "../packages/critic/src/index.ts";
 import diagrams from "../packages/diagrams/src/index.ts";
@@ -77,11 +78,28 @@ const fileOf: Partial<Record<Rule, string>> = {
   "comark/broken-link": fileURLToPath(new URL("docs/doctor-include/page.md", repo)),
 };
 
+const trails = defineBlocks({
+  "route-map": { label: "Route map", description: "Show the route on a map." },
+  "trail-note": {
+    label: "Trail note",
+    description: "Start with a heading.",
+    props: { tone: { type: "string", options: ["quiet", "bright"] } },
+    content: { title: { from: "heading", required: true } },
+  },
+  "trail-guide": {
+    label: "Trail guide",
+    description: "Add one note per trail.",
+    children: { "trail-note": { required: true } },
+  },
+});
+
 export const lintExample = (
   source: string,
   rule?: Rule,
   criticMode?: "view" | "accept" | "reject" | "merge",
 ) => {
+  if (rule?.startsWith("comark/blocks/"))
+    return lint(source, { plugins: [trails.plugin], components: trails.componentInfo });
   const configured = plugins();
   if (criticMode) {
     const index = configured.findIndex((plugin) => plugin.name === "comark-critic");
