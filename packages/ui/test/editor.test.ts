@@ -181,6 +181,20 @@ describe("fromMarkdown and toMarkdown", () => {
     expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
   });
 
+  // A mark needs text to sit on, so with none these are components.
+  it.each(["a", "code", "del", "em", "strong"])(
+    "keeps an inline component named %s that has no text",
+    async (name) => {
+      const markdown = `:${name}{icon="x"}\n\nText :${name}{icon="x"} more.\n`;
+      expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+    },
+  );
+
+  it("keeps a link that has no text", async () => {
+    const markdown = "[](/x)\n\nSee [](/x) here.\n";
+    expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+  });
+
   it("keeps a callout's title on its marker line", async () => {
     const markdown = "> [!NOTE] Heads up\n> Read this.\n\n> [!TIP]\n> No title.\n";
     expect(await roundTrip(markdown)).toBe(markdown);

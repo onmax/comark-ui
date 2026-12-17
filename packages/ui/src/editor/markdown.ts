@@ -416,7 +416,8 @@ function readInline(children: AstNode[], active: Mark[], reading: Reading): JSON
       out.push(marked(node("footnoteReference", { label: tag.slice(REFERENCE.length) })));
     else if (tag === NOTE)
       out.push(marked(node("inlineFootnote", {}, readInline(content, [], reading))));
-    else if (mark && !(tag === "code" && !content.every(isText))) {
+    // A mark needs text to sit on, so `:strong{icon="x"}` with none is a component.
+    else if (mark && content.length && !(tag === "code" && !content.every(isText))) {
       const attrs =
         mark === "link"
           ? withProps(
@@ -709,7 +710,9 @@ function writeLeaf(json: JSONContent): AstNode[] {
   }
   if (json.type === "comarkInline") {
     const component: ElementNode = [String(attrs.name), props, ...writeInline(json.content)];
-    return [isHtml(props) ? component : own(component, inlineComponent)];
+    // An empty link is Markdown's own `[](url)`, which Comark writes itself.
+    const link = attrs.name === "a" && "href" in props && !json.content?.length;
+    return [isHtml(props) || link ? component : own(component, inlineComponent)];
   }
   if (json.type === "footnoteReference")
     return [own(["footnote", {}], footnoteReference(scalar(attrs.label) ?? ""))];
