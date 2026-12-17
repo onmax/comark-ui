@@ -1,0 +1,50 @@
+{
+  "name": "comark-blocks",
+  "version": "0.16.1",
+  "description": "Define Markdown components once for editors, agents and renderers. Read rich content, edit props and check blocks with Comark.",
+  "keywords": [
+    "cms",
+    "comark",
+    "editor",
+    "markdown",
+    "mdc",
+    "plugin"
+  ],
+  "homepage": "https://comark-ui.onmax.me/blocks",
+  "bugs": "https://github.com/onmax/comark-ui/issues",
+  "license": "MIT",
+  "author": "onmax",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/onmax/comark-ui.git",
+    "directory": "packages/blocks"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "doctor": "vite-doctor . --no-cache --max-warnings 0 --format text",
+    "prepack": "pnpm --filter comark-blocks build"
+  },
+  "devDependencies": {
+    "comark": "catalog:"
+  },
+  "peerDependencies": {
+    "comark": "^0.10.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

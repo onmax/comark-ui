@@ -96,6 +96,7 @@ Browse the [docs and live examples](https://comark-ui.onmax.me) for component sy
 | [`comark-qr`](./packages/qr) | QR codes drawn as inline SVG while parsing, for opening a preview link on a phone. |
 | [`comark-calendar`](./packages/calendar) | A week of event cards with the selected event’s Markdown alongside. |
 | [`comark-quiz`](./packages/quiz) | Questions, polls, and recall cards for lessons: check an answer and see why each option is right or wrong, vote, or test yourself. They read without a script, and a host can save answers and show everyone's. |
+| [`comark-blocks`](./packages/blocks) | Define Markdown components for an editor, an agent and the page that renders them. |
 | [`comark-reading-time`](./packages/reading-time) | A document's word count and reading time in `meta.readingTime`, with code blocks left out and CJK counted by character. |
 | [`comark-tabs`](./packages/tabs) | Tabs and code groups that switch together across the page, and read without a script. |
 | [`comark-outline`](./packages/outline) | A table of contents in the body of a page: `::toc` becomes a nested list of links to its headings. |

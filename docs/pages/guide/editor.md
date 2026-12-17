@@ -103,6 +103,10 @@ A component you don't list shows its name, and the panel edits its props as text
 
 Any other `type`, such as `image`, edits as text until a `field` draws it. `default` shows in an empty field and is never written. `icon` takes a class, such as an UnoCSS icon's, or a Vue component.
 
+### Your own blocks
+
+[Define a Markdown component](/blocks) with `defineBlocks` from `comark-ui/blocks`. Pass its `componentInfo` as the editor’s `components` and its `plugin` in the page parser’s `plugins`. Call `create(tag)` to get Markdown for an insert menu.
+
 ### comark-ui's blocks
 
 `componentInfo(options)` from `comark-ui/info` describes every block the preset reads with those options: its `kind`, `label`, a one-sentence `description`, typed `props`, and named `slots`. Pass it the options you render with, and the editor knows every block a document can hold:
