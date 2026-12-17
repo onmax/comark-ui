@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon } from "@vite-hub/ui";
 // The component gallery, as in Nuxt UI's and Radix Themes' playgrounds: every example on the site on one canvas, a row
 // per package that pans and zooms, each in a frame of its own in light, dark, or both. A frame is its own document,
 // which docs/tools.ts writes, so the plugins' scripts run and ids don't collide. docs/gallery.ts edits an example's
@@ -99,7 +100,7 @@ onBeforeUnmount(() => {
       <NuxtLink to="/play">Playground</NuxtLink>
       <NuxtLink to="/play/gallery" aria-current="page">Component gallery</NuxtLink>
       <label class="gallery-filter">
-        <UIcon name="i-lucide-search" class="size-3.5" />
+        <Icon name="i-lucide-search" class="size-3.5" />
         <input
           type="search"
           placeholder="Filter components"
@@ -110,7 +111,7 @@ onBeforeUnmount(() => {
       </label>
       <template v-for="group in groups" :key="group.slug">
         <p class="nav-group" :data-gallery-group="group.slug">
-          <UIcon :name="icon(group.icon)" class="size-3.5" />{{ group.label }}
+          <Icon :name="icon(group.icon)" class="size-3.5" />{{ group.label }}
         </p>
         <a
           v-for="example in group.examples"
@@ -142,7 +143,7 @@ onBeforeUnmount(() => {
               :style="{ '--frame': frameWidths[group.slug] ?? '24rem' }"
             >
               <h2>
-                <UIcon :name="icon(group.icon)" class="size-[15px]" />{{ group.label
+                <Icon :name="icon(group.icon)" class="size-[15px]" />{{ group.label
                 }}<small v-if="group.npm" class="mono">{{ group.npm }}</small>
               </h2>
               <div class="gallery-cells">
@@ -167,7 +168,7 @@ onBeforeUnmount(() => {
                           aria-label="Edit props"
                           title="Edit props"
                         >
-                          <UIcon name="i-lucide-sliders-horizontal" class="size-3.5" />
+                          <Icon name="i-lucide-sliders-horizontal" class="size-3.5" />
                         </button>
                         <button
                           type="button"
@@ -176,7 +177,7 @@ onBeforeUnmount(() => {
                           aria-label="Duplicate"
                           title="Duplicate"
                         >
-                          <UIcon name="i-lucide-copy-plus" class="size-3.5" />
+                          <Icon name="i-lucide-copy-plus" class="size-3.5" />
                         </button>
                         <button
                           type="button"
@@ -186,7 +187,7 @@ onBeforeUnmount(() => {
                           title="Remove"
                           hidden
                         >
-                          <UIcon name="i-lucide-x" class="size-3.5" />
+                          <Icon name="i-lucide-x" class="size-3.5" />
                         </button>
                         <a
                           class="gallery-action"
@@ -194,7 +195,7 @@ onBeforeUnmount(() => {
                           :href="example.play"
                           aria-label="Open in the playground"
                           title="Open in the playground"
-                          ><UIcon name="i-lucide-flask-conical" class="size-3.5"
+                          ><Icon name="i-lucide-flask-conical" class="size-3.5"
                         /></a>
                       </template>
                       <NuxtLink
@@ -202,7 +203,7 @@ onBeforeUnmount(() => {
                         :to="example.page"
                         aria-label="Docs"
                         title="Docs"
-                        ><UIcon name="i-lucide-book-open" class="size-3.5"
+                        ><Icon name="i-lucide-book-open" class="size-3.5"
                       /></NuxtLink>
                     </span>
                   </div>
@@ -237,7 +238,7 @@ onBeforeUnmount(() => {
             aria-label="Zoom out"
             title="Zoom out"
           >
-            <UIcon name="i-lucide-minus" class="size-3.5" />
+            <Icon name="i-lucide-minus" class="size-3.5" />
           </button>
           <button
             type="button"
@@ -255,14 +256,14 @@ onBeforeUnmount(() => {
             aria-label="Zoom in"
             title="Zoom in"
           >
-            <UIcon name="i-lucide-plus" class="size-3.5" />
+            <Icon name="i-lucide-plus" class="size-3.5" />
           </button>
         </div>
         <button type="button" class="button gallery-clear" hidden>
-          <UIcon name="i-lucide-rotate-ccw" class="size-[15px]" />Clear changes
+          <Icon name="i-lucide-rotate-ccw" class="size-[15px]" />Clear changes
         </button>
         <button type="button" class="button gallery-link" hidden>
-          <UIcon name="i-lucide-link" class="size-3.5" />Copy link
+          <Icon name="i-lucide-link" class="size-3.5" />Copy link
         </button>
         <p class="gallery-sharing-issue" role="alert" hidden />
       </div>
@@ -284,7 +285,7 @@ onBeforeUnmount(() => {
               aria-label="Duplicate"
               title="Duplicate"
             >
-              <UIcon name="i-lucide-copy-plus" class="size-3.5" />
+              <Icon name="i-lucide-copy-plus" class="size-3.5" />
             </button>
             <button
               type="button"
@@ -294,7 +295,7 @@ onBeforeUnmount(() => {
               title="Reset"
               hidden
             >
-              <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
+              <Icon name="i-lucide-rotate-ccw" class="size-3.5" />
             </button>
             <button
               type="button"
@@ -304,7 +305,7 @@ onBeforeUnmount(() => {
               title="Remove the copy"
               hidden
             >
-              <UIcon name="i-lucide-trash" class="size-3.5" />
+              <Icon name="i-lucide-trash" class="size-3.5" />
             </button>
             <button
               type="button"
@@ -313,7 +314,7 @@ onBeforeUnmount(() => {
               aria-label="Copy the Markdown"
               title="Copy the Markdown"
             >
-              <UIcon name="i-lucide-copy" class="size-3.5" />
+              <Icon name="i-lucide-copy" class="size-3.5" />
             </button>
             <a
               class="gallery-action"
@@ -321,7 +322,7 @@ onBeforeUnmount(() => {
               href="/play"
               aria-label="Open in the playground"
               title="Open in the playground"
-              ><UIcon name="i-lucide-flask-conical" class="size-3.5"
+              ><Icon name="i-lucide-flask-conical" class="size-3.5"
             /></a>
             <button
               type="button"
@@ -330,7 +331,7 @@ onBeforeUnmount(() => {
               aria-label="Move to the other side"
               title="Move to the other side"
             >
-              <UIcon name="i-lucide-arrow-left-right" class="size-3.5" />
+              <Icon name="i-lucide-arrow-left-right" class="size-3.5" />
             </button>
             <button
               type="button"
@@ -339,7 +340,7 @@ onBeforeUnmount(() => {
               aria-label="Close"
               title="Close"
             >
-              <UIcon name="i-lucide-x" class="size-3.5" />
+              <Icon name="i-lucide-x" class="size-3.5" />
             </button>
           </span>
         </div>

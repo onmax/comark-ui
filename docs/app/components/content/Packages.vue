@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button, Icon } from "@vite-hub/ui";
 // `::packages`: a canvas with a card for every example, drawn by the plugins as the playground draws it, and the list it
 // replaces without a script, for keyboards, and on request. docs/landing.ts renders the cards into
 // /canvas-cards.json, and its `:::demo` children add a card for a package with no examples.
@@ -335,7 +336,7 @@ const onListFocus = () => {
       <li v-for="pkg in landing.packages" :key="pkg.slug">
         <NuxtLink :to="`/${pkg.slug}`">
           <span class="canvas-list-icon">
-            <UIcon
+            <Icon
               :name="pkg.icon === 'scribble-loop' ? 'i-lucide-pen-tool' : `i-lucide-${pkg.icon}`"
             />
           </span>
@@ -345,20 +346,22 @@ const onListFocus = () => {
       </li>
     </ul>
     <div v-if="ready" class="canvas-bar">
-      <UFieldGroup aria-label="View" role="group">
-        <UButton
+      <div class="flex items-center gap-1" aria-label="View" role="group">
+        <Button
           v-for="option in ['canvas', 'list'] as const"
           :key="option"
-          :icon="option === 'canvas' ? 'i-lucide-layout-dashboard' : 'i-lucide-rows-2'"
           :aria-label="option === 'canvas' ? 'Canvas' : 'List'"
           :title="option === 'canvas' ? 'Canvas' : 'List'"
           :aria-pressed="view === option"
           :variant="view === option ? 'soft' : 'ghost'"
-          color="neutral"
           size="sm"
           @click="setView(option, true)"
-        />
-      </UFieldGroup>
+        >
+          <template #icon
+            ><Icon :name="option === 'canvas' ? 'i-lucide-layout-dashboard' : 'i-lucide-rows-2'"
+          /></template>
+        </Button>
+      </div>
     </div>
   </section>
 </template>
