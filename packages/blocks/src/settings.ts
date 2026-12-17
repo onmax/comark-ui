@@ -12,6 +12,10 @@ export type BlockProp = { description?: string } & (
 
 const examples = { url: "/walk", id: "walk", reference: "frontmatter.author" };
 
+export function needsYaml(value: unknown) {
+  return isString(value) && value.includes('"') && value.includes("'");
+}
+
 function accepts(prop: BlockProp, value: unknown) {
   if (prop.type === "boolean") return value === true || value === false;
   if (prop.type === "number") return Number.isFinite(value);
@@ -39,6 +43,8 @@ export function checkSettings(tag: string, props: Record<string, BlockProp>) {
     const reference = prop.type === "string" && prop.format === "reference";
     if (reference !== name.startsWith(":"))
       throw new TypeError(`Use a colon only for a reference such as ":speaker" in ${tag}.`);
+    if (reference && Object.hasOwn(props, name.slice(1)))
+      throw new TypeError(`Declare either ${name.slice(1)} or ${name} in ${tag}, not both.`);
     if (prop.type === "string") {
       const valid =
         prop.format === undefined
@@ -72,13 +78,20 @@ export function checkAttributes(
     }
     const prop = props[field]!;
     if (accepts(prop, field.startsWith(":") ? raw : block.props[name])) continue;
-    block.issue(`Use ${example(field, prop)} on the fence.`, "comark/blocks/invalid-prop");
+    block.issue(correction(field, prop), "comark/blocks/invalid-prop");
   }
 }
 
-function example(name: string, prop: BlockProp) {
-  if (prop.type === "boolean") return `:${name}="true"`;
-  if (prop.type === "number") return `:${name}="1"`;
-  if (prop.options) return prop.options.map((option) => `${name}="${option}"`).join(" or ");
-  return `${name}="${examples[prop.format]}"`;
+function correction(name: string, prop: BlockProp) {
+  if (prop.type === "boolean") return `Use :${name}="true" on the fence.`;
+  if (prop.type === "number") return `Use :${name}="1" on the fence.`;
+  const choices = prop.options ?? [examples[prop.format]];
+  if (choices.some(needsYaml)) {
+    const lines = choices.map((value) => `${name}: ${JSON.stringify(value)}`);
+    return `Use ${lines.join(" or ")} in the YAML props block.`;
+  }
+  const attrs = choices.map((value) =>
+    value.includes('"') ? `${name}='${value}'` : `${name}="${value}"`,
+  );
+  return `Use ${attrs.join(" or ")} on the fence.`;
 }

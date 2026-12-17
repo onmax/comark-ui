@@ -52,6 +52,36 @@ it.each([
   expect(doc.nodes).toEqual((await parseMarkdown(md)).nodes);
 });
 
+it.each([`5'`, '6"', `5' 6"`])("can parse the suggested correction for %s", async (size) => {
+  const page = defineBlocks({
+    card: { ...card, props: { size: { type: "string", options: [size] } } },
+  });
+  const plugins = [page.plugin];
+  const doc = await parseMarkdown('::card{size="bad"}\n::', { plugins });
+  const issue = String(doc.meta.issues[0]);
+  const fix = issue.split("Use ")[1];
+  const md = issue.includes("YAML props")
+    ? `::card\n---\n${fix?.split(" in the YAML")[0]}\n---\n::`
+    : `::card{${fix?.split(" on the fence")[0]}}\n::`;
+  const corrected = await parseMarkdown(md, { plugins });
+  expect(corrected.nodes[0]).toMatchObject({ 1: { size } });
+  expect(corrected.meta.issues).toEqual([]);
+});
+
+it("rejects a setting and a reference that write the same attribute", () => {
+  expect(() =>
+    defineBlocks({
+      card: {
+        ...card,
+        props: {
+          count: { type: "number", default: 1 },
+          ":count": { type: "string", format: "reference", default: "data.count" },
+        },
+      },
+    }),
+  ).toThrow("count or :count in card");
+});
+
 it("rejects open settings in definitions and invalid defaults before insertion", () => {
   // @ts-expect-error Prose belongs in the body.
   expect(() => defineBlocks({ card: { ...card, props: { title: { type: "string" } } } })).toThrow(

@@ -2,10 +2,10 @@ import { renderMarkdown } from "comark/render";
 import type { ComponentInfo } from "../../../shared/component-info.ts";
 import { htmlTags } from "../../../shared/html-tags.ts";
 import { isElement } from "../../../shared/nodes.ts";
-import { dedent, isString } from "../../../shared/text.ts";
+import { dedent } from "../../../shared/text.ts";
 import { blocks, type BlockOptions } from "./blocks.ts";
 import { componentDefaults } from "./props.ts";
-import { checkSettings, checkAttributes, type BlockProp } from "./settings.ts";
+import { checkSettings, checkAttributes, needsYaml, type BlockProp } from "./settings.ts";
 
 type Slot = {
   from: "heading" | "paragraph" | "list" | "quote";
@@ -93,13 +93,10 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
     /** Start with the insert template, or supply a replacement Markdown body. */
     async create(tag: Tag, body = componentInfo[tag]!.template) {
       const attrs = componentDefaults(definitions[tag]);
-      const needsYaml = Object.values(attrs).some(
-        (value) => isString(value) && value.includes('"') && value.includes("'"),
-      );
       // A real tag such as "span" or "code" would select Comark's inline writer.
       const fence = await renderMarkdown(
         { nodes: [["comark-block", attrs]] },
-        { maxInlineAttributes: needsYaml ? 0 : Infinity },
+        { maxInlineAttributes: Object.values(attrs).some(needsYaml) ? 0 : Infinity },
       );
       const block = fence.replace("comark-block", tag);
       return body ? block.replace(/\n::$/, () => `\n${body}\n::`) : block;
