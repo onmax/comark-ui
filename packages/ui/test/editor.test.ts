@@ -171,6 +171,8 @@ describe("fromMarkdown and toMarkdown", () => {
         `::${name}{icon="x"}\n### Demand\n\nSales history.\n\n:::${name}\nNested.\n:::\n::\n`,
         `::${name}{icon="x"}\n::\n`,
         `> ::${name}\n> In a quote.\n> ::\n`,
+        `- Item\n  ::${name}\n  In a list.\n  ::\n`,
+        `- ::${name}\n  Only item.\n  ::\n`,
       ].join("\n");
       expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
     },

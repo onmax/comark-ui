@@ -9,7 +9,7 @@ import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { renderFrontmatter, renderMarkdown } from "comark/render";
 import {
   between,
-  blockComponent,
+  blockNode,
   definitionList,
   footnoteDefinition,
   footnoteReference,
@@ -539,22 +539,19 @@ function writeBlock(json: JSONContent): AstNode[] {
       // writes a paragraph in HTML between blank lines, which would read back as one.
       if (isHtml(props) && only?.type === "paragraph" && !more.length && !only.attrs)
         return [[String(attrs.name), props, ...writeInline(only.content)]];
-      const component: ElementNode = [
-        String(attrs.name),
-        props,
-        ...(json.content ?? []).flatMap((child): AstNode[] =>
-          child.type === "comarkSlot"
-            ? [
-                [
-                  "template",
-                  { ...propsOf(child.attrs), name: child.attrs?.name },
-                  ...writeBlocks(child.content),
-                ],
-              ]
-            : writeBlock(child),
-        ),
-      ];
-      return [isHtml(props) ? component : own(component, blockComponent)];
+      const children = (json.content ?? []).flatMap((child): AstNode[] =>
+        child.type === "comarkSlot"
+          ? [
+              [
+                "template",
+                { ...propsOf(child.attrs), name: child.attrs?.name },
+                ...writeBlocks(child.content),
+              ],
+            ]
+          : writeBlock(child),
+      );
+      const name = String(attrs.name);
+      return [isHtml(props) ? [name, props, ...children] : blockNode(name, props, children)];
     }
     case "footnoteDefinition": {
       const label = scalar(attrs.label) ?? "";
