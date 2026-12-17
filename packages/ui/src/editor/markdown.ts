@@ -94,10 +94,12 @@ const isText = (node: AstNode): node is string => !Array.isArray(node);
 // Raw HTML carries `$: { html, block }`; an inline tag such as `<kbd>` belongs in a paragraph.
 const inlineHtml = ({ $: meta }: Props) =>
   meta instanceof Object && "block" in meta && meta.block === 0;
-const isInline = (node: AstNode) =>
+// Comark leaves the Markdown inside raw HTML unwrapped, so only there does a tag tell `**bold**` from a block.
+// Anywhere else a paragraph is explicit, and an element named like an inline tag, such as `::input`, is a block.
+const isInline = (node: AstNode, html: boolean) =>
   isText(node) ||
   (isElement(node) &&
-    (inlineTags.has(node[0]) || node[0].startsWith(REFERENCE) || inlineHtml(node[1])));
+    (node[0].startsWith(REFERENCE) || inlineHtml(node[1]) || (html && inlineTags.has(node[0]))));
 // Raw HTML is written by Comark's HTML handler, so only a component is the codec's to write.
 const isHtml = (props: Props) => props.$ instanceof Object;
 
@@ -139,7 +141,7 @@ interface Reading {
   looseLists: Set<Props>;
 }
 
-function readBlocks(children: AstNode[], reading: Reading): JSONContent[] {
+function readBlocks(children: AstNode[], reading: Reading, html = false): JSONContent[] {
   const out: JSONContent[] = [];
   let run: AstNode[] = [];
   const flush = () => {
@@ -148,7 +150,7 @@ function readBlocks(children: AstNode[], reading: Reading): JSONContent[] {
     run = [];
   };
   for (const child of children) {
-    if (isInline(child)) run.push(child);
+    if (isInline(child, html)) run.push(child);
     else {
       flush();
       out.push(...readBlock(child, reading));
@@ -201,7 +203,11 @@ function readBlock(child: AstNode, reading: Reading): JSONContent[] {
   // A slot only means something inside a component.
   if (tag === "template") reading.lossy = true;
   return [
-    node("comarkBlock", withProps({ name: tag }, rest(props)), readComponent(children, reading)),
+    node(
+      "comarkBlock",
+      withProps({ name: tag }, rest(props)),
+      readComponent(children, reading, isHtml(props)),
+    ),
   ];
 }
 
@@ -234,11 +240,11 @@ function readDefinitions(props: Props, children: AstNode[], reading: Reading): J
   );
 }
 
-function readComponent(children: AstNode[], reading: Reading): JSONContent[] {
+function readComponent(children: AstNode[], reading: Reading, html: boolean): JSONContent[] {
   const out: JSONContent[] = [];
   let run: AstNode[] = [];
   const flush = () => {
-    out.push(...readBlocks(run, reading));
+    out.push(...readBlocks(run, reading, html));
     run = [];
   };
   for (const child of children) {

@@ -163,6 +163,24 @@ describe("fromMarkdown and toMarkdown", () => {
     expect(await roundTrip(markdown)).toBe(markdown);
   });
 
+  // HTML draws these tags inline, but `::input` is a block: outside raw HTML, Comark keeps every paragraph explicit.
+  it.each(["a", "br", "code", "del", "em", "img", "input", "ins", "mark", "span", "strong"])(
+    "keeps a block component named %s",
+    async (name) => {
+      const markdown = [
+        `::${name}{icon="x"}\n### Demand\n\nSales history.\n\n:::${name}\nNested.\n:::\n::\n`,
+        `::${name}{icon="x"}\n::\n`,
+        `> ::${name}\n> In a quote.\n> ::\n`,
+      ].join("\n");
+      expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+    },
+  );
+
+  it("keeps an inline component named like an inline tag alone on its line", async () => {
+    const markdown = ':input{icon="x"}\n';
+    expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+  });
+
   it("keeps a callout's title on its marker line", async () => {
     const markdown = "> [!NOTE] Heads up\n> Read this.\n\n> [!TIP]\n> No title.\n";
     expect(await roundTrip(markdown)).toBe(markdown);

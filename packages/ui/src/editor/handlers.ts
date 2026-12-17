@@ -25,7 +25,7 @@ export const writeOptions: RenderMarkdownOptions = {
   },
 };
 
-const TABLE = "comark-editor-table";
+const BLOCK = "comark-editor-block";
 
 /**
  * A block component, `::name`. Written with no parent, since Comark indents a component inside another, and authors
@@ -33,9 +33,9 @@ const TABLE = "comark-editor-table";
  */
 export const blockComponent: NodeHandler = async (node, state) => {
   const [tag, attrs, ...children] = node;
-  // Comark's writer prints any element named `table` as an HTML table.
-  if (tag !== "table") return state.handlers.mdc(node, state);
-  return (await state.handlers.mdc([TABLE, attrs, ...children], state)).replace(TABLE, "table");
+  // Comark's writer prints any element named `table` as an HTML table, and one named `span` as `[text]{props}`.
+  if (tag !== "table" && tag !== "span") return state.handlers.mdc(node, state);
+  return (await state.handlers.mdc([BLOCK, attrs, ...children], state)).replace(BLOCK, tag);
 };
 
 /** An inline component, `:name[text]{props}`, which Comark would write as a block when it's alone in its paragraph. */
