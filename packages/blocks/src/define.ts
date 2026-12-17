@@ -24,6 +24,8 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
   const handlers: BlockOptions = {};
   const componentInfo: Record<string, Omit<BlockDefinition, "setup"> & { kind: "block" }> = {};
   for (const tag in definitions) {
+    if (!/^[a-z][a-z0-9-]*$/.test(tag))
+      throw new TypeError(`Use a lowercase Comark tag such as "field-note" instead of "${tag}".`);
     const { setup, ...info } = definitions[tag];
     componentInfo[tag] = { kind: "block", ...info };
     const rules = Object.entries<Slot>(info.content ?? {});
@@ -49,10 +51,15 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
     /** Start with the insert template, or supply a replacement Markdown body. */
     async create(tag: Tag, body = definitions[tag].template) {
       const attrs = componentDefaults(definitions[tag]);
+      const needsYaml = Object.values(attrs).some(
+        (value) =>
+          typeof value === "string" &&
+          (/[\r\n]/.test(value) || (value.includes('"') && value.includes("'"))),
+      );
       // A real tag such as "span" or "code" would select Comark's inline writer.
       const fence = await renderMarkdown(
         { nodes: [["comark-block", attrs]] },
-        { maxInlineAttributes: Infinity },
+        { maxInlineAttributes: needsYaml ? 0 : Infinity },
       );
       const block = fence.replace("comark-block", tag);
       return body ? block.replace(/\n::$/, () => `\n${body.trimEnd()}\n::`) : block;

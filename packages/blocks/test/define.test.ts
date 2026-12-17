@@ -127,3 +127,29 @@ it("maps a later heading and keeps the first heading in the body", async () => {
   });
   expect(doc.meta.issues).toEqual([]);
 });
+
+it("rejects a name that Comark would rewrite before matching the plugin", () => {
+  expect(() => defineBlocks({ FieldNote: { label: "Note", description: "A note." } })).toThrow(
+    'Use a lowercase Comark tag such as "field-note" instead of "FieldNote".',
+  );
+});
+
+it.each(["hello\nworld", `It's "new"`])(
+  "preserves %j without adding text to the body",
+  async (title) => {
+    const notes = defineBlocks({
+      "field-note": {
+        label: "Note",
+        description: "A note.",
+        props: { title: { type: "string", default: title } },
+        content: { headline: { from: "heading", required: true } },
+      },
+    });
+    const md = await notes.create("field-note", "## Routes");
+    const doc = await parseMarkdown(md, { plugins: [notes.plugin] });
+    expect(doc.nodes).toEqual([
+      ["field-note", { title }, ["template", { name: "headline" }, "Routes"]],
+    ]);
+    expect(doc.meta.issues).toEqual([]);
+  },
+);

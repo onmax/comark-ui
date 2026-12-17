@@ -27,7 +27,7 @@ A writer selects **New** in an editor. An agent changes the same word in a file.
 
 ## Usage
 
-Import `defineBlocks` from `comark-ui/blocks` or [install the standalone package](#package). Put the site's components in one map, keyed by their Markdown names.
+Import `defineBlocks` from `comark-ui/blocks` or [install the standalone package](#package). Put the site's components in one map, keyed by their lowercase Markdown names, such as `field-note`.
 
 ```ts
 import { parseMarkdown } from "comark";
@@ -51,7 +51,7 @@ const page = await parseMarkdown(markdown, { plugins: [notes.plugin] });
 
 Use `notes.componentInfo` for the [editor's components](/guide/editor#your-own-blocks). Send the same map to an agent as JSON. It includes the template, the content rules, the prop types, their defaults and the available choices. Functions stay in your app.
 
-Use `await notes.create("field-note")` in your insert menu. Pass Markdown as the second argument to replace the template. The fence gets the defaults, including bound strings such as `":guide": { type: "string", default: "frontmatter.guides.0" }`. Nested blocks start and end with three colons inside this fence.
+Use `await notes.create("field-note")` in your insert menu. Pass Markdown as the second argument to replace the template. The fence gets the defaults, including bound strings such as `":guide": { type: "string", default: "frontmatter.guides.0" }`. For a multiline value or a value that contains both kinds of quotes, Comark writes a YAML props block. Nested blocks start and end with three colons inside this fence.
 
 ### Render the page
 
