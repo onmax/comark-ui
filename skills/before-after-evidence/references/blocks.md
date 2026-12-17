@@ -1,6 +1,6 @@
 # Blocks for before/after evidence
 
-These blocks come with `comark-ui`, or alone with `comark-annotate` and `comark-diff`. The comark-ui skill (`vp dlx skills add onmax/comark-ui`) documents every block in full.
+Comark UI provides the comparison, comment and diff blocks. Drop adds the live preview tour. The comark-ui skill (`vp dlx skills add onmax/comark-ui`) documents every block in full.
 
 ## `::compare`
 
@@ -10,6 +10,24 @@ Two `:::screenshot` blocks inside, before then after. They're titled Before and 
 | --- | --- |
 | `title` | Names the comparison for screen readers. |
 | `mode` | `columns` (default) side by side, or `slider`: one image that fills the text column, with a divider to drag and no zoom. Use `slider` when the change is small and in the same spot, such as one label. |
+
+## Live Drop preview
+
+Drop provides `::before-after`. It wraps the same two screenshots as `::compare`. Use the selector from the after page and the actual URLs you captured.
+
+```md
+::before-after{target="#status-filter" title="Filter orders by status beside search" priority=10}
+:::screenshot{src="./before.png" alt="Orders toolbar with search" viewport="1280x900" href="https://main.example/orders"}
+:::
+
+:::screenshot{src="./after.png" alt="Status filter beside order search" viewport="1280x900" href="https://pr.example/orders"}
+:::
+::
+```
+
+## Comments
+
+Mark a replacement with `:suggestion[Save draft]{from="Save" note="Clarify that this keeps the draft private."}`. Omit `from` for an insertion. Leave the new text empty for a deletion. For a question, use `:comment[one hour]{note="Is that enough time to review?"}`. Mark each span once in a paragraph or list item.
 
 ## `:::screenshot`
 
@@ -23,9 +41,9 @@ Two `:::screenshot` blocks inside, before then after. They're titled Before and 
 
 Other Markdown inside the block, after its annotations, becomes the caption.
 
-## `::::annotation`
+## Annotations
 
-A direct child of a screenshot. Its content is the note, in Markdown.
+Use `::::annotation` directly inside a screenshot. Its content is the note, in Markdown.
 
 | Prop | What it does |
 | --- | --- |
