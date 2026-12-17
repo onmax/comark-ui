@@ -60,11 +60,17 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
         for (const child of block.children) {
           if (!isElement(child) || Object.hasOwn(info.children, child[0])) continue;
           if (!htmlTags.has(child[0]) || Object.hasOwn(definitions, child[0]))
-            block.issue(`Remove the undeclared \`:::${child[0]}\` child or use the template.`);
+            block.issue(
+              `Remove the undeclared \`:::${child[0]}\` child or use the template.`,
+              "comark/blocks/unexpected-child",
+            );
         }
         for (const [name, rule] of Object.entries(info.children))
           if (rule.required && !block.components(name).length)
-            block.issue(`Add a \`:::${name}\` child as shown in the template.`);
+            block.issue(
+              `Add a \`:::${name}\` child as shown in the template.`,
+              "comark/blocks/missing-child",
+            );
       }
       const sources = {
         heading: block.headings,
@@ -76,7 +82,7 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
         const source = sources[from][index];
         if (source) block.slot(name, source, unwrap);
         else if (required && !block.hasSlot(name))
-          block.issue(`Add a ${from} for the \`${name}\` slot.`);
+          block.issue(`Add a ${from} for the \`${name}\` slot.`, "comark/blocks/missing-slot");
       }
       setup?.(block);
     };

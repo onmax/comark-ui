@@ -72,7 +72,7 @@ export type BlockOptions = Record<
       /** Move the contents of a direct child to a named slot. The default slot keeps the rest in order. */
       slot: (name: string, source: ReturnType<typeof part>, unwrap?: boolean) => void;
       /** Give the author a fix in Markdown. The plugin adds the block name and occurrence. */
-      issue: (message: string) => void;
+      issue: (message: string, rule?: string) => void;
     },
   ) => void
 >;
@@ -91,13 +91,14 @@ export const blocks = defineComarkPlugin<BlockOptions, BlockMeta>((options = {})
       const count = (counts.get(tag) ?? 0) + 1;
       counts.set(tag, count);
       const block = readBlock(node);
-      const issue = (message: string) =>
+      const issue = (message: string, rule = "comark/plugin-issue") =>
         issues.push({
-          rule: "comark/plugin-issue",
+          rule,
           message: `\`::${tag}\` ${count}: ${message}`,
         });
       const slots = new Set<string>();
-      const slotIssue = (name: string) => issue(`Use one direct child for the \`${name}\` slot.`);
+      const slotIssue = (name: string) =>
+        issue(`Use one direct child for the \`${name}\` slot.`, "comark/blocks/duplicate-slot");
       for (const child of block.children) {
         if (!isElement(child) || child[0] !== "template") continue;
         const name = child[1].name;

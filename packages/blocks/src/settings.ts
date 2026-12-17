@@ -64,12 +64,15 @@ export function checkAttributes(
     const name = key.replace(/^:/, "");
     const field = Object.hasOwn(props, key) ? key : name;
     if (!Object.hasOwn(props, field)) {
-      block.issue(`Remove the \`${clip(key)}\` prop and write its content in the Markdown body.`);
+      block.issue(
+        `Remove the \`${clip(key)}\` prop and write its content in the Markdown body.`,
+        "comark/blocks/unknown-prop",
+      );
       continue;
     }
     const prop = props[field]!;
     if (accepts(prop, field.startsWith(":") ? raw : block.props[name])) continue;
-    block.issue(`Use ${example(field, prop)} on the fence.`);
+    block.issue(`Use ${example(field, prop)} on the fence.`, "comark/blocks/invalid-prop");
   }
 }
 

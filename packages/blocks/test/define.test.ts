@@ -68,6 +68,10 @@ it("checks each occurrence, accepts a manual slot and leaves unknown children al
     "`::trail-guide` 2: Add a heading for the `headline` slot.",
     "`::trail-guide` 2: Add a link to a route.",
   ]);
+  expect(doc.meta.issueRules).toEqual({
+    "`::trail-guide` 2: Add a heading for the `headline` slot.": "comark/blocks/missing-slot",
+    "`::trail-guide` 2: Add a link to a route.": "comark/plugin-issue",
+  });
   expect(doc.nodes[1]).toMatchObject({ 2: ["other", {}, ["h2", expect.anything(), "Inner"]] });
 });
 
