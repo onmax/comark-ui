@@ -1,3 +1,3 @@
 interface:
   display_name: "Before/after evidence"
-  short_description: "Show a visible change with measured screenshots, or motion with a clip"
+  short_description: "Show PR changes with screenshots, a live tour, a clip or a diff"
