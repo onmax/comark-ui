@@ -1,77 +1,176 @@
 ---
 title: Markdown components
-description: Define a component once for a CMS editor, an agent and the page that renders it.
+description: Turn a heading, a paragraph and a nested list into a trail card with comark-ui/blocks.
 keywords: cms, components, blocks, slots, props, editor, agent
-tagline: A shared definition for the Markdown inside a component and the settings on its fence.
+tagline: A Markdown component gives the headings, links and lists in your document a layout on the page.
 group: Authoring tools
 icon: blocks
-blurb: Define components for an editor and an agent
+blurb: Turn Markdown into a custom component
 ---
 
-A writer selects **New** in an editor. An agent changes the same word in a file. Both edit this Markdown.
+Here's the Markdown for one trail card in a hiking guide.
 
 ```text
-::field-note{tone="quiet"}
-## **New** routes
+::trail-card{variant="outline" href="/routes/marmot-ridge"}
+## Marmot Ridge
 
-- [Walk](/walk)
-- [Ride](/ride)
+Download [the map](/maps/marmot.pdf) before you lose signal.
+
+- Distance
+  - **8** km
+- Climb
+  - 320 m
 ::
 ```
 
+On the page, Distance and Climb sit side by side with their values underneath. Click "the map" to open the PDF or anywhere else on the card to open the route.
+
 ## Features
 
-- One definition gives the editor its settings, an agent a pattern to follow and the page its rich slots.
-- A missing heading can give the author a fix that names the block.
-- The standalone package needs only Comark. Your app supplies the renderer, storage and publishing rules.
+- The editor gets a text field for the route URL and a menu of card styles.
+- An agent can read the same settings and a sample card as JSON.
+- If you forget the heading, the parser tells you which card needs a title.
 
 ## Usage
 
-Import `defineBlocks` from `comark-ui/blocks` or [install the standalone package](#package). Put the site's components in one map, keyed by their lowercase Markdown names, such as `field-note`.
-
-```ts
-import { parseMarkdown } from "comark";
-import { defineBlocks } from "comark-ui/blocks";
-
-const notes = defineBlocks({
-  "field-note": {
-    label: "Field note",
-    description: "Start with a heading and list the routes.",
-    props: { tone: { type: "string", default: "quiet", options: ["quiet", "bright"] } },
-    template: "## **New** routes\n\n- [Walk](/walk)\n- [Ride](/ride)",
-    content: { headline: { from: "heading", required: true } },
-  },
-});
-
-const markdown = await notes.create("field-note");
-const page = await parseMarkdown(markdown, { plugins: [notes.plugin] });
-```
+Use `defineBlocks` from `comark-ui/blocks` to describe the card, or [install the standalone package](#package).
 
 ### Decide what goes in Markdown
 
-Start with the text you want a writer to edit. If the writer can select a word and make it bold, keep it in the body. Map a heading to the title. Leave paragraphs, quotes and lists in the default slot unless the page needs to place them elsewhere.
+If you delete the sentence about downloading the map, the PDF link should go with it. The card should still open the route. That's why `[the map](/maps/marmot.pdf)` belongs in the paragraph and `href` goes on the opening fence.
 
-A card can have a destination, such as `href: { type: "string", format: "url" }`. Put a link inside a sentence in the body as `[the map](/map)`. Its label and position travel with the sentence when someone edits it. For a collection, write a list or repeat a child component.
+I'd keep the distance in the list too. A numeric `distance` prop would make it awkward to bold just the **8** or add "each way" after the unit.
 
-Use `options` for a closed choice. Use `format: "id"` for a single identifier made of letters, digits, underscores or hyphens. A URL can be HTTP, HTTPS or start with `/`, `./`, `../`, `#` or `?`. For a reference, use a colon on the name and `format: "reference"`. Write numbers and booleans as `:count="3"` and `:featured="false"`.
+That leaves two settings for `props`. The plugin can check that `href` is a URL and `variant` is one of the styles the card supports. Use the lowercase name from the fence as the key.
+
+```ts [trails.ts]
+import { defineBlocks } from "comark-ui/blocks";
+
+export const trails = defineBlocks({
+  "trail-card": {
+    label: "Trail card",
+    description: "Start with the trail name, then list each stat with its value underneath.",
+    props: {
+      href: { type: "string", format: "url" },
+      variant: { type: "string", options: ["plain", "outline"], default: "plain" },
+    },
+    template: `
+      ## Marmot Ridge
+
+      Download [the map](/maps/marmot.pdf) before you lose signal.
+
+      - Distance
+        - **8** km
+      - Climb
+        - 320 m
+    `,
+    content: {
+      headline: { from: "heading", required: true },
+      stats: { from: "list" },
+    },
+  },
+});
+```
 
 ### Insert a block
 
-Use `notes.componentInfo` for the [editor's components](/guide/editor#your-own-blocks). Send the same map to an agent as JSON. It includes the template, the content rules, the prop types, their defaults and the available choices. Functions stay in your app.
+Call `await trails.create("trail-card")` in your insert menu. It wraps the `template` in a fence that starts with `::trail-card{variant="plain"}`. Only `variant` has a default, so the new card has no route URL yet.
 
-Use `await notes.create("field-note")` in your insert menu. This writes the defaults on the fence. For example, `":guide": { type: "string", format: "reference", default: "frontmatter.guides.0" }` inserts a reference to the first guide. Set the same defaults in your renderer for handwritten fences that omit a setting.
+Bind the Markdown string to `ComarkEditor` from `comark-ui/editor/vue`. Pass `trails.componentInfo` to the [editor](/guide/editor#your-own-blocks) so it knows which fields to show.
 
-For a multiline template put each backtick on its own line. The catalog and insert menu remove common source indentation. Use a fenced code block for a template that contains only code. Blank lines separate paragraphs. Indent a nested list under the text of its parent item. Pass Markdown as the second argument to `create` to replace the template and keep the exact spacing.
+```vue
+<ComarkEditor v-model="markdown" :components="trails.componentInfo" :plugins="[trails.plugin]" />
+```
+
+Pick `outline` and enter `/routes/marmot-ridge` in the settings panel. The [editor codec](/guide/editor) writes those settings on the fence. Save the resulting Markdown in your trail guide.
+
+Give your agent the same file and `JSON.stringify(trails.componentInfo)`. It gets the template, content rules, prop types, defaults and choices. Functions stay in your app.
+
+When a detour adds a kilometre, ask the agent to update the distance. Only one line changes.
+
+```diff
+ - Distance
+-  - **8** km
++  - **9** km
+```
 
 ### Render the page
 
-Register the site's component as `field-note`. In Vue, render `<h2><slot name="headline" /></h2><slot />`. The heading keeps its emphasis and the default slot keeps the list. In Svelte, render the `headline` and `children` snippets.
+Pass the saved Markdown to `@comark/vue`. The plugin uses the `content` rules to fill the slots in `TrailCard.vue`. The file still contains a heading and a list.
 
-Save the original Markdown with the [editor codec](/guide/editor). Use the plugin to derive slots when parsing the saved page. An existing `#headline` can supply the slot. If a heading and an explicit slot both supply it, the plugin keeps both in place and reports the conflict.
+```vue [TrailPage.vue]
+<script setup lang="ts">
+import { Markdown } from "@comark/vue";
+import { trails } from "./trails";
+import TrailCard from "./TrailCard.vue";
+
+defineProps<{ source: string }>();
+</script>
+
+<template>
+  <Markdown :value="source" :plugins="[trails.plugin]" :components="{ 'trail-card': TrailCard }" />
+</template>
+```
+
+The plugin puts the contents of the first heading in `headline`. You keep any emphasis and choose the heading level in the component. The `stats` slot gets the entire list. The sentence with the map link stays in the default slot.
+
+```vue [TrailCard.vue]
+<script setup lang="ts">
+const { href, variant = "plain" } = defineProps<{ href?: string; variant?: string }>();
+</script>
+
+<template>
+  <article class="trail" :class="{ outline: variant === 'outline' }">
+    <h2>
+      <a v-if="href" :href="href"><slot name="headline" /></a>
+      <slot v-else name="headline" />
+    </h2>
+    <div class="directions"><slot /></div>
+    <div class="stats"><slot name="stats" /></div>
+  </article>
+</template>
+
+<style scoped>
+.trail { position: relative; padding: 1rem; }
+.outline { border: 1px solid; }
+h2 a::after { content: ""; position: absolute; inset: 0; }
+.directions :deep(a) { position: relative; z-index: 1; }
+.stats :deep(ul) { list-style: none; padding: 0; margin: 0; }
+.stats > :deep(ul) { display: flex; gap: 2rem; }
+</style>
+```
+
+The title link stretches over the card. The map link sits above it so you can still click it. Add walking time as a third list item and it gets its own column.
+
+In Svelte, render the `headline`, `children` and `stats` snippets in the same places.
 
 ## Examples
 
+### Turn a list into a route card
+
+The Vue example keeps the list intact. If your design calls for a `<dl>`, read the card before the plugin moves the list into the `stats` slot. Here `markdown` is the single card at the top of the page.
+
+```ts
+import { parseMarkdown } from "comark";
+import { readBlock } from "comark-ui/blocks";
+
+const { nodes } = await parseMarkdown(markdown);
+const node = nodes[0];
+if (!Array.isArray(node) || node[0] !== "trail-card") throw new Error("Expected a trail card");
+
+const trail = readBlock(node);
+const facts = (trail.lists[0]?.items ?? []).flatMap((item) => {
+  const label = item.children[0];
+  const value = readBlock(item.node).lists[0]?.items[0];
+  return typeof label === "string" && value ? [{ label, value: value.children }] : [];
+});
+```
+
+Render each `label` as plain text in a `<dt>` and the `value` nodes in a `<dd>`. Keeping the child nodes preserves the bold **8**. If you add a quote below the list, `trail.quotes[0]?.children` gives you the note to put beside a photo.
+
 ### Repeat a component
+
+Use a list for trail stats. When each item needs its own setting, like a question that starts expanded, repeat a child component.
 
 ```ts
 const help = defineBlocks({
@@ -81,11 +180,11 @@ const help = defineBlocks({
     children: { "faq-item": { required: true } },
     template: `
       :::faq-item{:expanded="true"}
-      ### Can I cancel?
+      ### Can I bring my dog?
 
-      Open [Settings](/settings).
+      Dogs are welcome up to the pass.
 
-      You keep access until renewal.
+      Keep them on a lead.
       :::
     `,
   },
@@ -98,57 +197,23 @@ const help = defineBlocks({
 });
 ```
 
-Use `::faq` and close it with `::`. Each child adds one colon at both ends. Render the parent's default slot for all the items. In each item, render the question slot and the default slot for the full answer.
-
-### Turn a list into a route card
-
-A writer can add a stop or change the distance in a list. A renderer can show the same data as a row of facts and put the quote beside a photo.
-
-```text
-::trail-card{href="/routes/marmot-ridge"}
-## Marmot Ridge
-
-- Distance
-  - **8** km
-- Climb
-  - 320 m
-
-> Look for marmots near the pass.
-::
-```
-
-Read each label and its nested list from the original node. This example uses plain text for the labels. Keep the value's rich children to preserve the bold number.
-
-```ts
-import { textContent } from "comark/utils";
-import { readBlock } from "comark-ui/blocks";
-
-const trail = readBlock(node);
-const facts = (trail.lists[0]?.items ?? []).flatMap((item) => {
-  const label = item.children[0];
-  const value = readBlock(item.node).lists[0]?.items[0];
-  return label && value ? [{ label: textContent(label), value: value.children }] : [];
-});
-const note = trail.quotes[0]?.children;
-```
-
-Render each label as a `dt` and its value as a `dd`. The source still contains a list. For a component that needs just the list, map it to a slot and render that slot directly.
+Wrap the questions in `::faq` and close it with `::`. Each child adds one colon at both ends. The parent's default slot holds all the items. Each item gets the heading in `question` and the full answer in its default slot.
 
 ### Read a gallery
 
-Call `readBlock(node)` on the original Comark element. A list of pictures gives you an ordered array of images. A link around a picture gives that image an `href`. Pictures in prose or in a nested component stay with their owner.
+For a gallery of trail photos, pass the original gallery element to `readBlock`. It reads pictures in list order and picks up the `href` of a link around a picture. It skips pictures inside sentences or nested components.
 
 ```ts
 import { readBlock } from "comark-ui/blocks";
 
 const gallery = readBlock(node);
-const logos = gallery.images.map(({ src, alt, href }) => ({ src, alt, href }));
-const cards = gallery.components("profile").map(({ node }) => readBlock(node));
+const photos = gallery.images.map(({ src, alt, href }) => ({ src, alt, href }));
+const cards = gallery.components("trail-card").map(({ node }) => readBlock(node));
 ```
 
 ### Check a list of links
 
-Add a `setup` function to the definition for checks that depend on the site's content. The plugin runs it after the declared slots. It can call `issue`, `hasSlot` and `slot`. Use the lower-level `blocks({ "field-note": callback })` plugin for a map of callbacks alone.
+On a route index, require at least one standalone link. A list item like `- [Marmot Ridge](/routes/marmot-ridge)` counts. The map link in the middle of a sentence doesn't.
 
 ```ts
 const routes = defineBlocks({
@@ -162,6 +227,8 @@ const routes = defineBlocks({
 });
 ```
 
+The plugin runs `setup` after mapping the declared slots. Call `hasSlot` to check a slot, `slot` to fill one or `issue` to report a problem. If you only need callbacks, use `blocks({ routes: callback })`.
+
 ## API
 
 ### Options
@@ -172,21 +239,70 @@ const routes = defineBlocks({
 | `props` | A number, a boolean or a string with `options` or a `format`. Add a description and a typed default as needed. |
 | `template` | Example Markdown inside a new block. |
 | `children` | Allowed direct component names. Each can repeat. Set `required: true` for at least one. Omit this option to allow any nested component. |
-| `content` | Each slot takes its contents `from` a direct `heading`, `list`, `quote` or `paragraph`. The first has `index: 0`. Set `required: true` to report a missing part. Only headings unwrap by default. Set `unwrap` to override this per slot. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for mapping. |
+| `content` | Each slot takes its content `from` a direct `heading`, `list`, `quote` or `paragraph`. The first has `index: 0`. Set `required: true` to report a missing part. Only headings unwrap by default. Set `unwrap` to override this per slot. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for mapping. |
 | `slots` | Optional descriptions of named slots. |
 | `setup` | A callback for extra checks and mappings. |
 
+For a multiline `template`, put the opening and closing backticks on their own lines. The catalog and insert menu strip the common indentation. Leave a blank line between paragraphs and indent a nested list under the text of its parent item. If the template contains only code, use a fenced code block.
+
+### Props
+
+Give each string prop either `options` or a `format`. Set the same defaults in your renderer for handwritten fences that omit a setting.
+
+On the fence, prefix numbers, booleans and references with `:`. In the definition, only references take a colon in the prop name.
+
+| Setting | Example on the fence | Definition |
+| --- | --- | --- |
+| Choice | `variant="outline"` | `variant: { type: "string", options: ["plain", "outline"] }` |
+| URL | `href="/routes/marmot-ridge"` | `href: { type: "string", format: "url" }` |
+| Identifier | `icon="map-pin"` | `icon: { type: "string", format: "id" }` |
+| Reference | `:guide="frontmatter.guides.0"` | `":guide": { type: "string", format: "reference", default: "frontmatter.guides.0" }` |
+| Number | `:count="3"` | `count: { type: "number" }` |
+| Boolean | `:featured="false"` | `featured: { type: "boolean" }` |
+
+A URL can use HTTP or HTTPS or start with `/`, `./`, `../`, `#` or `?`. An identifier can contain letters, digits, underscores and hyphens.
+
 ### Functions
 
-`readBlock(node)` leaves the element intact. It returns `children`, `headings`, `paragraphs`, `quotes`, `lists` with `items`, standalone `links`, `images` and `components(name)`. Read a part's `text`, rich `children` or original `node`.
-
-Use `componentDefaults(componentInfo[tag])` for the initial attributes of an editor node. For a settings panel, use `componentPropName(props, name, type)` to find the stored spelling, then `readComponentProp(props, key, type)` and `writeComponentProp(props, key, value)`. A leading colon on a string key keeps a reference. Pass `undefined` to remove the prop.
+| Function | What it does |
+| --- | --- |
+| `trails.create("trail-card", body)` | Wraps `body` in a fence with the default props. An explicit body keeps its exact spacing. Omit it to use the template. |
+| `readBlock(node)` | Reads the original element without changing it. Returns `children`, `headings`, `paragraphs`, `quotes`, `lists` with `items`, standalone `links`, `images` and `components(name)`. Use a part's `text`, rich `children` or original `node`. |
+| `componentDefaults(componentInfo[tag])` | Gives you the initial attributes for an editor node. |
+| `componentPropName(props, name, type)` | Finds the key as written in the document, including the colon on a reference. |
+| `readComponentProp(props, key, type)` | Reads a typed value or the reference itself. |
+| `writeComponentProp(props, key, value)` | Returns the updated props. A leading colon on a string key keeps a reference. Pass `undefined` to remove a prop. |
 
 ### Issues
 
-Look at `page.meta.issues` for unknown props, invalid settings, unexpected children, missing parts, conflicting slots and messages from `setup`. The plugin preserves the data. A bad definition or default throws when you call `defineBlocks`. Each names the tag and its occurrence. Your app decides when to block publication. See [Doctor](/doctor) for document checks.
+Check the saved Markdown before publishing.
+
+```ts
+import { parseMarkdown } from "comark";
+import { trails } from "./trails";
+
+const page = await parseMarkdown(markdown, { plugins: [trails.plugin] });
+console.log(page.meta.issues);
+```
+
+Remove the heading from the second card and the parser tells you which one to fix.
+
+```text
+`::trail-card` 2: Add a heading for the `headline` slot.
+```
+
+The plugin keeps the original data when it reports a problem.
+
+- Unknown props or invalid values.
+- Unexpected or missing child components.
+- Missing required slots or two sources for the same slot. You can write `#headline` in place of a heading. If you supply both, the plugin keeps both in place.
+- Problems your `setup` callback reports.
+
+Your app decides which issues block publication. See [Doctor](/doctor) for document checks. An invalid definition or default throws earlier, when you call `defineBlocks`.
 
 ### Package
+
+The standalone package needs only Comark. Your app supplies the renderer and stores the Markdown.
 
 ```sh
 pnpm add comark comark-blocks
