@@ -1,5 +1,6 @@
 import { renderMarkdown } from "comark/render";
 import type { ComponentInfo } from "../../../shared/component-info.ts";
+import { isString } from "../../../shared/text.ts";
 import { blocks, type BlockOptions } from "./blocks.ts";
 import { componentDefaults } from "./props.ts";
 
@@ -53,8 +54,7 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
       const attrs = componentDefaults(definitions[tag]);
       const needsYaml = Object.values(attrs).some(
         (value) =>
-          typeof value === "string" &&
-          (/[\r\n]/.test(value) || (value.includes('"') && value.includes("'"))),
+          isString(value) && (/[\r\n]/.test(value) || (value.includes('"') && value.includes("'"))),
       );
       // A real tag such as "span" or "code" would select Comark's inline writer.
       const fence = await renderMarkdown(

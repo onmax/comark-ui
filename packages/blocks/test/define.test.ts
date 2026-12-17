@@ -153,3 +153,15 @@ it.each(["hello\nworld", `It's "new"`])(
     expect(doc.meta.issues).toEqual([]);
   },
 );
+
+it("reports repeated manual slots without dropping either section", async () => {
+  const md = await page.create("trail-guide", "[Map](/map)\n\n#headline\nOne\n\n#headline\nTwo");
+  const doc = await parseMarkdown(md, { plugins });
+  expect(doc.meta.issues).toEqual([
+    "`::trail-guide` 1: Use one direct child for the `headline` slot.",
+  ]);
+  expect(doc.nodes[0]).toMatchObject({
+    3: ["template", { name: "headline" }, "One"],
+    4: ["template", { name: "headline" }, "Two"],
+  });
+});

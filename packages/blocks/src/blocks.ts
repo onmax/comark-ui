@@ -94,12 +94,15 @@ export const blocks = defineComarkPlugin<BlockOptions, BlockMeta>((options = {})
           rule: "comark/plugin-issue",
           message: `\`::${tag}\` ${count}: ${message}`,
         });
-      const slots = new Set(
-        block.children
-          .filter(isElement)
-          .filter(([tag]) => tag === "template")
-          .map(([, attrs]) => attrs.name),
-      );
+      const slots = new Set<string>();
+      const slotIssue = (name: string) => issue(`Use one direct child for the \`${name}\` slot.`);
+      for (const child of block.children) {
+        if (!isElement(child) || child[0] !== "template") continue;
+        const name = child[1].name;
+        if (!isString(name)) continue;
+        if (slots.has(name)) slotIssue(name);
+        slots.add(name);
+      }
       options[tag]!({
         ...block,
         props: propsOf(node, data),
@@ -108,7 +111,7 @@ export const blocks = defineComarkPlugin<BlockOptions, BlockMeta>((options = {})
         slot(name, part) {
           const index = block.children.indexOf(part.node);
           if (index < 0 || slots.has(name)) {
-            issue(`Use one direct child for the \`${name}\` slot.`);
+            slotIssue(name);
             return;
           }
           slots.add(name);
