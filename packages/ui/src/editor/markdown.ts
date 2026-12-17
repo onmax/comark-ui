@@ -9,7 +9,7 @@ import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { renderFrontmatter, renderMarkdown } from "comark/render";
 import {
   between,
-  blockComponent,
+  blockNode,
   definitionList,
   footnoteDefinition,
   footnoteReference,
@@ -416,7 +416,8 @@ function readInline(children: AstNode[], active: Mark[], reading: Reading): JSON
       out.push(marked(node("footnoteReference", { label: tag.slice(REFERENCE.length) })));
     else if (tag === NOTE)
       out.push(marked(node("inlineFootnote", {}, readInline(content, [], reading))));
-    else if (mark && !(tag === "code" && !content.every(isText))) {
+    // A mark needs text to sit on, so `:strong{icon="x"}` with none is a component.
+    else if (mark && content.length && !(tag === "code" && !content.every(isText))) {
       const attrs =
         mark === "link"
           ? withProps(
@@ -538,22 +539,19 @@ function writeBlock(json: JSONContent): AstNode[] {
       // writes a paragraph in HTML between blank lines, which would read back as one.
       if (isHtml(props) && only?.type === "paragraph" && !more.length && !only.attrs)
         return [[String(attrs.name), props, ...writeInline(only.content)]];
-      const component: ElementNode = [
-        String(attrs.name),
-        props,
-        ...(json.content ?? []).flatMap((child): AstNode[] =>
-          child.type === "comarkSlot"
-            ? [
-                [
-                  "template",
-                  { ...propsOf(child.attrs), name: child.attrs?.name },
-                  ...writeBlocks(child.content),
-                ],
-              ]
-            : writeBlock(child),
-        ),
-      ];
-      return [isHtml(props) ? component : own(component, blockComponent)];
+      const children = (json.content ?? []).flatMap((child): AstNode[] =>
+        child.type === "comarkSlot"
+          ? [
+              [
+                "template",
+                { ...propsOf(child.attrs), name: child.attrs?.name },
+                ...writeBlocks(child.content),
+              ],
+            ]
+          : writeBlock(child),
+      );
+      const name = String(attrs.name);
+      return [isHtml(props) ? [name, props, ...children] : blockNode(name, props, children)];
     }
     case "footnoteDefinition": {
       const label = scalar(attrs.label) ?? "";
@@ -709,7 +707,9 @@ function writeLeaf(json: JSONContent): AstNode[] {
   }
   if (json.type === "comarkInline") {
     const component: ElementNode = [String(attrs.name), props, ...writeInline(json.content)];
-    return [isHtml(props) ? component : own(component, inlineComponent)];
+    // An empty link is Markdown's own `[](url)`, which Comark writes itself.
+    const link = attrs.name === "a" && "href" in props && !json.content?.length;
+    return [isHtml(props) || link ? component : own(component, inlineComponent)];
   }
   if (json.type === "footnoteReference")
     return [own(["footnote", {}], footnoteReference(scalar(attrs.label) ?? ""))];

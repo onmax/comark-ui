@@ -171,6 +171,8 @@ describe("fromMarkdown and toMarkdown", () => {
         `::${name}{icon="x"}\n### Demand\n\nSales history.\n\n:::${name}\nNested.\n:::\n::\n`,
         `::${name}{icon="x"}\n::\n`,
         `> ::${name}\n> In a quote.\n> ::\n`,
+        `- Item\n  ::${name}\n  In a list.\n  ::\n`,
+        `- ::${name}\n  Only item.\n  ::\n`,
       ].join("\n");
       expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
     },
@@ -178,6 +180,20 @@ describe("fromMarkdown and toMarkdown", () => {
 
   it("keeps an inline component named like an inline tag alone on its line", async () => {
     const markdown = ':input{icon="x"}\n';
+    expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+  });
+
+  // A mark needs text to sit on, so with none these are components.
+  it.each(["a", "code", "del", "em", "strong"])(
+    "keeps an inline component named %s that has no text",
+    async (name) => {
+      const markdown = `:${name}{icon="x"}\n\nText :${name}{icon="x"} more.\n`;
+      expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
+    },
+  );
+
+  it("keeps a link that has no text", async () => {
+    const markdown = "[](/x)\n\nSee [](/x) here.\n";
     expect(await checkMarkdown(markdown)).toEqual({ editable: true, markdown });
   });
 
