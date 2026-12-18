@@ -270,7 +270,7 @@ A URL can use HTTP or HTTPS or start with `/`, `./`, `../`, `#` or `?`. An ident
 | `readBlock(node)` | Reads the original element without changing it. Returns `children`, `headings`, `paragraphs`, `quotes`, `lists` with `items`, standalone `links`, `images` and `components(name)`. Use a part's `text`, rich `children` or original `node`. |
 | `componentDefaults(componentInfo[tag])` | Gives you the initial attributes for an editor node. |
 | `componentPropName(props, name, type)` | Finds the key as written in the document, including the colon on a reference. |
-| `readComponentProp(props, key, type)` | Reads a typed value or the reference itself. |
+| `readComponentProp(props, key, type)` | Reads a typed value or the reference itself. With `"boolean"`, `"number"` or `"string"` the result has that type, or is `undefined` when the prop is not set. |
 | `writeComponentProp(props, key, value)` | Returns the updated props. A leading colon on a string key keeps a reference. Pass `undefined` to remove a prop. |
 
 ### Issues
