@@ -173,6 +173,20 @@ if (!lossy) {
 
 `fromMarkdown()` returns an `EditorDocument` with `doc`, `frontmatter`, and `lossy`. Pass the `frontmatter` back to `toMarkdown()` when you save. `lossy` means the schema can't keep something in the source. Run `checkMarkdown()` for the full check before you allow edits.
 
+### Keep the lines an edit didn't change
+
+The editor writes Markdown one way: `{:open="true"}` becomes `{open}`, and a table's columns line up. Pass the Markdown the document was read from as `previous`, and the blocks an edit left alone are written as they were. A save then changes only the lines of the blocks that changed, so the diff in Git shows the edit and nothing else.
+
+```ts
+const previous = '::details{:open="true"}\nRead this first.\n::\n\nOld text.\n';
+const { doc } = await fromMarkdown(previous);
+// ...the editor changes the last paragraph...
+const markdown = await toMarkdown(doc, { previous });
+// The first line is still `::details{:open="true"}`.
+```
+
+A block is one at the top level of the document, such as a paragraph, a table, or a `::component` with all it holds. Pass your parser options as `page` when you gave them to `fromMarkdown()`.
+
 ### Check before editing
 
 `checkMarkdown(markdown, { plugins, registerDefaultPlugins })` checks that the editor can read and write the document without changing what your page renders: it parses the document before and after a save with your parser options and compares the trees. It returns `{ editable: true, markdown }` with the normalized Markdown, or `{ editable: false }`. If the frontmatter is the problem, `reason` says which: the block is empty, holds YAML comments, isn't `key: value` lines, isn't valid YAML, or has a `__proto__` key at any depth that a room's fields would drop.
@@ -332,7 +346,7 @@ Pass your parser's `plugins` and `registerDefaultPlugins`, so the room reads a d
 | `split(markdown)` | `{ body, fields }`, the stored file's body and its frontmatter as a plain object. Frontmatter a save couldn't write back stays in `body`. |
 | `join({ body, fields })` | The file to store, with the fields as YAML frontmatter above the body. |
 | `fromMarkdown(markdown)` | The body as Tiptap JSON. |
-| `toMarkdown(doc)` | The body as Markdown, without frontmatter. |
+| `toMarkdown(doc, previous)` | The body as Markdown, without frontmatter. With the body the room last stored as `previous`, the blocks an edit left alone are written as it has them. |
 | `verify(markdown)` | `{ writable: true, canonical }` when the room can save the body, else `{ writable: false }`. Its `issues` say why when the frontmatter is the problem. |
 
 `verify()` refuses a body that still starts with frontmatter, since the room would drop it on the first save. Split the file first. Frontmatter that `split()` leaves in the body opens read-only too, because a save would drop or rewrite it. The issue gives the same reasons as `checkMarkdown()`, and it finds a `__proto__` key in mappings inside lists too.
