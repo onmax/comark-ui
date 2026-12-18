@@ -1,18 +1,15 @@
 import type { NodeViewRenderer } from "@tiptap/core";
-import {
-  NodeViewContent,
-  nodeViewProps,
-  NodeViewWrapper,
-  VueNodeViewRenderer,
-} from "@tiptap/vue-3";
+import { nodeViewProps, VueNodeViewRenderer } from "@tiptap/vue-3";
 import { theme } from "comark-zoom/theme";
 import {
   type Component,
   defineComponent,
   h,
+  inject,
   onBeforeUnmount,
   onMounted,
   type PropType,
+  type Ref,
   ref,
   type VNode,
   type VNodeChild,
@@ -108,6 +105,48 @@ function icon(info: ComponentInfo | undefined): VNode | null {
     ? h("span", { class: ["cev-icon", info.icon], "aria-hidden": "true" })
     : h(info.icon, { class: "cev-icon", "aria-hidden": "true" });
 }
+
+const as = { as: { type: String, default: "div" } };
+
+/*
+ * Tiptap's `NodeViewContent` and `NodeViewWrapper`, which read what the node view provides through the `inject` and
+ * `mounted` options. An app built without Vue's options API, as Nuxt 5 builds one, drops those, and the content was
+ * drawn into an element that is never on the page.
+ */
+const NodeViewContent = defineComponent({
+  props: as,
+  setup(props) {
+    const place = inject<(element: HTMLElement | null) => void>("nodeViewContentRef")!;
+    const element = ref<HTMLElement | null>(null);
+    onMounted(() => place(element.value));
+    onBeforeUnmount(() => place(null));
+    return () =>
+      h(props.as, {
+        ref: element,
+        style: { whiteSpace: "pre-wrap" },
+        "data-node-view-content": "",
+      });
+  },
+});
+
+const NodeViewWrapper = defineComponent({
+  props: as,
+  setup(props, { slots }) {
+    const onDragstart = inject<(event: DragEvent) => void>("onDragStart");
+    const decorationClasses = inject<Ref<string>>("decorationClasses")!;
+    return () =>
+      h(
+        props.as,
+        {
+          class: decorationClasses.value,
+          style: { whiteSpace: "normal" },
+          "data-node-view-wrapper": "",
+          onDragstart,
+        },
+        slots.default?.(),
+      );
+  },
+});
 
 const ComponentView = defineComponent({
   name: "ComarkComponentView",
