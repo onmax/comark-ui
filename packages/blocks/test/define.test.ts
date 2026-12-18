@@ -118,6 +118,17 @@ it("edits a setting without resolving a reference or dropping unknown props", ()
   expect(readComponentProp(changed!, "distance", "number")).toBe(0);
 });
 
+it("reads a setting as the type it was asked for", () => {
+  const props = { open: true, size: "3", label: true, ":count": "2" };
+  const open: boolean | undefined = readComponentProp(props, "open", "boolean");
+  const size: number | undefined = readComponentProp(props, "size", "number");
+  const label: string | undefined = readComponentProp(props, "label", "string");
+  const missing: string | undefined = readComponentProp(props, "title", "string");
+  expect([open, size, label, missing]).toEqual([true, 3, "true", undefined]);
+  expect(readComponentProp(props, "count", "number")).toBe(2);
+  expect(readComponentProp(props, ":count", "number")).toBe("2");
+});
+
 it("maps a later heading and keeps the first heading in the body", async () => {
   const section = defineBlocks({
     guide: {
