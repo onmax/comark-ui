@@ -41,14 +41,12 @@
     "doctor": "vite-doctor . --no-cache --max-warnings 0 --format text",
     "prepack": "pnpm --filter comark-zoom build && pnpm --filter comark-diff build"
   },
-  "dependencies": {
-    "markshape": "catalog:"
-  },
   "devDependencies": {
     "@comark/html": "catalog:",
     "@comark/plugin-shiki": "catalog:",
     "comark": "catalog:",
-    "comark-zoom": "workspace:*"
+    "comark-zoom": "workspace:*",
+    "markshape": "catalog:"
   },
   "peerDependencies": {
     "@comark/html": "^0.10.0",

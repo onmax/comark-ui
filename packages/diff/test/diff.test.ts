@@ -292,15 +292,15 @@ describe("::diff", () => {
   it("names the diff in its messages and says how to fix them", async () => {
     const one = await run(`::diff\n${fence}ts\na\n${fence}\n::`);
     expect(one.issues).toEqual([
-      "diff, after: the code block is missing. Add one.",
+      "diff: needs exactly two code blocks, before and after (got 1). Add the missing one; leave it empty for a file that's added or deleted.",
       `diff: name the file in the first block (${fence}ts [src/a.ts]) or with file="src/a.ts".`,
     ]);
     const extra = await run(
       `::diff\n${fence}ts [src/a.ts]\na\n${fence}\nWhy it changed\n${fence}ts [src/b.ts]\nb\n${fence}\n${fence}js\nc\n${fence}\n::`,
     );
     expect(extra.issues).toEqual([
-      'diff "src/a.ts": the paragraph "Why it changed" fits no fragment. Remove it.',
-      'diff "src/a.ts": the code block fits no fragment. Remove it.',
+      'diff "src/a.ts": only two code blocks can go inside a diff (found text). Put explanations above or below it.',
+      'diff "src/a.ts": needs exactly two code blocks, before and after (got 3). Put the rest in another diff.',
       'diff "src/a.ts": the before block names "src/a.ts" and the after block "src/b.ts". A diff shows one file; split the other into its own diff.',
     ]);
     const languages = await run(
@@ -318,11 +318,11 @@ describe("::diff", () => {
   it("reports a diff with nothing to show, a bad line, and too many lines", async () => {
     const same = await run(diff("a\nb", "a\nb", "{line=0}"));
     expect(same.issues).toEqual([
-      'diff "src/a.ts", line: write the file\'s line number for the first line, a whole number from 1.',
+      'diff "src/a.ts": `line` must be the file\'s line number for the first line, a whole number from 1 (got "0").',
       'diff "src/a.ts": before and after are the same, so there\'s no change to show. Edit the after block, or remove the diff.',
     ]);
     expect((await run(diff("a", "b", "{line=1.5}"))).issues).toEqual([
-      'diff "src/a.ts", line: write the file\'s line number for the first line, a whole number from 1.',
+      'diff "src/a.ts": `line` must be the file\'s line number for the first line, a whole number from 1 (got "1.5").',
     ]);
     const long = Array.from({ length: 201 }, (_, i) => `line ${i}`).join("\n");
     const { issues, html } = await run(diff(long, `${long}\nmore`));
@@ -339,8 +339,8 @@ describe("::diff", () => {
       `${diff("a", "b", ' {title="Fix" start=3}')}\n::note\n${diff("a", "a", "", "ts [b.ts]").replaceAll("::", ":::")}\n::`,
     );
     expect(issues).toEqual([
-      'diff "src/a.ts", title: the block has no such prop. Remove it, or use one of file, line, label.',
-      'diff "src/a.ts", start: the block has no such prop. Remove it, or use one of file, line, label.',
+      'diff "src/a.ts": `title` isn\'t a prop of `::diff`. Did you mean `label`? Valid props: file, line, label.',
+      'diff "src/a.ts": `start` isn\'t a prop of `::diff`. Did you mean `line`? Valid props: file, line, label.',
       'diff "b.ts": before and after are the same, so there\'s no change to show. Edit the after block, or remove the diff.',
     ]);
   });
@@ -361,7 +361,7 @@ describe("::diff", () => {
       { plugins: [diffPlugin()] },
     );
     expect(document.meta.issues).toEqual([
-      'diff "src/a.ts", title: the block has no such prop. Remove it, or use one of file, line, label.',
+      'diff "src/a.ts": `title` isn\'t a prop of `::diff`. Did you mean `label`? Valid props: file, line, label.',
       'diff "b.ts": a ```diff block is a unified diff, and `::diff` draws the diff itself. Write the old lines in the first block and the new lines in the second, each in the file\'s language, like ```ts.',
     ]);
     expect(Object.values(document.meta.issueRules)).toEqual([

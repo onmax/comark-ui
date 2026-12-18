@@ -112,7 +112,7 @@ catalogs:
       specifier: ^3.0.0
       version: 3.0.0
     markshape:
-      specifier: https://pkg.pr.new/words-with-agents/markshape/markshape@f21cabb
+      specifier: https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0
       version: 0.0.0
     nuxt:
       specifier: npm:nuxt-nightly@5.0.0-2611111405-4462a07
@@ -270,6 +270,9 @@ importers:
       geist:
         specifier: 'catalog:'
         version: 1.7.2(next@16.4.0(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      markshape:
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.45(typescript@6.0.3))
       pkg-pr-new:
         specifier: 'catalog:'
         version: 0.0.92
@@ -1068,10 +1071,6 @@ importers:
         version: 3.5.44(typescript@6.0.3)
 
   packages/diff:
-    dependencies:
-      markshape:
-        specifier: 'catalog:'
-        version: https://pkg.pr.new/words-with-agents/markshape/markshape@f21cabb(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.45(typescript@6.0.3))
     devDependencies:
       '@comark/html':
         specifier: ^0.10.1
@@ -1085,6 +1084,9 @@ importers:
       comark-zoom:
         specifier: workspace:*
         version: link:../zoom
+      markshape:
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.45(typescript@6.0.3))
 
   packages/embed:
     devDependencies:
@@ -10353,8 +10355,8 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  markshape@https://pkg.pr.new/words-with-agents/markshape/markshape@f21cabb:
-    resolution: {integrity: sha512-7qpBKEzmB7tsG3M+tMil/TCC/tlI01Y+iVV+JhlpimQ5hZa6RBOrno4iL8N7viuF0p0eKelk1M41+sVKk40EOQ==, tarball: https://pkg.pr.new/words-with-agents/markshape/markshape@f21cabb}
+  markshape@https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0:
+    resolution: {integrity: sha512-Y4W8ATedrf3QW6x9b4uixV3Sm4FwCOu8zUiISByUn45uy+YPM99QzkPMj0WAp/DWNvweY/mXlmAg7koySj1vUA==, tarball: https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0}
     version: 0.0.0
     engines: {node: '>=22.20.0'}
     hasBin: true
@@ -23142,7 +23144,7 @@ snapshots:
 
   marked@18.1.2: {}
 
-  markshape@https://pkg.pr.new/words-with-agents/markshape/markshape@f21cabb(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.45(typescript@6.0.3)):
+  markshape@https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vue@3.5.45(typescript@6.0.3)):
     dependencies:
       mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-gfm: 3.1.0(supports-color@10.2.2)

@@ -29,6 +29,7 @@
     "test:fuzz": "COMARK_FUZZ=full vp test test/fuzz.test.ts"
   },
   "devDependencies": {
+    "markshape": "catalog:",
     "@comark/html": "catalog:",
     "@comark/plugin-shiki": "catalog:",
     "@fontsource-variable/caveat": "catalog:",
