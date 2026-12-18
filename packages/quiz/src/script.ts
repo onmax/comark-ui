@@ -502,7 +502,8 @@ export function script(config: ScriptConfig): void {
       const share = shown && total ? Math.min(1, n / total) : 0;
       option.style.setProperty("--_cqz-share", String(share));
       setBool(option, "data-leading", shown && most > 0 && n === most);
-      setPercent(option, shown ? Math.round(share * 100) : null);
+      // One answer is 100% of itself, so a percent shows only once two people have answered.
+      setPercent(option, shown && total > 1 ? Math.round(share * 100) : null);
       setVoters(option, (shown && data?.voters.get(model.keys[at] ?? "")) || [], n);
       const bar = $(option, ".cqz-bar");
       const from = barsBefore[at];

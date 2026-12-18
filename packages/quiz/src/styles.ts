@@ -124,6 +124,7 @@ export const css = `@layer comark{${[
   `.cqz-option${graded} .cqz-bar{background:color-mix(in oklab,var(--_cqz-correct) 14%,transparent)}`,
   ".cqz-option[data-state='incorrect'] .cqz-bar{background:color-mix(in oklab,var(--_cqz-incorrect) 14%,transparent)}",
   ".cqz[data-results] .cqz-percent{display:block}",
+  ".cqz[data-results] .cqz-percent:empty{display:none}",
   ".cqz[data-results][data-quiz-kind='poll'] .cqz-option{background:var(--_comark-background)}",
 
   // Cards, with `columns`: a grid of options, each a column of picture, caption, and description. The whole card is
