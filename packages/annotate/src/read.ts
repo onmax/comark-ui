@@ -97,7 +97,7 @@ const parse = <S extends m.BlockSchema>(schema: S, node: ElementNode, data: Data
 // issues of the block itself.
 const issuesOf = (issues: m.Issue[], key: string, index?: number): m.Issue[] =>
   index === undefined
-    ? issues.filter(({ path }) => path[0] !== key || typeof path[1] !== "number")
+    ? issues.filter(({ path }) => path[0] !== key || !Number.isInteger(path[1]))
     : issues.flatMap((issue) =>
         issue.path[0] === key && issue.path[1] === index
           ? [{ ...issue, path: issue.path.slice(2) }]
@@ -142,9 +142,9 @@ function report(name: BlockName, schema: m.BlockSchema, issues: m.Issue[]): Issu
       else if (!NATIVE.test(key)) stray.push(key);
     } else if (issue.rule)
       rest.push({ rule: `comark/annotate/${issue.rule}`, message: issue.fix ?? "" });
-    else if (Object.hasOwn(SENTENCES, key)) {
-      const [kind, sentence] = SENTENCES[key]!;
-      rest.push({ rule: `comark/annotate/${kind}`, message: sentence(issue.received) });
+    else {
+      const told = SENTENCES.get(key);
+      if (told) rest.push({ rule: `comark/annotate/${told[0]}`, message: told[1](issue.received) });
     }
   }
   for (const key of stray) unknown(key);

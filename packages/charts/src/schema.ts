@@ -507,7 +507,7 @@ export function flowOf(chart: Drawn) {
     }
   }
   // A sankey runs one way, so a flow back to a node it came from has no column to land in.
-  const next = (from: number) => flows.filter((flow) => flow.from === from).map((flow) => flow.to);
+  const next = (from: number) => flows.flatMap((flow) => (flow.from === from ? [flow.to] : []));
   const loop = (start: number, path: number[]): number[] | undefined => {
     for (const to of next(path.at(-1)!)) {
       if (to === start) return [...path, to];

@@ -124,21 +124,23 @@ const adapter = comark();
 const alone = (prop: string) =>
   `\`${prop}\` takes no value. Write \`${prop}\` alone, as in \`::chart{type="bar" ${prop}}\`.`;
 // A prop the schema refused, in the words of the rule it falls under.
-const INVALID: Record<string, (value: string) => [kind: string, sentence: string]> = {
-  type: (value) => [
-    "unknown-type",
-    `\`type="${value}"\` isn't a chart type. Use ${list(
-      TYPES.map((type) => `\`${type}\``),
-      "or",
-    )}.`,
-  ],
-  log: (value) => [
-    "invalid-log",
-    `\`log="${value}"\` isn't an axis. Write \`log\` alone for the numbers' axis, \`log="x"\` for the x column's, or \`log="both"\`.`,
-  ],
-  labels: () => ["invalid-labels", alone("labels")],
-  horizontal: () => ["invalid-horizontal", alone("horizontal")],
-};
+const INVALID = new Map<string, (value: string) => [kind: string, sentence: string]>(
+  Object.entries({
+    type: (value) => [
+      "unknown-type",
+      `\`type="${value}"\` isn't a chart type. Use ${list(
+        TYPES.map((type) => `\`${type}\``),
+        "or",
+      )}.`,
+    ],
+    log: (value) => [
+      "invalid-log",
+      `\`log="${value}"\` isn't an axis. Write \`log\` alone for the numbers' axis, \`log="x"\` for the x column's, or \`log="both"\`.`,
+    ],
+    labels: () => ["invalid-labels", alone("labels")],
+    horizontal: () => ["invalid-horizontal", alone("horizontal")],
+  }),
+);
 
 /** The rule a problem the schema found falls under, and its sentence. */
 function told(issue: m.Issue, spec: boolean, groups = false): [kind: string, sentence: string] {
@@ -167,7 +169,7 @@ function told(issue: m.Issue, spec: boolean, groups = false): [kind: string, sen
     ];
   if (issue.code === "prop-invalid")
     return (
-      INVALID[key]?.(received) ?? ["invalid-prop", `\`${key}\`: ${issue.problem} ${issue.fix}`]
+      INVALID.get(key)?.(received) ?? ["invalid-prop", `\`${key}\`: ${issue.problem} ${issue.fix}`]
     );
   if (issue.code === "fragment-missing")
     return [
@@ -291,12 +293,11 @@ function readMarks(name: string, chart: Drawn, found: m.Issue[], issues: Issue[]
     if (!source) return [];
     const mine = found.filter(({ path }) => path[0] === "marks" && path[1] === index);
     const say = (checks: boolean) =>
-      mine
-        .filter((issue) => (issue.code === "custom") === checks)
-        .map((issue): Issue => {
-          const [kind, message] = told(issue, false, !!targets.groups);
-          return { rule: `comark/charts/${kind}`, message };
-        });
+      mine.flatMap((issue): Issue[] => {
+        if ((issue.code === "custom") !== checks) return [];
+        const [kind, message] = told(issue, false, !!targets.groups);
+        return [{ rule: `comark/charts/${kind}`, message }];
+      });
     const problems: Parameters<typeof readMark>[2] = [];
     const mark = readMark(source, props, problems);
     issues.push(

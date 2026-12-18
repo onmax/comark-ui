@@ -91,8 +91,10 @@ export const point = (written = "") => {
   return x! <= 100 && y! <= 100 && extra === undefined ? { x: x!, y: y! } : undefined;
 };
 
+// SAFETY: `marks` is a record keyed by Mark, so its own keys are the Mark names.
+const markNames = Object.keys(marks) as Mark[];
 const markProps = {
-  mark: m.optional(m.picklist(Object.keys(marks) as Mark[]), "box"),
+  mark: m.optional(m.picklist(markNames), "box"),
   color,
   side: m.optional(m.picklist(SIDES)),
 };
@@ -271,37 +273,40 @@ const position = (key: string, range: string) => (got: unknown) =>
 const colored = (key: string, example: string) => (got: unknown) =>
   `\`${key}\` must be ${PALETTE.join(", ")}, or a 3- or 6-digit hex color like ${example} (got ${quote(got)}).`;
 /** The rule and the sentence for a prop that is missing or can't be read, given what was written. */
-export const SENTENCES: Record<string, [kind: string, sentence: (got: unknown) => string]> = {
-  src: ["missing-src", () => "`src` is required. Point it at the image file."],
-  alt: ["missing-alt", () => "`alt` is required. Describe what the screenshot shows."],
-  href: ["invalid-href", () => HREF],
-  viewport: [
-    "invalid-viewport",
-    (got) => `\`viewport\` must be the capture size in pixels, like 1440x900 (got ${quote(got)}).`,
-  ],
-  ink: ["invalid-color", colored("ink", "#8b5cf6")],
-  color: ["invalid-color", colored("color", "#e5484d")],
-  x: ["invalid-position", position("x", "from 0 to 100")],
-  y: ["invalid-position", position("y", "from 0 to 100")],
-  w: ["invalid-position", position("w", "above 0 and up to 100")],
-  h: ["invalid-position", position("h", "above 0 and up to 100")],
-  at: [
-    "invalid-position",
-    (got) =>
-      `\`at\` must be where the note sits along its margin, a percentage of the image from 0 to 100 (got ${quote(got)}).`,
-  ],
-  to: ["invalid-position", (got) => `\`to\` ${TO} (got ${quote(got)}).`],
-  mark: [
-    "unknown-mark",
-    (got) => `\`mark\` must be one of ${Object.keys(marks).join(", ")} (got ${quote(got)}).`,
-  ],
-  side: [
-    "invalid-side",
-    (got) => `\`side\` must be left, right, top, or bottom (got ${quote(got)}).`,
-  ],
-  mode: [
-    "invalid-mode",
-    (got) =>
-      `\`mode\` is ${quote(got)}, which isn't a compare mode. Use \`columns\` (side by side, the default) or \`slider\`.`,
-  ],
-};
+export const SENTENCES = new Map<string, [kind: string, sentence: (got: unknown) => string]>(
+  Object.entries({
+    src: ["missing-src", () => "`src` is required. Point it at the image file."],
+    alt: ["missing-alt", () => "`alt` is required. Describe what the screenshot shows."],
+    href: ["invalid-href", () => HREF],
+    viewport: [
+      "invalid-viewport",
+      (got) =>
+        `\`viewport\` must be the capture size in pixels, like 1440x900 (got ${quote(got)}).`,
+    ],
+    ink: ["invalid-color", colored("ink", "#8b5cf6")],
+    color: ["invalid-color", colored("color", "#e5484d")],
+    x: ["invalid-position", position("x", "from 0 to 100")],
+    y: ["invalid-position", position("y", "from 0 to 100")],
+    w: ["invalid-position", position("w", "above 0 and up to 100")],
+    h: ["invalid-position", position("h", "above 0 and up to 100")],
+    at: [
+      "invalid-position",
+      (got) =>
+        `\`at\` must be where the note sits along its margin, a percentage of the image from 0 to 100 (got ${quote(got)}).`,
+    ],
+    to: ["invalid-position", (got) => `\`to\` ${TO} (got ${quote(got)}).`],
+    mark: [
+      "unknown-mark",
+      (got) => `\`mark\` must be one of ${Object.keys(marks).join(", ")} (got ${quote(got)}).`,
+    ],
+    side: [
+      "invalid-side",
+      (got) => `\`side\` must be left, right, top, or bottom (got ${quote(got)}).`,
+    ],
+    mode: [
+      "invalid-mode",
+      (got) =>
+        `\`mode\` is ${quote(got)}, which isn't a compare mode. Use \`columns\` (side by side, the default) or \`slider\`.`,
+    ],
+  }),
+);
