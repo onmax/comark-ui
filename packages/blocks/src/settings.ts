@@ -10,9 +10,12 @@ export interface BlockProp {
 }
 
 /** How a prop is written on the fence, read from the schema. */
-export type PropShape =
-  | { type: "boolean" | "number" }
-  | { type: "string"; options?: readonly string[]; format?: "url" | "reference" };
+export interface PropShape {
+  type: "boolean" | "number" | "string";
+  /** The values a string takes. */
+  options?: readonly string[];
+  format?: "url" | "reference";
+}
 
 const examples = { url: "/walk", reference: "frontmatter.author" };
 const REFERENCE = /^\$?[a-zA-Z_][\w-]*(?:\.[\w-]+)*$/;
@@ -52,12 +55,11 @@ export function propShapes(tag: string, schema: m.BlockSchema) {
       const seen = Object.hasOwn(shapes, name) ? shapes[name] : undefined;
       // The prop a variant is picked by lists the choices of one shape in each.
       const options =
-        seen && "options" in seen && seen.options && "options" in shape && shape.options
+        seen?.options && shape.options
           ? { options: [...new Set([...seen.options, ...shape.options])] }
           : {};
       // The fallback of a reference is the value it gives, which no fence can write.
-      const fallback =
-        shape.type === "string" && shape.format === "reference" ? undefined : prop.default;
+      const fallback = shape.format === "reference" ? undefined : prop.default;
       const scalar =
         isString(fallback) || typeof fallback === "number" || typeof fallback === "boolean";
       shapes[name] = { ...shape, ...options, ...(scalar ? { default: fallback } : {}) };

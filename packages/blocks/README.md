@@ -17,10 +17,6 @@ const page = defineBlocks({
   "trail-card": {
     label: "Trail card",
     description: "Start with a heading. Add directions and a list of stops.",
-    props: {
-      href: { type: "string", format: "url", default: "/walk" },
-      tone: { type: "string", options: ["quiet", "bright"], default: "quiet" },
-    },
     template: `
       ## **Sunday** walk
 
@@ -30,7 +26,11 @@ const page = defineBlocks({
          - Meet at the gate
       2. Hill
     `,
-    schema: m.block("walk", {
+    schema: m.block("trail-card", {
+      props: {
+        href: m.optional(m.pipe(m.string(), m.url()), "/walk"),
+        tone: m.optional(m.picklist(["quiet", "bright"]), "quiet"),
+      },
       fragments: { title: m.heading(), stops: m.optional(m.list()), body: m.rest() },
     }),
   },
@@ -48,6 +48,7 @@ Pass `page.componentInfo` to an editor or send it as JSON to an agent. Its `temp
 
 ```ts
 const FaqItem = m.block("faq-item", {
+  props: { expanded: m.optional(m.boolean(), false) },
   fragments: { question: m.heading(), body: m.rest() },
 });
 
@@ -71,7 +72,6 @@ const help = defineBlocks({
   "faq-item": {
     label: "Question",
     description: "Start with a question heading. The rest is the answer.",
-    props: { expanded: { type: "boolean", default: false } },
     schema: FaqItem,
   },
 });
@@ -81,7 +81,9 @@ Use `::faq` and close it with `::`. Each child adds one colon at both ends. Rend
 
 ## Choose a setting
 
-Use a boolean, a finite number or a string with `options` or `format` (`url`, `id`, `reference`). Write `:expanded="true"` or `:count="3"`. For a binding, declare `":author": { type: "string", format: "reference" }` and write `:author="frontmatter.author"`. Put free text and collections in the body.
+Declare each prop in the schema: `m.boolean()`, `m.number()`, `m.picklist([…])`, or `m.string()` with `m.url()` or `m.pattern()`. Wrap it in `m.optional` when the fence may leave it out, and give a second argument for the value the block uses then. Write `:expanded="true"` or `:count="3"`. For a binding, declare `author: m.bound()` and write `:author="frontmatter.author"`. Put free text and collections in the body.
+
+The `props` option of a block only adds what a schema cannot say: a `description` for the editor and a `default` that a new block starts with.
 
 Check `doc.meta.issues` before publishing. The plugin reports mistakes and keeps the original data. Your app controls storage, review and publication.
 
@@ -89,4 +91,4 @@ The same API ships in `comark-ui/blocks`. See [the guide](https://comark-ui.onma
 
 ## Migrating
 
-`content`, `children` and checks in `setup` were replaced by a markshape `schema`. See the [migration guide](https://comark-ui.onmax.me/blocks/migration).
+`content`, `children`, the types in `props` and checks in `setup` were replaced by a markshape `schema`. See the [migration guide](https://comark-ui.onmax.me/blocks/migration).

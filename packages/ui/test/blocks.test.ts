@@ -166,6 +166,7 @@ it("renders each rich part once in Vue and Svelte", async () => {
 
 it("renders the nested template with only the first answer open and the list intact", async () => {
   const FaqItem = m.block("faq-item", {
+    props: { expanded: m.optional(m.boolean(), false) },
     fragments: { question: m.heading(), steps: m.optional(m.list()), body: m.rest() },
   });
   const help = defineBlocks({
@@ -196,7 +197,6 @@ it("renders the nested template with only the first answer open and the list int
     "faq-item": {
       label: "Question",
       description: "Start with the question.",
-      props: { expanded: { type: "boolean", default: false } },
       schema: FaqItem,
     },
   });

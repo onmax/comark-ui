@@ -1,9 +1,9 @@
 ---
 title: Move to markshape schemas
-description: Replace the content, children and setup checks of defineBlocks with one markshape schema per block.
+description: Replace the content, children, prop types and setup checks of defineBlocks with one markshape schema per block.
 ---
 
-`defineBlocks` no longer has `content` or `children`, and `setup` no longer gets `issue`. One [markshape](https://github.com/words-with-agents/markshape) schema per block says what the body must hold. This is a breaking change.
+`defineBlocks` no longer has `content` or `children`, `props` no longer declares types, and `setup` no longer gets `issue`. One [markshape](https://github.com/words-with-agents/markshape) schema per block says what the fence and the body must hold. This is a breaking change.
 
 Install markshape next to comark-blocks and import it where you define the blocks.
 
@@ -11,7 +11,96 @@ Install markshape next to comark-blocks and import it where you define the block
 import * as m from "markshape";
 ```
 
-The schema has the name of the block. `defineBlocks` throws when the two differ. `props`, `template`, `label`, `description` and `slots` stay as they are.
+The schema has the name of the block, because a nested block is found by that name. `defineBlocks` throws when the two differ. `template`, `label`, `description` and `slots` stay as they are.
+
+## `props`
+
+The type of a prop moves into the `props` of the schema. A prop is required unless you wrap it in `m.optional`, so wrap each one to keep the old behaviour. A `default` becomes the second argument of `m.optional`.
+
+```ts
+// Before
+props: {
+  tone: { type: "string", options: ["quiet", "bright"], default: "quiet" },
+  count: { type: "number" },
+  featured: { type: "boolean", default: false },
+},
+
+// After
+schema: m.block("trail-card", {
+  props: {
+    tone: m.optional(m.picklist(["quiet", "bright"]), "quiet"),
+    count: m.optional(m.number()),
+    featured: m.optional(m.boolean(), false),
+  },
+  fragments: { body: m.rest() },
+}),
+```
+
+A block with props and no body rules still needs `body: m.rest()`. Without it, any Markdown in the block is reported.
+
+### `format: "url"`
+
+```ts
+// Before
+href: { type: "string", format: "url" },
+
+// After
+href: m.optional(m.pipe(m.string(), m.url())),
+```
+
+`m.url()` also takes `mailto:` and a relative path such as `maps/ridge.pdf`.
+
+### `format: "id"`
+
+A pattern replaces it. Its second argument is the sentence the author reads.
+
+```ts
+// Before
+icon: { type: "string", format: "id" },
+
+// After
+icon: m.optional(m.pipe(m.string(), m.pattern(/^[\w-]+$/, 'Use icon="walk" on the fence.'))),
+```
+
+### `format: "reference"`
+
+`m.bound()` replaces it, and the key loses its colon. The first path of a new block stays in `props`, since a schema cannot hold a path.
+
+```ts
+// Before
+props: {
+  ":author": { type: "string", format: "reference", default: "frontmatter.author" },
+},
+
+// After
+props: { author: { default: "frontmatter.author" } },
+schema: m.block("trail-card", {
+  props: { author: m.optional(m.bound()) },
+  fragments: { body: m.rest() },
+}),
+```
+
+`author="Ada"` is now an invalid prop with the fix `Use :author="frontmatter.author" on the fence.` It was reported as an unknown prop before.
+
+### `description`
+
+A schema has no description per prop, so it stays in `props`, next to the `default` of a new block.
+
+```ts
+// Before
+props: { tone: { type: "string", options: ["quiet", "bright"], description: "How loud the card is." } },
+
+// After
+props: { tone: { description: "How loud the card is." } },
+```
+
+`defineBlocks` throws when `props` names a prop the schema does not have. `componentInfo` still lists every prop with its `type`, `options` and `default`, now read from the schema.
+
+### What is checked differently
+
+- `count="3"` and `featured="true"` are read as a number and a boolean. Before, both needed the colon.
+- `id`, `class`, `style`, `data-*` and `aria-*` are never unknown props.
+- A prop without `m.optional` must be on the fence.
 
 ## `content`
 
@@ -47,7 +136,7 @@ unwrap: { intro: true },
 
 ## `index`
 
-A fragment takes the first node of its type that no earlier fragment took, so there is no index. Ask for the heading by depth when the levels differ.
+A fragment takes the first node of its type that no earlier fragment took. Two heading fragments take the first and the second heading, so name the first one too.
 
 ```ts
 // Before
@@ -55,21 +144,16 @@ content: { subtitle: { from: "heading", index: 1, required: true } },
 
 // After
 schema: m.block("guide", {
-  fragments: { subtitle: m.heading(m.inline(), { depth: 3 }), body: m.rest() },
+  fragments: { title: m.heading(), subtitle: m.heading(), body: m.rest() },
 }),
+unwrap: { title: false },
 ```
 
-When both headings have the same level, fill the slot in `setup`. This path does not report a missing heading.
-
-```ts
-setup({ headings, slot }) {
-  if (headings[1]) slot("subtitle", headings[1]);
-},
-```
+The first heading now has a slot of its own and leaves the default slot. Render `<slot name="title" />` where the heading was. `unwrap: { title: false }` keeps its `h2` element. A missing second heading is reported as a missing `subtitle` slot.
 
 ## `children`
 
-`m.children` names a nested block that can repeat, and `m.minLength(1)` requires one. `m.child` takes exactly one. Any other nested component is still reported.
+`m.children` names a nested block that can repeat, and `m.minLength(1)` requires one. `m.child` takes exactly one. A schema without `m.rest()` reports any other nested component, as before. With `m.rest()` the block takes any nested component, so list the ones it may hold: `m.rest({ blocks: [] })` takes none and `m.rest({ blocks: ["tip"] })` takes `:::tip`.
 
 ```ts
 // Before
@@ -99,6 +183,8 @@ schema: m.pipe(
   m.custom<{ routes?: unknown[] }>(({ routes }) => !!routes?.length, "Add a list of routes."),
 ),
 ```
+
+To change the sentence of a missing heading, add `m.required` to the fragment: `m.pipe(m.heading(), m.required("Name the route in a heading."))`.
 
 `setup` stays for slot mappings, with `slot` and `hasSlot`. The lower-level `blocks()` plugin is unchanged and still has `issue`.
 

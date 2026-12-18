@@ -31,7 +31,7 @@ export interface BlockDefinition extends Omit<ComponentInfo, "kind" | "props"> {
   schema?: m.BlockSchema;
   /** Per slot, give the content without its element. A heading does by default and the others keep it. */
   unwrap?: Record<string, boolean>;
-  /** Slot mappings a schema cannot name, such as a slot filled from a link. Checks go in the schema. */
+  /** Slot mappings a schema cannot name, such as a slot filled from a nested component. Checks go in the schema. */
   setup?: (block: Omit<Parameters<Handler>[0], "issue">) => void;
 }
 
@@ -98,7 +98,7 @@ function propIssue(block: Parameters<Handler>[0], issue: m.Issue, shapes: Shapes
     );
   }
   // The data a page renders with is not known here, so a path that names nothing yet is left alone.
-  if (issue.code === "prop-unbound" && shape.type === "string" && shape.format === "reference")
+  if (issue.code === "prop-unbound" && shape.format === "reference")
     if (isReference(issue.received)) return;
   const own = (issue.code === "pattern" || issue.code === "custom" || issue.rule) && issue.fix;
   const fixed = WRITTEN_WRONG.has(issue.code) ? correction(name, shape) : undefined;
@@ -114,7 +114,7 @@ function check(
   defined: (name: string) => boolean,
 ) {
   const authored = block.children.filter((child) => !isElement(child) || child[0] !== "template");
-  const source = adapter.from([tag, block.attributes, ...authored], { data: block.data });
+  const source = adapter.from([tag, block.attributes, ...authored], { data: { ...block.data } });
   const result = m.safeParse(schema, source);
   const { variant } = schema;
   // The shape a prop picked is the one whose fragments were read. Without one, any shape may name the key.
@@ -217,7 +217,7 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
           `Declare ${tag}.${name} in the props of its schema. Settings only describe a prop.`,
         );
     for (const [name, { default: fallback, ...shape }] of Object.entries(shapes)) {
-      const reference = shape.type === "string" && shape.format === "reference";
+      const reference = shape.format === "reference";
       const start = settings[name]?.default ?? fallback;
       if (start !== undefined && !starts(read, name, start, reference))
         throw new TypeError(`Choose a valid default for ${tag}.${name}.`);
