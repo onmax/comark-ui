@@ -105,7 +105,7 @@ Any other `type`, such as `image`, edits as text until a `field` draws it. `defa
 
 ### Your own blocks
 
-[Define a Markdown component](/blocks) with `defineBlocks` from `comark-ui/blocks`. Pass its `componentInfo` as the editor’s `components` and its `plugin` in the page parser’s `plugins`. Call `create(tag)` to get Markdown for an insert menu.
+[Define a Markdown component](/blocks) with `defineBlocks` from `comark-ui/blocks`. Pass its `componentInfo` as the editor’s `components` and its `plugin` in the page parser’s `plugins`. Call `create(tag)` to get Markdown for an insert menu. A block says what its body must hold with a markshape `schema`. The `content` and `children` options were removed: see the [migration guide](/blocks/migration).
 
 ### comark-ui's blocks
 

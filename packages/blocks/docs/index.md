@@ -45,6 +45,7 @@ That leaves two settings for `props`. The plugin can check that `href` is a URL 
 
 ```ts [trails.ts]
 import { defineBlocks } from "comark-ui/blocks";
+import * as m from "markshape";
 
 export const trails = defineBlocks({
   "trail-card": {
@@ -64,10 +65,9 @@ export const trails = defineBlocks({
       - Climb
         - 320 m
     `,
-    content: {
-      headline: { from: "heading", required: true },
-      stats: { from: "list" },
-    },
+    schema: m.block("trail-card", {
+      fragments: { headline: m.heading(), stats: m.optional(m.list()), body: m.rest() },
+    }),
   },
 });
 ```
@@ -173,11 +173,17 @@ Render each `label` as plain text in a `<dt>` and the `value` nodes in a `<dd>`.
 Use a list for trail stats. When each item needs its own setting, like a question that starts expanded, repeat a child component.
 
 ```ts
+const FaqItem = m.block("faq-item", {
+  fragments: { question: m.heading(), body: m.rest() },
+});
+
 const help = defineBlocks({
   faq: {
     label: "FAQ",
     description: "Add one faq-item per question.",
-    children: { "faq-item": { required: true } },
+    schema: m.block("faq", {
+      fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+    }),
     template: `
       :::faq-item{:expanded="true"}
       ### Can I bring my dog?
@@ -192,7 +198,7 @@ const help = defineBlocks({
     label: "Question",
     description: "Start with a question heading. The rest is the answer.",
     props: { expanded: { type: "boolean", default: false } },
-    content: { question: { from: "heading", required: true } },
+    schema: FaqItem,
   },
 });
 ```
@@ -213,21 +219,25 @@ const cards = gallery.components("trail-card").map(({ node }) => readBlock(node)
 
 ### Check a list of links
 
-On a route index, require at least one standalone link. A list item like `- [Marmot Ridge](/routes/marmot-ridge)` counts. The map link in the middle of a sentence doesn't.
+On a route index, require at least one link. A check is an `m.custom` on the block, and it sees what the schema read.
 
 ```ts
+const hasLink = (nodes: m.Nodes): boolean =>
+  nodes.some((node) => node.type === "link" || hasLink(node.children ?? []));
+
 const routes = defineBlocks({
   routes: {
     label: "Routes",
     description: "List one link per route.",
-    setup({ links, issue }) {
-      if (!links.length) issue("Add a link to a route.");
-    },
+    schema: m.pipe(
+      m.block("routes", { fragments: { body: m.rest() } }),
+      m.custom<{ body: m.Nodes }>(({ body }) => hasLink(body), "Add a link to a route."),
+    ),
   },
 });
 ```
 
-The plugin runs `setup` after mapping the declared slots. Call `hasSlot` to check a slot, `slot` to fill one or `issue` to report a problem. If you only need callbacks, use `blocks({ routes: callback })`.
+The plugin runs `setup` after the schema has filled its slots. Call `hasSlot` to check a slot or `slot` to fill one the schema cannot name, such as the second heading: `setup({ headings, slot }) { if (headings[1]) slot("subtitle", headings[1]); }`. If you only need callbacks, use `blocks({ routes: callback })`, which can also report an `issue`.
 
 ## API
 
@@ -238,10 +248,10 @@ The plugin runs `setup` after mapping the declared slots. Call `hasSlot` to chec
 | `label`, `description` | Menu label and one sentence on how to write the block. |
 | `props` | A number, a boolean or a string with `options` or a `format`. Add a description and a typed default as needed. |
 | `template` | Example Markdown inside a new block. |
-| `children` | Allowed direct component names. Each can repeat. Set `required: true` for at least one. Omit this option to allow any nested component. |
-| `content` | Each slot takes its content `from` a direct `heading`, `list`, `quote` or `paragraph`. The first has `index: 0`. Set `required: true` to report a missing part. Only headings unwrap by default. Set `unwrap` to override this per slot. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for mapping. |
+| `schema` | A [markshape](https://github.com/words-with-agents/markshape) block with the same name as the key. Its fragments say what the body holds, `m.child` and `m.children` name the nested components, and `m.custom` adds a check. A `heading`, `paragraph`, `list` or `quote` fragment fills the slot of its name. Add `m.rest()` to allow any other Markdown. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for a slot. |
+| `unwrap` | Per slot, `true` gives the content without its element and `false` keeps it. Only headings unwrap by default. |
 | `slots` | Optional descriptions of named slots. |
-| `setup` | A callback for extra checks and mappings. |
+| `setup` | A callback for slot mappings the schema cannot name. |
 
 For a multiline `template`, put the opening and closing backticks on their own lines. The catalog and insert menu strip the common indentation. Leave a blank line between paragraphs and indent a nested list under the text of its parent item. If the template contains only code, use a fenced code block.
 
@@ -296,7 +306,9 @@ The plugin keeps the original data when it reports a problem.
 - Unknown props or invalid values.
 - Unexpected or missing child components.
 - Missing required slots or two sources for the same slot. You can write `#headline` in place of a heading. If you supply both, the plugin keeps both in place.
-- Problems your `setup` callback reports.
+- Problems the schema reports, such as a check that fails or content that fits no fragment.
+
+Coming from `content`, `children` or a `setup` check? Read the [migration guide](/blocks/migration).
 
 Your app decides which issues block publication. See [Doctor](/doctor) for document checks. An invalid definition or default throws earlier, when you call `defineBlocks`.
 

@@ -11,6 +11,7 @@ pnpm add comark comark-blocks
 ```ts
 import { parseMarkdown } from "comark";
 import { defineBlocks } from "comark-blocks";
+import * as m from "markshape";
 
 const page = defineBlocks({
   "trail-card": {
@@ -29,10 +30,9 @@ const page = defineBlocks({
          - Meet at the gate
       2. Hill
     `,
-    content: {
-      title: { from: "heading", required: true },
-      stops: { from: "list" },
-    },
+    schema: m.block("walk", {
+      fragments: { title: m.heading(), stops: m.optional(m.list()), body: m.rest() },
+    }),
   },
 });
 
@@ -40,18 +40,24 @@ const markdown = await page.create("trail-card");
 const doc = await parseMarkdown(markdown, { plugins: [page.plugin] });
 ```
 
-Render the title inside a heading. Render the stops slot directly. It includes the complete ordered list. The paragraph stays in the default slot. Only headings unwrap by default. Set `unwrap: true` to take another element's children. To read individual items use `readBlock(node).lists[0]?.items`.
+Render the title inside a heading. Render the stops slot directly. It includes the complete ordered list. The paragraph stays in the default slot. Only headings unwrap by default. Set `unwrap: { stops: true }` to take another element's children. To read individual items use `readBlock(node).lists[0]?.items`.
 
 Pass `page.componentInfo` to an editor or send it as JSON to an agent. Its `template` is a worked example. Blank lines separate paragraphs. Indent a continuation under the list item's text. The template drops source indentation when both backticks sit on their own lines. An explicit body passed to `create(tag, body)` keeps its whitespace.
 
 ## Repeat a component
 
 ```ts
+const FaqItem = m.block("faq-item", {
+  fragments: { question: m.heading(), body: m.rest() },
+});
+
 const help = defineBlocks({
   faq: {
     label: "FAQ",
     description: "Add one faq-item per question.",
-    children: { "faq-item": { required: true } },
+    schema: m.block("faq", {
+      fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+    }),
     template: `
       :::faq-item{:expanded="true"}
       ### Can I cancel?
@@ -66,7 +72,7 @@ const help = defineBlocks({
     label: "Question",
     description: "Start with a question heading. The rest is the answer.",
     props: { expanded: { type: "boolean", default: false } },
-    content: { question: { from: "heading", required: true } },
+    schema: FaqItem,
   },
 });
 ```
@@ -80,3 +86,7 @@ Use a boolean, a finite number or a string with `options` or `format` (`url`, `i
 Check `doc.meta.issues` before publishing. The plugin reports mistakes and keeps the original data. Your app controls storage, review and publication.
 
 The same API ships in `comark-ui/blocks`. See [the guide](https://comark-ui.onmax.me/blocks) for images, repeated components and custom rules.
+
+## Migrating
+
+`content`, `children` and checks in `setup` were replaced by a markshape `schema`. See the [migration guide](https://comark-ui.onmax.me/blocks/migration).
