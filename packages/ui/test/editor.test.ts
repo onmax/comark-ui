@@ -21,6 +21,67 @@ const schema = getSchema([ComarkKit]);
 const offline = { chips: { download: false }, icon: { fetch: false }, diagrams: { draw: false } };
 const roundTrip = async (markdown: string) => toMarkdown((await fromMarkdown(markdown)).doc);
 
+describe("toMarkdown with the previous Markdown", () => {
+  const previous = [
+    "# Plans",
+    "Pick one.",
+    "",
+    "",
+    '::logos{:color="true"}',
+    "Save **~1-5%** a year.",
+    "::",
+    "",
+    "| Plan | Price |",
+    "|---|--:|",
+    "| Team | 20 |",
+    "",
+    "Last line.",
+    "",
+  ].join("\n");
+
+  it("writes an unchanged document as it was written", async () => {
+    const { doc } = await fromMarkdown(previous);
+    expect(await toMarkdown(doc)).not.toBe(previous);
+    expect(await toMarkdown(doc, { previous })).toBe(previous);
+  });
+
+  it("rewrites only the block that changed", async () => {
+    const { doc } = await fromMarkdown(previous.replace("Last line.", "A new last line."));
+    expect(await toMarkdown(doc, { previous })).toBe(
+      previous.replace("Last line.", "A new last line."),
+    );
+    const added = await fromMarkdown(previous.replace("::\n\n|", "::\n\nAdded *here*.\n\n|"));
+    expect(await toMarkdown(added.doc, { previous })).toBe(
+      previous.replace("::\n\n|", "::\n\nAdded *here*.\n\n|"),
+    );
+    const removed = await fromMarkdown(previous.replace("Pick one.\n", ""));
+    expect(await toMarkdown(removed.doc, { previous })).toBe(
+      previous.replace("Pick one.\n\n\n", "\n"),
+    );
+  });
+
+  it("writes a changed block the editor's way", async () => {
+    const { doc } = await fromMarkdown(previous.replace("a year", "each year"));
+    expect(await toMarkdown(doc, { previous })).toBe(
+      previous.replace(
+        '::logos{:color="true"}\nSave **~1-5%** a year.',
+        "::logos{color}\nSave **\\~1-5%** each year.",
+      ),
+    );
+  });
+
+  it("keeps the frontmatter out of the comparison", async () => {
+    const file = `---\ntitle: Plans\n---\n\n${previous}`;
+    const { doc, frontmatter } = await fromMarkdown(file);
+    expect(await toMarkdown(doc, { frontmatter, previous: file })).toBe(file);
+  });
+
+  it("keeps a room's body as it was stored", async () => {
+    const codec = createEditorCodec({ plugins: html(offline).plugins });
+    expect(await codec.toMarkdown(await codec.fromMarkdown(previous), previous)).toBe(previous);
+  });
+});
+
 describe("fromMarkdown and toMarkdown", () => {
   it("keeps bold and italic code through the actual schema and Yjs", async () => {
     const markdown = "See **`bold code`** and *`italic code`* and ***`both`***.\n";
@@ -368,7 +429,12 @@ describe("the docs examples", async () => {
     expect(Node.fromJSON(schema, synced).eq(node)).toBe(true);
     const check = await checkMarkdown(source, { plugins });
     expect(check.editable).toBe(!lossy.has(_));
-    if (check.editable) expect(await checkMarkdown(check.markdown, { plugins })).toEqual(check);
+    if (!check.editable) return;
+    expect(await checkMarkdown(check.markdown, { plugins })).toEqual(check);
+    const kept = await toMarkdown(doc, { previous: source, page: { plugins } });
+    // The body comes back as written; `toMarkdown()` was given no frontmatter to write above it.
+    expect(source.trim().endsWith(kept.trim())).toBe(true);
+    expect(kept.trim().length).toBeGreaterThan(0);
   });
 });
 
