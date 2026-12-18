@@ -45,7 +45,7 @@ catalog:
   geist: ^1.7.2
   markdown-it-cjk-friendly: ^3.0.0
   # Not on npm until 0.0.1: the build of words-with-agents/markshape's main.
-  markshape: https://pkg.pr.new/words-with-agents/markshape/markshape@8ff69a0
+  markshape: https://pkg.pr.new/words-with-agents/markshape/markshape@4501ec6
   pkg-pr-new: ^0.0.92
   publint: ^0.3.25
   autoprefixer: ^10.6.2
