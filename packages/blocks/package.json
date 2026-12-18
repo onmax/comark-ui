@@ -43,12 +43,10 @@
     "markshape": "catalog:"
   },
   "peerDependencies": {
-    "comark": "^0.10.0"
+    "comark": "^0.10.0",
+    "markshape": ">=0.0.1"
   },
   "engines": {
     "node": ">=22.12.0"
-  },
-  "inlinedDependencies": {
-    "markshape": "0.0.0"
   }
 }

@@ -20,9 +20,9 @@ const page = defineBlocks({
           distance: m.optional(m.number(), 0),
           featured: m.optional(m.boolean(), false),
         },
-        fragments: { headline: m.heading(), routes: m.optional(m.list()), body: m.rest() },
+        fragments: { headline: m.heading(), routes: m.optional(m.list()), body: m.richText() },
       }),
-      m.custom<{ routes?: m.Nodes[]; body: m.Nodes }>(
+      m.check<{ routes?: m.Nodes[]; body: m.Nodes }>(
         ({ routes = [], body }) => hasLink([...routes.flat(), ...body]),
         "Add a link to a route.",
       ),
@@ -142,7 +142,7 @@ it("gives the second heading its own slot and keeps the first as a heading", asy
       label: "Guide",
       description: "Use the second heading as the subtitle.",
       schema: m.block("guide", {
-        fragments: { title: m.heading(), subtitle: m.heading(m.inline()), body: m.rest() },
+        fragments: { title: m.heading(), subtitle: m.heading(m.richText()), body: m.richText() },
       }),
       unwrap: { title: false },
     },
@@ -164,7 +164,7 @@ it("uses the sentence a fragment gives for its own absence", async () => {
       label: "Guide",
       description: "Start with a heading.",
       schema: m.block("guide", {
-        fragments: { title: m.pipe(m.heading(), m.required("Name the route in a heading.")) },
+        fragments: { title: m.pipe(m.heading(), m.missing("Name the route in a heading.")) },
       }),
     },
   });
@@ -187,7 +187,7 @@ it("preserves both kinds of quotes in a choice", async () => {
       description: "A note.",
       schema: m.block("field-note", {
         props: { size: m.optional(m.picklist([size]), size) },
-        fragments: { body: m.rest() },
+        fragments: { body: m.richText() },
       }),
     },
   });
@@ -220,10 +220,10 @@ it("shows nesting and wrapping in JSON and reports missing or unknown children",
           intro: m.optional(m.paragraph()),
           quote: m.optional(m.quote()),
           cards: m.pipe(
-            m.children(m.block("card", { fragments: { body: m.rest() } })),
+            m.array(m.block("card", { fragments: { body: m.richText() } })),
             m.minLength(1),
           ),
-          body: m.rest({ blocks: ["aside"] }),
+          body: m.richText({ blocks: ["aside"] }),
         },
       }),
       unwrap: { intro: true },

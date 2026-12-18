@@ -10,15 +10,13 @@ const cards = defineBlocks({
     schema: m.block("card", {
       props: {
         href: m.optional(m.pipe(m.string(), m.url())),
-        icon: m.optional(
-          m.pipe(m.string(), m.pattern(/^[\w-]+$/, 'Use icon="walk" on the fence.')),
-        ),
+        icon: m.optional(m.pipe(m.string(), m.regex(/^[\w-]+$/, 'Use icon="walk" on the fence.'))),
         tone: m.optional(m.picklist(["dark", "light"])),
         featured: m.optional(m.boolean()),
         count: m.optional(m.number()),
         author: m.optional(m.bound()),
       },
-      fragments: { body: m.rest() },
+      fragments: { body: m.richText() },
     }),
   },
 });
@@ -109,7 +107,7 @@ it("reads the props of every shape of a variant and fills the slots of the one w
         m.variant("kind", [
           {
             props: { kind: m.picklist(["note"]), tone: m.optional(m.picklist(["dark"])) },
-            fragments: { title: m.heading(), body: m.rest() },
+            fragments: { title: m.heading(), body: m.richText() },
           },
           { props: { kind: m.picklist(["quote"]) }, fragments: { title: m.quote() } },
         ]),
@@ -162,7 +160,9 @@ it("takes a description and a first value from the settings and the rest from th
 
 it("rejects a schema named after another block and settings for a prop the schema lacks", () => {
   expect(() =>
-    defineBlocks({ card: { ...card, schema: m.block("note", { fragments: { body: m.rest() } }) } }),
+    defineBlocks({
+      card: { ...card, schema: m.block("note", { fragments: { body: m.richText() } }) },
+    }),
   ).toThrow('Name the schema of card "card" instead of "note"');
   // The old form of a prop: its type now belongs to the schema.
   expect(() =>

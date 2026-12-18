@@ -32,11 +32,11 @@ schema: m.block("trail-card", {
     count: m.optional(m.number()),
     featured: m.optional(m.boolean(), false),
   },
-  fragments: { body: m.rest() },
+  fragments: { body: m.richText() },
 }),
 ```
 
-A block with props and no body rules still needs `body: m.rest()`. Without it, any Markdown in the block is reported.
+A block with no `fragments` key takes any Markdown, as if it said `body: m.richText()`. Write `fragments: {}` for a block that must stay empty: any Markdown in it is then reported.
 
 ### `format: "url"`
 
@@ -52,14 +52,14 @@ href: m.optional(m.pipe(m.string(), m.url())),
 
 ### `format: "id"`
 
-A pattern replaces it. Its second argument is the sentence the author reads.
+A regex replaces it. Its second argument is the sentence the author reads.
 
 ```ts
 // Before
 icon: { type: "string", format: "id" },
 
 // After
-icon: m.optional(m.pipe(m.string(), m.pattern(/^[\w-]+$/, 'Use icon="walk" on the fence.'))),
+icon: m.optional(m.pipe(m.string(), m.regex(/^[\w-]+$/, 'Use icon="walk" on the fence.'))),
 ```
 
 ### `format: "reference"`
@@ -76,7 +76,7 @@ props: {
 props: { author: { default: "frontmatter.author" } },
 schema: m.block("trail-card", {
   props: { author: m.optional(m.bound()) },
-  fragments: { body: m.rest() },
+  fragments: { body: m.richText() },
 }),
 ```
 
@@ -115,11 +115,11 @@ content: {
 
 // After
 schema: m.block("trail-card", {
-  fragments: { headline: m.heading(), stats: m.optional(m.list()), body: m.rest() },
+  fragments: { headline: m.heading(), stats: m.optional(m.list()), body: m.richText() },
 }),
 ```
 
-Add `m.rest()` to keep allowing any other Markdown. Without it, content that fits no fragment is reported.
+Add `m.richText()` to keep allowing any other Markdown. Without it, content that fits no fragment is reported.
 
 ## `unwrap`
 
@@ -130,7 +130,7 @@ Add `m.rest()` to keep allowing any other Markdown. Without it, content that fit
 content: { intro: { from: "paragraph", unwrap: true } },
 
 // After
-schema: m.block("group", { fragments: { intro: m.optional(m.paragraph()), body: m.rest() } }),
+schema: m.block("group", { fragments: { intro: m.optional(m.paragraph()), body: m.richText() } }),
 unwrap: { intro: true },
 ```
 
@@ -144,7 +144,7 @@ content: { subtitle: { from: "heading", index: 1, required: true } },
 
 // After
 schema: m.block("guide", {
-  fragments: { title: m.heading(), subtitle: m.heading(), body: m.rest() },
+  fragments: { title: m.heading(), subtitle: m.heading(), body: m.richText() },
 }),
 unwrap: { title: false },
 ```
@@ -153,7 +153,7 @@ The first heading now has a slot of its own and leaves the default slot. Render 
 
 ## `children`
 
-`m.children` names a nested block that can repeat, and `m.minLength(1)` requires one. `m.child` takes exactly one. A schema without `m.rest()` reports any other nested component, as before. With `m.rest()` the block takes any nested component, so list the ones it may hold: `m.rest({ blocks: [] })` takes none and `m.rest({ blocks: ["tip"] })` takes `:::tip`.
+`m.array` names a nested block that can repeat, and `m.minLength(1)` requires one. The child's schema as a fragment takes exactly one, and `m.optional` of it takes one or none. A schema without `m.richText()` reports any other nested component, as before. With `m.richText()` the block takes any nested component, so list the ones it may hold: `m.richText({ blocks: [] })` takes none and `m.richText({ blocks: ["tip"] })` takes `:::tip`.
 
 ```ts
 // Before
@@ -161,7 +161,7 @@ children: { "faq-item": { required: true } },
 
 // After
 schema: m.block("faq", {
-  fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+  fragments: { items: m.pipe(m.array(FaqItem), m.minLength(1)) },
 }),
 ```
 
@@ -169,7 +169,7 @@ schema: m.block("faq", {
 
 ## Checks in `setup`
 
-A check becomes an `m.custom` on the block. It returns `true` when the block is right, and its second argument is the sentence the author reads.
+A check becomes an `m.check` on the block. It returns `true` when the block is right, and its second argument is the sentence the author reads.
 
 ```ts
 // Before
@@ -179,12 +179,12 @@ setup({ lists, issue }) {
 
 // After
 schema: m.pipe(
-  m.block("routes", { fragments: { routes: m.optional(m.list()), body: m.rest() } }),
-  m.custom<{ routes?: unknown[] }>(({ routes }) => !!routes?.length, "Add a list of routes."),
+  m.block("routes", { fragments: { routes: m.optional(m.list()), body: m.richText() } }),
+  m.check<{ routes?: unknown[] }>(({ routes }) => !!routes?.length, "Add a list of routes."),
 ),
 ```
 
-To change the sentence of a missing heading, add `m.required` to the fragment: `m.pipe(m.heading(), m.required("Name the route in a heading."))`.
+To change the sentence of a missing heading, add `m.missing` to the fragment: `m.pipe(m.heading(), m.missing("Name the route in a heading."))`.
 
 `setup` stays for slot mappings, with `slot` and `hasSlot`. The lower-level `blocks()` plugin is unchanged and still has `issue`.
 

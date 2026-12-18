@@ -5,7 +5,7 @@ Markdown is the source a writer and an agent can both edit. A component gives th
 **If a writer might select the words and make them bold, put them in the body.** A card's destination is a URL setting. Its title is a heading. A link inside a sentence is ordinary Markdown. For repeated content use a list or nested blocks. Keep settings small enough to validate.
 
 ```sh
-pnpm add comark comark-blocks
+pnpm add comark comark-blocks markshape
 ```
 
 ```ts
@@ -31,7 +31,7 @@ const page = defineBlocks({
         href: m.optional(m.pipe(m.string(), m.url()), "/walk"),
         tone: m.optional(m.picklist(["quiet", "bright"]), "quiet"),
       },
-      fragments: { title: m.heading(), stops: m.optional(m.list()), body: m.rest() },
+      fragments: { title: m.heading(), stops: m.optional(m.list()), body: m.richText() },
     }),
   },
 });
@@ -49,7 +49,7 @@ Pass `page.componentInfo` to an editor or send it as JSON to an agent. Its `temp
 ```ts
 const FaqItem = m.block("faq-item", {
   props: { expanded: m.optional(m.boolean(), false) },
-  fragments: { question: m.heading(), body: m.rest() },
+  fragments: { question: m.heading(), body: m.richText() },
 });
 
 const help = defineBlocks({
@@ -57,7 +57,7 @@ const help = defineBlocks({
     label: "FAQ",
     description: "Add one faq-item per question.",
     schema: m.block("faq", {
-      fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+      fragments: { items: m.pipe(m.array(FaqItem), m.minLength(1)) },
     }),
     template: `
       :::faq-item{:expanded="true"}
@@ -81,7 +81,7 @@ Use `::faq` and close it with `::`. Each child adds one colon at both ends. Rend
 
 ## Choose a setting
 
-Declare each prop in the schema: `m.boolean()`, `m.number()`, `m.picklist([…])`, or `m.string()` with `m.url()` or `m.pattern()`. Wrap it in `m.optional` when the fence may leave it out, and give a second argument for the value the block uses then. Write `:expanded="true"` or `:count="3"`. For a binding, declare `author: m.bound()` and write `:author="frontmatter.author"`. Put free text and collections in the body.
+Declare each prop in the schema: `m.boolean()`, `m.number()`, `m.picklist([…])`, or `m.string()` with `m.url()` or `m.regex()`. Wrap it in `m.optional` when the fence may leave it out, and give a second argument for the value the block uses then. Write `:expanded="true"` or `:count="3"`. For a binding, declare `author: m.bound()` and write `:author="frontmatter.author"`. Put free text and collections in the body.
 
 The `props` option of a block only adds what a schema cannot say: a `description` for the editor and a `default` that a new block starts with.
 

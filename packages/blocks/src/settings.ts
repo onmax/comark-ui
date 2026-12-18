@@ -40,7 +40,7 @@ function shapeOf(tag: string, name: string, json: m.JsonSchema): PropShape {
   if (value.format === "uri-reference") return { type: "string", format: "url" };
   if (value.pattern === undefined)
     throw new TypeError(
-      `Give ${tag}.${name} a picklist, a url or a pattern, or write its text in Markdown.`,
+      `Give ${tag}.${name} a picklist, a url or a regex, or write its text in Markdown.`,
     );
   return { type: "string" };
 }

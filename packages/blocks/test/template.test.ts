@@ -23,7 +23,7 @@ it("shares the template's Markdown with the catalog and insert menu", async () =
           keep
         ~~~
       `,
-      schema: m.block("guide", { fragments: { title: m.heading(), body: m.rest() } }),
+      schema: m.block("guide", { fragments: { title: m.heading(), body: m.richText() } }),
     },
   });
   const body = "## **Event**\n\n- Session\n  - Demo\n\nExample\n\n    code\n\n~~~text\n  keep\n~~~";

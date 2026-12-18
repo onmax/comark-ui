@@ -66,7 +66,7 @@ export const trails = defineBlocks({
         href: m.optional(m.pipe(m.string(), m.url())),
         variant: m.optional(m.picklist(["plain", "outline"]), "plain"),
       },
-      fragments: { headline: m.heading(), stats: m.optional(m.list()), body: m.rest() },
+      fragments: { headline: m.heading(), stats: m.optional(m.list()), body: m.richText() },
     }),
   },
 });
@@ -175,7 +175,7 @@ Use a list for trail stats. When each item needs its own setting, like a questio
 ```ts
 const FaqItem = m.block("faq-item", {
   props: { expanded: m.optional(m.boolean(), false) },
-  fragments: { question: m.heading(), body: m.rest() },
+  fragments: { question: m.heading(), body: m.richText() },
 });
 
 const help = defineBlocks({
@@ -183,7 +183,7 @@ const help = defineBlocks({
     label: "FAQ",
     description: "Add one faq-item per question.",
     schema: m.block("faq", {
-      fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+      fragments: { items: m.pipe(m.array(FaqItem), m.minLength(1)) },
     }),
     template: `
       :::faq-item{:expanded="true"}
@@ -219,7 +219,7 @@ const cards = gallery.components("trail-card").map(({ node }) => readBlock(node)
 
 ### Check a list of links
 
-On a route index, require at least one link. A check is an `m.custom` on the block, and it sees what the schema read.
+On a route index, require at least one link. A check is an `m.check` on the block, and it sees what the schema read.
 
 ```ts
 const hasLink = (nodes: m.Nodes): boolean =>
@@ -230,8 +230,8 @@ const routes = defineBlocks({
     label: "Routes",
     description: "List one link per route.",
     schema: m.pipe(
-      m.block("routes", { fragments: { body: m.rest() } }),
-      m.custom<{ body: m.Nodes }>(({ body }) => hasLink(body), "Add a link to a route."),
+      m.block("routes", { fragments: { body: m.richText() } }),
+      m.check<{ body: m.Nodes }>(({ body }) => hasLink(body), "Add a link to a route."),
     ),
   },
 });
@@ -248,7 +248,7 @@ The plugin runs `setup` after the schema has filled its slots. Call `hasSlot` to
 | `label`, `description` | Menu label and one sentence on how to write the block. |
 | `props` | Per prop of the schema, a `description` for the editor and the `default` a new block starts with. Types and choices go in the schema. |
 | `template` | Example Markdown inside a new block. |
-| `schema` | A [markshape](https://github.com/words-with-agents/markshape) block with the same name as the key. Its `props` say what the fence takes. Its fragments say what the body holds, `m.child` and `m.children` name the nested components, and `m.custom` adds a check. A `heading`, `paragraph`, `list` or `quote` fragment fills the slot of its name. Add `m.rest()` to allow any other Markdown, or `m.rest({ blocks: [] })` to allow Markdown and no other nested component. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for a slot. |
+| `schema` | A [markshape](https://github.com/words-with-agents/markshape) block with the same name as the key. Its `props` say what the fence takes. Its fragments say what the body holds, a block schema and `m.array` name the nested components, and `m.check` adds a check. A `heading`, `paragraph`, `list` or `quote` fragment fills the slot of its name. A schema with no `fragments` key takes any Markdown and `fragments: {}` takes none. Beside other fragments, add `m.richText()` to allow any other Markdown, or `m.richText({ blocks: [] })` to allow Markdown and no other nested component. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for a slot. |
 | `unwrap` | Per slot, `true` gives the content without its element and `false` keeps it. Only headings unwrap by default. |
 | `slots` | Optional descriptions of named slots. |
 | `setup` | A callback for slot mappings the schema cannot name. |
@@ -259,7 +259,7 @@ For a multiline `template`, put the opening and closing backticks on their own l
 
 Declare each prop in the `props` of the schema. A prop is required unless you wrap it in `m.optional`. The second argument of `m.optional` is the value the block uses when the fence leaves the prop out, and a new block starts with it. Set the same value in your renderer.
 
-A string prop needs a picklist, `m.url()` or `m.pattern()`. Free text belongs in the body, so `defineBlocks` throws for a bare `m.string()`.
+A string prop needs a picklist, `m.url()` or `m.regex()`. Free text belongs in the body, so `defineBlocks` throws for a bare `m.string()`.
 
 On the fence, prefix numbers, booleans and references with `:`.
 
@@ -267,7 +267,7 @@ On the fence, prefix numbers, booleans and references with `:`.
 | --- | --- | --- |
 | Choice | `variant="outline"` | `variant: m.picklist(["plain", "outline"])` |
 | URL | `href="/routes/marmot-ridge"` | `href: m.pipe(m.string(), m.url())` |
-| Identifier | `icon="map-pin"` | `icon: m.pipe(m.string(), m.pattern(/^[\w-]+$/, 'Use icon="walk" on the fence.'))` |
+| Identifier | `icon="map-pin"` | `icon: m.pipe(m.string(), m.regex(/^[\w-]+$/, 'Use icon="walk" on the fence.'))` |
 | Reference | `:guide="frontmatter.guides.0"` | `guide: m.bound()` |
 | Number | `:count="3"` | `count: m.number()` |
 | Boolean | `:featured="false"` | `featured: m.boolean()` |
@@ -327,10 +327,10 @@ Your app decides which issues block publication. See [Doctor](/doctor) for docum
 
 ### Package
 
-The standalone package needs only Comark. Your app supplies the renderer and stores the Markdown.
+The standalone package needs Comark and markshape, the one copy your schemas and the plugin share. Your app supplies the renderer and stores the Markdown.
 
 ```sh
-pnpm add comark comark-blocks
+pnpm add comark comark-blocks markshape
 ```
 
 ```ts

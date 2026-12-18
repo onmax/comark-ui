@@ -41,11 +41,16 @@ const SLOTS = new Set(["heading", "paragraph", "list", "quote"]);
 const shapesOf = (schema: m.BlockSchema): readonly m.Shape[] => schema.variant?.shapes ?? [schema];
 const fragmentsOf = (schema: m.BlockSchema) =>
   shapesOf(schema).flatMap((shape) => Object.entries(shape.fragments ?? {}));
-// SAFETY: a `child` or `children` fragment always carries the block schema it nests.
-const nestedName = (fragment: Fragment | undefined) =>
-  fragment && "schema" in fragment && (fragment.type === "child" || fragment.type === "children")
+// A nested block is its schema, or an `optional` or `array` fragment that carries it.
+const nestedName = (fragment: Fragment | undefined) => {
+  if (fragment?.kind === "block") return fragment.name;
+  // SAFETY: a `block` or `array` fragment always carries the block schema it nests.
+  return fragment &&
+    "schema" in fragment &&
+    (fragment.type === "block" || fragment.type === "array")
     ? (fragment.schema as m.BlockSchema).name
     : undefined;
+};
 const hasAction = (fragment: Fragment, type: string) =>
   !!fragment.pipe?.some((action) => action.type === type);
 const sentence = ({ where, problem, fix }: m.Issue) => {
@@ -74,7 +79,7 @@ function summary(schema: m.BlockSchema, unwrap: Record<string, boolean>) {
     const required = shapes.every((shape) => {
       const own = shape.fragments?.[name];
       if (!own) return false;
-      return own.type === "children" ? hasAction(own, "minLength") : !own.optional;
+      return own.type === "array" ? hasAction(own, "minLength") : !("optional" in own);
     });
     if (child) children[child] = { required };
     else if (SLOTS.has(fragment.type))
@@ -101,7 +106,7 @@ function propIssue(block: Parameters<Handler>[0], issue: m.Issue, shapes: Shapes
   // The data a page renders with is not known here, so a path that names nothing yet is left alone.
   if (issue.code === "prop-unbound" && shape.format === "reference")
     if (isReference(issue.received)) return;
-  const own = (issue.code === "pattern" || issue.code === "custom" || issue.rule) && issue.fix;
+  const own = (issue.code === "regex" || issue.code === "check" || issue.rule) && issue.fix;
   const fixed = WRITTEN_WRONG.has(issue.code) ? correction(name, shape) : undefined;
   block.issue(own || fixed || sentence(issue), "comark/blocks/invalid-prop");
 }
@@ -137,10 +142,12 @@ function check(
     }
     const key = String(issue.path[0]);
     const fragment = fragments.find(([name]) => name === key)?.[1];
+    // A list slot takes the whole list, so an item may hold a nested list or a second paragraph.
+    if (fragment?.type === "list" && issue.code === "content-unexpected") continue;
     const child = nestedName(fragment);
     const missing = issue.code === "fragment-missing" || issue.code === "too-short";
-    // The sentence of an `m.required` on the fragment replaces the stock one.
-    const own = fragment && hasAction(fragment, "required") ? issue.fix : undefined;
+    // The sentence of an `m.missing` on the fragment replaces the stock one.
+    const own = fragment && hasAction(fragment, "missing") ? issue.fix : undefined;
     if (child && issue.path.length > 1) {
       // A nested block that is defined here reports its own issues.
       if (!defined(child)) block.issue(sentence(issue));
@@ -210,7 +217,7 @@ export function defineBlocks<Tag extends string>(definitions: Record<Tag, BlockD
         `Name the schema of ${tag} "${tag}" instead of "${schema.name}": a fence is matched by the key.`,
       );
     // A block without a schema takes any Markdown and no props.
-    const read = schema ?? m.block(tag, { fragments: { body: m.rest() } });
+    const read = schema ?? m.block(tag, { fragments: { body: m.richText() } });
     const shapes = propShapes(tag, read);
     const props: Record<string, PropShape & BlockProp> = {};
     for (const name in settings)

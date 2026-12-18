@@ -44,7 +44,7 @@ catalog:
   vega-lite: ^6.5.0
   geist: ^1.7.2
   markdown-it-cjk-friendly: ^3.0.0
-  markshape: ^0.0.1
+  markshape: https://pkg.pr.new/markshape@21
   pkg-pr-new: ^0.0.92
   publint: ^0.3.25
   autoprefixer: ^10.6.2

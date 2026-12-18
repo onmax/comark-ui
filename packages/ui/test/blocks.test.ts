@@ -110,7 +110,7 @@ const guide = defineBlocks({
     props: { speaker: { default: "authors.0" } },
     schema: m.block("field-note", {
       props: { speaker: m.optional(m.bound()) },
-      fragments: { headline: m.heading(), body: m.rest() },
+      fragments: { headline: m.heading(), body: m.richText() },
     }),
     template: body,
   },
@@ -167,14 +167,14 @@ it("renders each rich part once in Vue and Svelte", async () => {
 it("renders the nested template with only the first answer open and the list intact", async () => {
   const FaqItem = m.block("faq-item", {
     props: { expanded: m.optional(m.boolean(), false) },
-    fragments: { question: m.heading(), steps: m.optional(m.list()), body: m.rest() },
+    fragments: { question: m.heading(), steps: m.optional(m.list()), body: m.richText() },
   });
   const help = defineBlocks({
     faq: {
       label: "FAQ",
       description: "Add one item per question.",
       schema: m.block("faq", {
-        fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+        fragments: { items: m.pipe(m.array(FaqItem), m.minLength(1)) },
       }),
       template: `
         :::faq-item{:expanded="true"}
