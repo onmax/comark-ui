@@ -402,13 +402,13 @@ test("a chart copies as an image in the page's colors, and its data as a table o
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const render = createHtmlRenderer({ plugins: [charts()], components });
   const body = await render(
-    '::chart{title="Pigeons"}\n| day | pigeons |\n| --- | --: |\n| Monday | 3 |\n| Friday | 14 |\n::',
+    '::chart{title="Pigeons" description="Counted on the roof."}\n| day | pigeons |\n| --- | --: |\n| Monday | 3 |\n| Friday | 14 |\n::',
   );
   // A theme color only the page's rules give the bars, so a copy that missed them would draw Flint's own.
   await page.route("**/fixture/", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><meta charset="utf-8"><style>:root{--comark-chart-1:rgb(255,0,0)}</style><main>${body}</main>`,
+      body: `<!doctype html><meta charset="utf-8"><style>:root{--comark-chart-1:rgb(255,0,0)}.cch>figcaption{color:rgb(0,0,255)!important}.cch-description{color:rgb(0,255,0)!important}</style><main>${body}</main>`,
     }),
   );
   await page.goto("/fixture/", { waitUntil: "domcontentloaded" });
@@ -428,14 +428,23 @@ test("a chart copies as an image in the page's colors, and its data as a table o
     const context = canvas.getContext("2d")!;
     context.drawImage(bitmap, 0, 0);
     const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
-    let red = 0;
-    for (let index = 0; index < data.length; index += 4)
-      if (data[index]! > 240 && data[index + 1]! < 20 && data[index + 2]! < 20) red++;
-    return { width: bitmap.width, red };
+    let [red, title, description] = [0, 0, 0];
+    for (let index = 0; index < data.length; index += 4) {
+      const [r, g, b] = [data[index]!, data[index + 1]!, data[index + 2]!];
+      if (r > 240 && g < 20 && b < 20) red++;
+      if (r < 20 && g < 20 && b > 240) title++;
+      if (r < 20 && g > 240 && b < 20) description++;
+    }
+    return { width: bitmap.width, height: bitmap.height, red, title, description };
   });
   const plot = await page.locator(".cch-plot>svg").boundingBox();
+  const caption = await page.locator(".cch>figcaption").boundingBox();
   expect(image.width).toBe(Math.round((plot!.width + 32) * 2));
   expect(image.red).toBeGreaterThan(1000);
+  // The title and description sit over the plot in the copy, as far above it as on the page.
+  expect(image.height).toBe(Math.round((plot!.y + plot!.height - caption!.y + 32) * 2));
+  expect(image.title).toBeGreaterThan(50);
+  expect(image.description).toBeGreaterThan(50);
 
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   const more = page.getByRole("button", { name: "More ways to copy" });
@@ -496,8 +505,9 @@ test("a marked chart copies current paint and content after hover prepares an im
         if (data[index]! < 20 && data[index + 1]! > 240 && data[index + 2]! < 20) green++;
       }
       const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].join(",");
+      const { height } = bitmap;
       bitmap.close();
-      return { red, blue, green, hash };
+      return { red, blue, green, hash, height };
     }, cached);
   const initial = await image(true);
   expect(initial.red).toBeGreaterThan(1000);
@@ -518,6 +528,8 @@ test("a marked chart copies current paint and content after hover prepares an im
   expect(themed.red).toBe(0);
   expect(themed.green).toBeGreaterThan(100);
   expect(themed.hash).not.toBe(initial.hash);
+  // The hover image is the marked plot alone; the copy adds the chart's title above it.
+  expect(themed.height).toBeGreaterThan(initial.height);
 
   // Each edit leaves the old cache key intact, but must change the next copy's pixels.
   let previous = themed.hash;
