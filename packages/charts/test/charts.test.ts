@@ -544,8 +544,8 @@ ${sizes.trim()}
 ::`;
     const { meta } = await parseMarkdown(markdown, { plugins: [charts({ draw: false })] });
     expect(Object.values(meta.issueRules)).toEqual([
-      "comark/charts/unknown-prop",
       "comark/charts/unknown-type",
+      "comark/charts/unknown-prop",
       "comark/annotate/invalid-color",
       "comark/charts/invalid-at",
       "comark/charts/spec-with-data",
@@ -596,8 +596,8 @@ ${sizes.trim()}
       chart(months, '{type="waterfall"}'),
     ].join("\n\n");
     expect(await issues(markdown)).toEqual([
-      "`::chart` 1: `colour` isn't a prop of `::chart`. Valid props: type, x, y, title, description, unit, log, better, labels, horizontal.",
       '`::chart` 1: `type="donut"` isn\'t a chart type. Use `bar`, `stacked`, `line`, `area`, `scatter`, `dumbbell`, `waterfall`, `pie`, `heatmap`, `gantt` or `sankey`.',
+      "`::chart` 1: `colour` isn't a prop of `::chart`. Valid props: type, x, y, title, description, unit, log, better, labels, horizontal.",
       '`::chart` 2: `y` names column `befor`, but its table has `month`, `before` and `after`. Separate several with commas, as in `y="before, after"`.',
       "`::chart` 3: row 1 has `41 kB` in `size`, which isn't a number. Write the number alone, such as `1200` or `1,200`, and put the unit in the header, such as `size (ms)`.",
       '`::chart` 4: a pie shows one column of numbers, and this one has `before` and `after`. Name one with `y`, or use `type="bar"`.',
@@ -838,9 +838,9 @@ No such run.
       "`::chart` 1: a gantt draws each row from its start to its end, two columns of numbers or dates, and its table has one, `took`. Add a column for where each row starts and one for where it ends.",
       '`::chart` 2: a gantt draws each row from its start to its end, two columns of numbers or dates, and its table has 3, `start`, `end` and `took`. Name the two with `y`, as in `y="start, end"`. To color the bars by one of the others, such as a shard, write it as names, like `shard 1`.',
       '`::chart` 3: `y` names a gantt\'s start and end columns, and it names one, `end`. Name two, as in `y="start, end"`.',
+      "`::chart` 4: row 3 has no `end`, so its bar isn't drawn. Fill it in; for a milestone, give it the same `end` as its `start`.",
       "`::chart` 4: a gantt colors its bars by one column of names, and its table has `run` and `owner`. Keep `run`, and move the others out of the table.",
       "`::chart` 4: row 2 has `soon` in `end`, which isn't a number like the other starts and ends. Write every start and end as a number, such as `1.5` or `1,200`, or every one as a date, such as `2026-04-15` or `2026-04-15T09:30`.",
-      "`::chart` 4: row 3 has no `end`, so its bar isn't drawn. Fill it in; for a milestone, give it the same `end` as its `start`.",
       "`::chart` 4: row 4 ends at `6`, before it starts at `9`. Swap them, or fix the `end`.",
       "`::chart` 4: rows 1 and 5 both have `build` in `step` and `before` in `run`. Give each row its own `step` within a `run`.",
       // Date.parse alone would read February 30 as March 2.
@@ -1218,11 +1218,11 @@ Salary.
     ].join("\n\n");
     expect(await issues(markdown)).toEqual([
       "`::chart` 1: a sankey reads three columns, where each flow comes from, where it goes, and how much, as in `| from | to | amount |`, and its table has `pond` and `ducks`. Add a column naming where each flow goes.",
+      "`::chart` 2: row 6 has no `to`. Fill it in, or remove the row.",
+      "`::chart` 2: row 5 has `lots` in `amount`, which isn't a number. Write the number alone, such as `1200` or `1,200`, and put the unit in the header, such as `amount ($)`.",
       "`::chart` 2: row 2 flows from `budget` back into itself, which a sankey can't draw. Point it at another node, or remove the row.",
       "`::chart` 2: row 3 flows `0` from `budget` to `rent`, and a flow needs an amount above 0. Fill in the amount, or remove the row.",
       "`::chart` 2: row 4 flows `-50` from `budget` to `refund`, and a flow needs an amount above 0. Swap `from` and `to` and write the amount without its sign, or remove the row.",
-      "`::chart` 2: row 5 has `lots` in `amount`, which isn't a number. Write the number alone, such as `1200` or `1,200`, and put the unit in the header, such as `amount ($)`.",
-      "`::chart` 2: row 6 has no `to`. Fill it in, or remove the row.",
       "`::chart` 2: rows 7 and 8 both flow from `budget` to `savings`. Add them up into one row.",
       "`::chart` 2: `budget` sends out 3,500 but takes in 3,000. Add the flow into it that's missing, or check the amounts.",
       '`::chart` 2: `horizontal` turns bars sideways, and a sankey has no bars to turn. Remove it, or use `type="bar"`.',
