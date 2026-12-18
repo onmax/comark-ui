@@ -1,7 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import * as m from "markshape";
-import { comark, sourceOf } from "markshape/comark";
+import { comark, sourceOf, sourcesOf } from "markshape/comark";
 import type { Mark } from "./marks.ts";
 import { pixels, place } from "./place.ts";
 import {
@@ -21,7 +21,7 @@ import {
   sizeOf,
 } from "./schema.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { type Data, propsOf } from "../../../shared/props.ts";
+import type { Data } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 
 export { MODES, PALETTE } from "./schema.ts";
@@ -113,8 +113,9 @@ const blocksOf = (nodes: m.Nodes): ElementNode[] =>
   });
 
 // markshape names a block by its heading or `title` and this package by its image and place, so each sentence is
-// this package's own, built from the parts of the issue. Unknown props and broken bindings come first.
+// this package's own, built from the parts of the issue. Unsafe links, unknown props and broken bindings come first.
 function report(name: BlockName, schema: m.BlockSchema, issues: m.Issue[]): Issue[] {
+  const unsafe: Issue[] = [];
   const first: Issue[] = [];
   const rest: Issue[] = [];
   const stray: string[] = [];
@@ -133,6 +134,11 @@ function report(name: BlockName, schema: m.BlockSchema, issues: m.Issue[]): Issu
   for (const issue of issues) {
     const key = String(issue.path[0]);
     if (issue.code === "prop-unknown") unknown(key, issue.fix);
+    else if (issue.code === "prop-unsafe")
+      unsafe.push({
+        rule: "comark/annotate/unsafe-bound-url",
+        message: `\`:${key}\` resolves to an unsafe URL, so it's left out. Use an http:// or https:// URL${key === "src" ? " or a path to the image file" : ""}.`,
+      });
     else if (issue.code === "prop-unbound") {
       // A prop bound to data only the renderer has can't be checked while parsing.
       if (later(String(issue.received))) continue;
@@ -150,7 +156,7 @@ function report(name: BlockName, schema: m.BlockSchema, issues: m.Issue[]): Issu
     }
   }
   for (const key of stray) unknown(key);
-  return [...first, ...rest];
+  return [...unsafe, ...first, ...rest];
 }
 
 /** Reads a `::screenshot` node. Problems go to `issues`; rendering never throws. */
@@ -167,7 +173,7 @@ export function readScreenshot(
 // Builds a screenshot from what its schema read, counting its annotations on from `start`.
 function screenshot(
   node: ElementNode,
-  output: Partial<m.InferOutput<typeof ScreenshotBlock>>,
+  output: m.InferFailed<typeof ScreenshotBlock>,
   found: m.Issue[],
   issues: Issue[],
   data: Data,
@@ -179,33 +185,11 @@ function screenshot(
   const { src = "", alt = "", title, href, ink = start.ink } = output;
   const viewport = sizeOf(output.viewport);
   const aspect = viewport && viewport.height / viewport.width;
-  // markshape leaves out a bound `src` or `href` that Comark drops as unsafe, such as javascript:, and says nothing.
-  const unsafe = ["src", "href"].filter((key) => {
-    const bound = `:${key}`;
-    return (
-      Object.hasOwn(node[1], bound) &&
-      !Object.hasOwn(propsOf([node[0], { [bound]: node[1][bound] }], data), key)
-    );
-  });
-  const own = issuesOf(found, "annotations").filter(
-    ({ path }) => !unsafe.includes(String(path[0])),
-  );
   issues.push(
-    ...within(where, [
-      ...unsafe.map((key): Issue => ({
-        rule: "comark/annotate/unsafe-bound-url",
-        message: `\`:${key}\` resolves to an unsafe URL, so it's left out. Use an http:// or https:// URL${key === "src" ? " or a path to the image file" : ""}.`,
-      })),
-      ...report("screenshot", ScreenshotBlock, own),
-    ]),
+    ...within(where, report("screenshot", ScreenshotBlock, issuesOf(found, "annotations"))),
   );
-  // markshape gives loose text back inside the paragraph Comark unwrapped, so the notes and the caption the renderer
-  // draws are Comark's own children.
-  const blocks = blocksOf(m.nodesOf(output, "annotations"));
   const annotations = (output.annotations ?? []).map((item, index): Annotation => {
-    // A nested block that has an issue is kept without the props it couldn't read, which its type doesn't say.
-    const box: Partial<typeof item> = item;
-    const { x = 0, y = 0, w = 0, h = 0, mark = "box", color = ink, at, to } = box;
+    const { x = 0, y = 0, w = 0, h = 0, mark = "box", color = ink, at, to } = item;
     const side = item.side && (start.sides ?? SIDES).includes(item.side) ? item.side : undefined;
     const stamp = side ? undefined : number++;
     const label = `${where}, annotation ${index + 1}${side ? ` (${side} note)` : stamp === index + 1 ? "" : ` (stamp ${stamp})`}`;
@@ -233,7 +217,7 @@ function screenshot(
       side,
       at,
       to: point(to),
-      note: childrenOf(blocks[index]!),
+      note: sourcesOf(m.nodesOf(item, "note")),
     };
   });
   // Where notes and numbers land is a matter of drawing, so no schema says it.
@@ -265,7 +249,7 @@ function screenshot(
     aspect,
     viewport,
     annotations,
-    caption: childrenOf(node).filter((child) => !isElement(child) || child[0] !== "annotation"),
+    caption: sourcesOf(m.nodesOf(output, "caption")),
   };
 }
 
@@ -341,7 +325,7 @@ export function readMark(
   });
   problems.push(...report("annotation", MarkBlock, issues));
   const { mark = "box", color, side } = output;
-  return { mark, color, side, note: childrenOf(node) };
+  return { mark, color, side, note: sourcesOf(m.nodesOf(output, "note")) };
 }
 
 /** Reads a `::compare` node: two screenshots numbered as one sequence, titled Before and After unless they say otherwise. */
@@ -356,7 +340,9 @@ export function readCompare(
   const { title, mode = "columns", ink } = output;
   const own = issuesOf(found, "shots");
   const told = (list: m.Issue[]) => within(where, report("compare", CompareBlock, list));
-  issues.push(...told(own.filter(({ path }) => path.length)));
+  const pair = ({ path }: m.Issue) => !path.length;
+  const last = ({ path }: m.Issue) => path[0] === "mode";
+  issues.push(...told(own.filter((issue) => !pair(issue) && !last(issue))));
   // A note beside one screenshot of a pair would sit against the other one and narrow its own image, and in a slider
   // its arrow would cross the divider. Those notes join the numbered list; notes above and below stay in their column.
   const sides = mode === "slider" ? [] : (["top", "bottom"] as const);
@@ -380,8 +366,9 @@ export function readCompare(
     );
     shots.push({ ...shot, title: shot.title ?? (shots.length ? "After" : "Before") });
   }
-  // The checks of the pair come after what each screenshot says, by the names the whole document gives them.
-  for (const { rule, message } of told(own.filter(({ path }) => !path.length)))
+  // The checks of the pair and then its `mode` come after what each screenshot says, by the names the whole document
+  // gives them.
+  for (const { rule, message } of [...told(own.filter(pair)), ...told(own.filter(last))])
     issues.push({
       rule,
       message: rule.endsWith("viewport-mismatch")

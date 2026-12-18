@@ -1,6 +1,6 @@
 import * as m from "markshape";
 import { type Mark, marks } from "./marks.ts";
-import { rawText } from "../../../shared/text.ts";
+import { scalar } from "../../../shared/text.ts";
 import { isWebUrl } from "../../../shared/url.ts";
 
 /** How a compare shows its pair: side by side, or laid over each other with a divider the reader drags. */
@@ -17,16 +17,22 @@ export type Side = (typeof SIDES)[number];
 const BLOCKS = ["annotation", "screenshot", "compare"] as const;
 export type BlockName = (typeof BLOCKS)[number];
 
-// Quotes what an author wrote, so a quote inside it can't blur where the name ends. A bound object has no text.
-export const quote = (value: unknown) => JSON.stringify(rawText(value));
+// Quotes what an author wrote, so a quote inside it can't blur where the name ends. A bound object is quoted as JSON,
+// unless it is a revoked proxy, which a renderer's `data` may hold and nothing can print.
+export const quote = (value: unknown) => {
+  try {
+    return JSON.stringify(scalar(value) ?? value ?? "");
+  } catch {
+    return '"<unprintable value>"';
+  }
+};
 // Allow half a percent of rounding error when an agent converts pixels to percentages.
 const EDGE = 100.5;
 
 const percent = m.pipe(m.number(), m.minValue(0), m.maxValue(100));
 const size = m.pipe(
   m.number(),
-  // A check on a prop says what was written only when it returns it.
-  m.custom((value: number) => (value > 0 ? [] : [{ received: value }]), "Write a size above 0."),
+  m.custom((value: number) => value > 0, "Write a size above 0."),
   m.maxValue(100),
 );
 // Alpha hex colors are left out: a transparent one would hide the mark.
@@ -118,10 +124,7 @@ export const AnnotationBlock = m.pipe(
       to: m.optional(
         m.pipe(
           m.string(),
-          m.custom(
-            (written: string) => (point(written) ? [] : [{ received: written }]),
-            `\`to\` ${TO}.`,
-          ),
+          m.custom((written: string) => !!point(written), `\`to\` ${TO}.`),
         ),
       ),
     },
