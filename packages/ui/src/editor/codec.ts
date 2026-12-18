@@ -22,8 +22,11 @@ export interface EditorCodec {
   extensions(): AnyExtension[];
   /** Reads a room's body, without frontmatter. */
   fromMarkdown(markdown: string): Promise<JSONContent>;
-  /** Writes a room's body, without frontmatter. */
-  toMarkdown(doc: JSONContent): Promise<string>;
+  /**
+   * Writes a room's body, without frontmatter. Pass the body the room last stored as `previous`, and the blocks an
+   * edit left alone are written as it has them.
+   */
+  toMarkdown(doc: JSONContent, previous?: string): Promise<string>;
   /**
    * Splits a stored file into the room's body and fields. Frontmatter a save couldn't write back stays in the body,
    * where `verify()` says why the room can't save it.
@@ -70,7 +73,7 @@ export function createEditorCodec(options: EditorCodecOptions = {}): EditorCodec
         )
       ).doc;
     },
-    toMarkdown: (doc) => toMarkdown(doc),
+    toMarkdown: (doc, previous) => toMarkdown(doc, { previous, page }),
     split(markdown) {
       const frontmatter = readFrontmatter(markdown);
       return frontmatter.kind === "kept"

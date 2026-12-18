@@ -24,6 +24,7 @@ export {
   type EditorDocument,
   type MarkdownCheck,
   type PageParser,
+  type WriteOptions,
   type SplitMarkdown,
 } from "./editor/markdown.ts";
 export {

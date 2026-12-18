@@ -20,7 +20,7 @@ import {
   trailingLines,
   writeOptions,
 } from "./handlers.ts";
-import { SHORTHAND, SUBSTITUTION, syntax } from "./syntax.ts";
+import { blockStartsOf, SHORTHAND, SUBSTITUTION, syntax } from "./syntax.ts";
 import { hash, scalar } from "../../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../../shared/nodes.ts";
 
@@ -754,6 +754,10 @@ export async function fromMarkdown(
   markdown: string,
   page: PageParser = {},
 ): Promise<EditorDocument> {
+  return (await read(markdown, page)).document;
+}
+
+async function read(markdown: string, page: PageParser) {
   const options = readOptionsFor(page);
   const tree = await parseMarkdown(markdown, options);
   const reading: Reading = { lossy: tree.meta.hasLinkDefinitions === true, looseLists: new Set() };
@@ -773,23 +777,92 @@ export async function fromMarkdown(
     }
   }
   const content = readBlocks(tree.nodes, reading);
-  return {
+  const document: EditorDocument = {
     doc: { type: "doc", content: content.length ? content : [{ type: "paragraph" }] },
     frontmatter: tree.frontmatter ?? {},
     lossy: reading.lossy,
   };
+  return { document, blocks: blocksOf(markdown, blockStartsOf(tree)) };
+}
+
+interface WrittenBlock {
+  /** The block's lines. */
+  text: string;
+  /** The same lines with the blank ones that follow, up to the next block. */
+  spaced: string;
+}
+
+function blocksOf(markdown: string, starts: number[]): WrittenBlock[] {
+  const lines = markdown.split("\n");
+  return starts.map((start, index) => {
+    const spaced = lines.slice(start, starts[index + 1]).join("\n");
+    return { text: spaced.trimEnd(), spaced };
+  });
+}
+
+/**
+ * `written` with the blocks an edit left alone as `previous` wrote them. A block is one at the top level of the
+ * document, and it counts as left alone when the editor writes it the same before and after.
+ */
+async function keepWritten(previous: string, written: string, page: PageParser): Promise<string> {
+  const frontmatter = readFrontmatter(previous);
+  if (frontmatter.kind === "lost") return written;
+  const source = await read(frontmatter.kind === "kept" ? frontmatter.body : previous, page);
+  if (source.document.lossy) return written;
+  const [normal, next] = await Promise.all([
+    read(await toMarkdown(source.document.doc), page),
+    read(written, page),
+  ]);
+  if (normal.blocks.length !== source.blocks.length) return written;
+  // What is written so far, ending in the blank line a block needs before it.
+  const apart = (text: string) =>
+    text === "" || text.endsWith("\n\n") ? text : `${text.trimEnd()}\n\n`;
+  let from = 0;
+  let last = -1;
+  let kept = "";
+  for (const block of next.blocks) {
+    const at = normal.blocks.findIndex(({ text }, index) => index >= from && text === block.text);
+    if (at === -1) {
+      kept = `${apart(kept)}${block.text}\n\n`;
+      last = -1;
+      continue;
+    }
+    // After the block that came before it in `previous` too, the lines between the two stay as they were.
+    kept = `${last !== -1 && at === last + 1 ? kept : apart(kept)}${source.blocks[at]!.spaced}\n`;
+    from = at + 1;
+    last = at;
+  }
+  const markdown = kept.trim() ? `${kept.trim()}\n` : "";
+  if (markdown === written) return written;
+  const again = await read(markdown, page);
+  if (again.document.lossy || !equal(again.document.doc, next.document.doc)) return written;
+  return (await samePage(written, markdown, page)) ? markdown : written;
+}
+
+export interface WriteOptions {
+  frontmatter?: Record<string, unknown>;
+  /**
+   * The Markdown the document was read from. The blocks an edit left alone are written as it has them, so a save
+   * changes only the lines of the blocks that changed.
+   */
+  previous?: string;
+  /** How the page parses Markdown, to read `previous` as `fromMarkdown()` did. */
+  page?: PageParser;
 }
 
 /** Writes the editor's document, such as `editor.getJSON()`, back to Markdown. */
-export async function toMarkdown(
-  doc: JSONContent,
-  options: { frontmatter?: Record<string, unknown> } = {},
-): Promise<string> {
+export async function toMarkdown(doc: JSONContent, options: WriteOptions = {}): Promise<string> {
   const markdown = await renderMarkdown(
     { nodes: writeBlocks(doc.content), frontmatter: {}, meta: {} },
     writeOptions,
   );
-  return withFrontmatter(markdown.trim() ? `${markdown.trimEnd()}\n` : "", options.frontmatter);
+  const written = markdown.trim() ? `${markdown.trimEnd()}\n` : "";
+  return withFrontmatter(
+    options.previous === undefined
+      ? written
+      : await keepWritten(options.previous, written, options.page ?? {}),
+    options.frontmatter,
+  );
 }
 
 /** A Markdown file as a collaborative room holds it: the body the editor shows, and the frontmatter beside it. */
@@ -919,11 +992,15 @@ export async function checkMarkdown(
   const again = await fromMarkdown(written, page);
   if (again.lossy || !equal(first.doc, again.doc) || !equal(first.frontmatter, again.frontmatter))
     return { editable: false };
-  if (page.plugins?.length || page.registerDefaultPlugins === false) {
-    const [before, after] = await Promise.all([readPage(markdown, page), readPage(written, page)]);
-    if (!equal(before, after)) return { editable: false };
-  }
-  return { editable: true, markdown: written };
+  return (await samePage(markdown, written, page))
+    ? { editable: true, markdown: written }
+    : { editable: false };
+}
+
+/** Whether the page reads the same tree from both, when it parses with more than the editor's own syntax. */
+async function samePage(before: string, after: string, page: PageParser): Promise<boolean> {
+  if (!page.plugins?.length && page.registerDefaultPlugins !== false) return true;
+  return equal(...(await Promise.all([readPage(before, page), readPage(after, page)])));
 }
 
 /**

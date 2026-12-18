@@ -1,4 +1,4 @@
-import { defineComarkPlugin } from "comark";
+import { defineComarkPlugin, type MarkdownDocument } from "comark";
 import cjk from "comark-cjk";
 import critic from "comark-critic";
 import deflist from "comark-deflist";
@@ -72,6 +72,21 @@ const linkDefinitions = defineComarkPlugin(() => ({
   },
 }));
 
+// The line each top-level block starts on, by the tree a parse returned.
+const starts = new WeakMap<MarkdownDocument, number[]>();
+const blockStarts = defineComarkPlugin(() => ({
+  name: "editor-block-starts",
+  post({ tree, tokens }) {
+    const lines = new Set<number>();
+    for (const token of tokens)
+      if (token.level === 0 && token.nesting !== -1 && token.map) lines.add(token.map[0]);
+    starts.set(tree, [...lines]);
+  },
+}));
+
+/** The line each top-level block of a tree read with `syntax` starts on, in order. */
+export const blockStartsOf = (tree: MarkdownDocument): number[] => starts.get(tree) ?? [];
+
 // Comark's alert plugin reads a callout's title into its first paragraph, so the title couldn't be told from a first
 // line. Without it, `> [!NOTE] Title` stays a quote that opens with a `[!NOTE]` span and writes back unchanged.
 const noAlert = defineComarkPlugin(() => ({ name: "alert" }));
@@ -107,4 +122,5 @@ export const syntax = [
   footnoteMarkers(),
   linkDefinitions(),
   shorthands(),
+  blockStarts(),
 ];

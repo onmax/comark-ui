@@ -10,14 +10,23 @@ export function componentPropName(props: Props, name: string, type: string): str
   return isString(bound) && parse(bound) === bound ? `:${name}` : name;
 }
 
-/** Read a typed field, or the expression itself when the field name starts with a colon. */
+/**
+ * Read a typed field, or the expression itself when the field name starts with a colon.
+ * A `boolean`, `number` or `string` type gives that type back, or `undefined` when the field is not set.
+ */
+export function readComponentProp(props: Props, name: `:${string}`, type: string): unknown;
+export function readComponentProp(props: Props, name: string, type: "boolean"): boolean | undefined;
+export function readComponentProp(props: Props, name: string, type: "number"): number | undefined;
+export function readComponentProp(props: Props, name: string, type: "string"): string | undefined;
+export function readComponentProp(props: Props, name: string, type: string): unknown;
 export function readComponentProp(props: Props, name: string, type: string): unknown {
   if (name.startsWith(":")) return props[name];
   if (Object.hasOwn(props, name)) {
     const value = props[name];
     if (type === "boolean") return value !== false && value !== "false";
     if (type === "number") return value === "" ? undefined : Number(value);
-    return value;
+    if (type === "json" || isString(value) || value === undefined) return value;
+    return JSON.stringify(value);
   }
   const bound = props[`:${name}`];
   if (bound === undefined) return undefined;
