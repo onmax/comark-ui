@@ -345,6 +345,13 @@ describe("::diff", () => {
     ]);
   });
 
+  it("reports a `file` bound to data that's missing once, not also as a diff with no file", async () => {
+    const { issues } = await run(diff("a", "b", '{:file="frontmatter.path"}', "ts"));
+    expect(issues).toEqual([
+      "diff: `:file` points at frontmatter.path, which is undefined. Fix the path or set `file` directly.",
+    ]);
+  });
+
   it("reports a prop it can't read, and one bound to data that's missing", async () => {
     const { issues, html } = await run(diff("a", "b", '{label :line="page.line"}'));
     expect(issues).toEqual([
