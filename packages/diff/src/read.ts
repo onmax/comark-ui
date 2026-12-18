@@ -3,6 +3,8 @@ import { textContent } from "comark/utils";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";
 import { propsOf, type Data } from "../../../shared/props.ts";
+import * as m from "markshape";
+import { comark } from "markshape/comark";
 
 export interface DiffRow {
   kind: "same" | "del" | "add";
@@ -41,61 +43,64 @@ const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
 // Quotes what an author wrote, so a quote inside it can't blur where the name ends.
 const quote = (value: string) => JSON.stringify(value);
 
-const PROPS = ["file", "line", "label"] as const;
-// Comark's own attributes, which a host may style or test by, so they aren't reported.
-const NATIVE = /^(?:id|class|style|data-.+|aria-.+)$/i;
-// Names an author is likely to guess, and what to write instead.
-const HINTS = new Map([
-  ["title", "Did you mean `label`?"],
-  ["filename", "Did you mean `file`?"],
-  ["start", "Did you mean `line`?"],
-  ["lang", "Set the language on both code blocks, like ```ts."],
-  ["language", "Set the language on both code blocks, like ```ts."],
-]);
+/** The shape of a `::diff`: its props, and the two code blocks it holds. */
+export const DiffBlock = m.block("diff", {
+  description:
+    "A change to one file: the old lines in the first code block and the new lines in the second, both in the file's language.",
+  props: {
+    file: m.optional(m.string()),
+    line: m.optional(
+      m.pipe(
+        m.number(),
+        m.custom(
+          (line) => Number.isInteger(line) && line >= 1,
+          "write the file's line number for the first line, a whole number from 1.",
+        ),
+      ),
+    ),
+    label: m.optional(m.string()),
+  },
+  fragments: { before: m.code(), after: m.code() },
+});
 
-function distance(a: string, b: string) {
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++)
-      next[j] = Math.min(
-        row[j]! + 1,
-        next[j - 1]! + 1,
-        row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    row = next;
-  }
-  return row[b.length]!;
+// Comark's own attributes, which a host may style or test by, so they aren't props of the block.
+const NATIVE = /^(?:style|data-.+|aria-.+)$/i;
+const adapter = comark();
+
+// The comark-linter rule each markshape issue falls under. Only `line` has a value that can be wrong.
+function ruleOf({ code, message }: m.Issue): Issue["rule"] {
+  if (code === "prop-unknown") return "comark/diff/unknown-prop";
+  if (code === "fragment-missing") return "comark/diff/block-count";
+  if (code === "content-unexpected")
+    return `comark/diff/${message.includes(": the code block fits") ? "block-count" : "stray-content"}`;
+  return "comark/diff/invalid-line";
 }
 
-// Unknown props are dropped, and broken bindings would render at 0 or empty, so both are reported. None of the props is
-// a URL, so Comark never drops one as unsafe.
-function checkProps(node: ElementNode, attrs: Record<string, unknown>, problems: Issue[]) {
-  const valid: readonly string[] = PROPS;
-  // The raw keys, since resolving drops some: a bound `__proto__` would set the result's prototype instead.
-  const keys = new Set(Object.keys(node[1]).map((key) => key.replace(/^:/, "")));
-  keys.delete("$");
-  for (const key of keys) {
-    if (NATIVE.test(key)) continue;
-    if (valid.includes(key)) {
-      const path = text(node[1][`:${key}`]);
-      if (unresolved(node, attrs, key) && !later(path))
-        problems.push({
-          rule: "comark/diff/undefined-binding",
-          message: `\`:${key}\` points at ${path}, which is undefined. Fix the path or set \`${key}\` directly.`,
-        });
-      continue;
-    }
-    const lower = key.toLowerCase();
-    const close = valid.find(
-      (name) => lower.length >= 3 && distance(lower, name) <= (lower.length >= 5 ? 2 : 1),
-    );
-    const hint = HINTS.get(lower) ?? (close ? `Did you mean \`${close}\`?` : "");
-    problems.push({
-      rule: "comark/diff/unknown-prop",
-      message: `\`${key}\` isn't a prop of \`::diff\`.${hint ? ` ${hint}` : ""} Valid props: ${valid.join(", ")}.`,
-    });
+// Reads the node through its schema. markshape names a block by its heading or `title` and this package by its file,
+// so each message keeps what follows markshape's name, after `where`. A unified diff is one block, and gets its own
+// fix instead of a count.
+function parse(
+  node: ElementNode,
+  attrs: Record<string, unknown>,
+  where: string,
+  issues: Issue[],
+  unified: boolean,
+) {
+  const known = Object.keys(DiffBlock.props);
+  // A resolved prop is a string, a number, or a boolean, and each of the block's props reads any of them as text.
+  const props = Object.fromEntries(
+    Object.entries(attrs)
+      .filter(([key, value]) => !NATIVE.test(key) && !(known.includes(key) && !text(value)))
+      .map(([key, value]) => [key, known.includes(key) ? text(value) : value]),
+  );
+  const result = m.safeParse(DiffBlock, { ...adapter.from(node), props });
+  for (const issue of result.issues) {
+    const rule = ruleOf(issue);
+    if (unified && rule === "comark/diff/block-count") continue;
+    const at = issue.path.length ? `, ${issue.path.join(" ")}: ` : ": ";
+    issues.push({ rule, message: where + issue.message.slice(issue.message.indexOf(at)) });
   }
+  return result.output;
 }
 
 // A suggested change is a few lines around the edit; past this it stops being reviewable.
@@ -298,27 +303,25 @@ function read(node: ElementNode, issues: Issue[], data: Data, names: Names = new
   const file = fileOf(node, attrs);
   const where = names.get(node) ?? (file ? `diff ${quote(file)}` : "diff");
   const problems: Issue[] = [];
-  checkProps(node, attrs, problems);
-  for (const child of childrenOf(node))
-    if (!(isElement(child) && child[0] === "pre") && (isElement(child) || text(child)))
-      problems.push({
-        rule: "comark/diff/stray-content",
-        message: `only two code blocks can go inside a diff (found ${isElement(child) && child[0] !== "p" ? `\`${child[0]}\`` : "text"}). Put explanations above or below it.`,
-      });
   const language = (block?: ElementNode) => text(block?.[1].language);
   // Agents used to suggesting changes in review comments often paste a unified diff, which this would show as one
   // added or removed file and then report the wrong fix.
   const unified = blocks.some((block) => /^(?:diff|patch)$/i.test(language(block)));
+  const { line, label } = parse(node, attrs, where, issues, unified);
+  // A binding to nothing would render at 0 or empty. Only the renderer's data is unknown while parsing.
+  for (const key of Object.keys(DiffBlock.props)) {
+    const path = text(node[1][`:${key}`]);
+    if (unresolved(node, attrs, key) && !later(path))
+      problems.push({
+        rule: "comark/diff/undefined-binding",
+        message: `\`:${key}\` points at ${path}, which is undefined. Fix the path or set \`${key}\` directly.`,
+      });
+  }
   if (unified)
     problems.push({
       rule: "comark/diff/unified-diff",
       message:
         "a ```diff block is a unified diff, and `::diff` draws the diff itself. Write the old lines in the first block and the new lines in the second, each in the file's language, like ```ts.",
-    });
-  else if (blocks.length !== 2)
-    problems.push({
-      rule: "comark/diff/block-count",
-      message: `needs exactly two code blocks, before and after (got ${blocks.length}). ${blocks.length < 2 ? "Add the missing one; leave it empty for a file that's added or deleted" : "Put the rest in another diff"}.`,
     });
   if (first && !file && !unresolved(node, attrs, "file"))
     problems.push({
@@ -338,13 +341,6 @@ function read(node: ElementNode, issues: Issue[], data: Data, names: Names = new
       message: `the before block ${is(first)} and the after block ${is(second)}. Give both the same language, like \`\`\`${language(first) || language(second)}.`,
     });
   }
-  const raw = text(attrs.line);
-  const line = /^\d+$/.test(raw) && Number(raw) >= 1 ? Number(raw) : undefined;
-  if (raw && !line)
-    problems.push({
-      rule: "comark/diff/invalid-line",
-      message: `\`line\` must be the file's line number for the first line, a whole number from 1 (got ${quote(raw)}).`,
-    });
 
   const old = first ? lines(first) : [];
   const next = second ? lines(second) : [];
@@ -373,7 +369,7 @@ function read(node: ElementNode, issues: Issue[], data: Data, names: Names = new
     first,
     second,
     file,
-    label: text(attrs.label) || undefined,
+    label: label || undefined,
     line,
     code: { class: text(code.class) || undefined, style: text(code.style) || undefined },
   };
