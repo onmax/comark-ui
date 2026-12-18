@@ -34,7 +34,7 @@ How most packages work, so the bullets below don't repeat it:
   - It replaces the node's children with the final screen, or with `mode="log"` every line printed, as text and `span` nodes with `cca-` color classes or a hex `style`.
   - No player. The HTML renderer writes the spans itself, because the renderer's pretty-printing would break the lines of a `pre`.
 - `packages/charts` is `comark-charts`.
-  - `src/read.ts` checks a `::chart` and its table, or the `vega-lite` spec that draws any other chart over the table.
+  - `src/schema.ts` is the markshape schema of a `::chart`: its props, its table, its annotations, and every rule as a block check, for a chart the package lays out or for the `vega-lite` spec that draws any other chart over the table. `src/read.ts` parses a node with it, words the issues, and turns the output into what the renderer draws.
   - The parse plugin draws it with Flint and Vega and replaces the node's attributes with `type`, `title`, `label`, `svg`, and `marks`, keeping only the table as content, so no renderer loads Vega.
   - Marks need comark-annotate's figure, so only the HTML renderer draws them.
   - Its script, built like comark-table's, copies a chart as a PNG (with the page's colors set on each element of the SVG) or its data as a table or Markdown. A chart with marks copies its data, since the PNG would leave the marks out.
