@@ -1263,6 +1263,30 @@ Salary.
       expect(await issues(chart(costs, '{unit="$"}'))).toEqual([]);
     });
 
+    it("reads a refused `better`, `log`, and `labels` as it did before the schema", async () => {
+      const costs = `
+| model | cost |
+| --- | --: |
+| small | 63 |
+| large | 22,200 |`;
+      // Any `better` on a chart with no cells gets the one sentence about cells, not one about its value.
+      expect(await issues(chart(costs, '{better="more"}'))).toEqual([
+        '`::chart` 1: `better` colors a heatmap\'s cells from bad to good, and a bar chart has no cells. Remove it, or use `type="heatmap"`.',
+      ]);
+      // `log="false"` is no log scale.
+      expect(await issues(chart(costs, '{log="false"}'))).toEqual([]);
+      expect(texts(await render(chart(costs, '{log="false"}')))).toEqual(
+        texts(await render(chart(costs))),
+      );
+      // A `labels` with a value prints no numbers, as `labels=false` does.
+      expect(await issues(chart(costs, '{labels="inside"}'))).toEqual([
+        '`::chart` 1: `labels` takes no value. Write `labels` alone, as in `::chart{type="bar" labels}`.',
+      ]);
+      expect(texts(await render(chart(costs, '{labels="inside"}')))).toEqual(
+        texts(await render(chart(costs, "{labels=false}"))),
+      );
+    });
+
     it("names each line where it ends, in its color, rather than in a legend", async () => {
       const html = await render(chart(months, '{type="line"}'));
       expect(html).toMatch(/<text [^>]*fill="#4d97de"[^>]*>before<\/text>/);

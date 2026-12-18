@@ -1,6 +1,6 @@
 import { defineComarkPlugin } from "comark";
 import { checkPulls, splitFences } from "./pull.ts";
-import { check } from "./read.ts";
+import { check } from "./schema.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf } from "../../../shared/props.ts";
 

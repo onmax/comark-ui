@@ -39,6 +39,7 @@
     "comark": "catalog:",
     "comark-linter": "workspace:*",
     "geist": "catalog:",
+    "markshape": "catalog:",
     "pkg-pr-new": "catalog:",
     "postcss": "catalog:",
     "postcss-calc": "catalog:",

@@ -45,7 +45,8 @@
     "@comark/html": "catalog:",
     "@comark/plugin-shiki": "catalog:",
     "comark": "catalog:",
-    "comark-zoom": "workspace:*"
+    "comark-zoom": "workspace:*",
+    "markshape": "catalog:"
   },
   "peerDependencies": {
     "@comark/html": "^0.10.0",

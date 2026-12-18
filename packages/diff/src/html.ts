@@ -36,7 +36,7 @@ const FILE_DIFF = `<svg class="cd-icon" viewBox="0 0 24 24" aria-hidden="true"><
 // colors. Each line renders as a paragraph's children, which the renderer keeps on one line, where a cell would indent
 // its `ins` and `del`. The header uses spans, since a host's rules for `code` and `strong` would beat the plugin's.
 const diff: NodeHandler = async (node, state) => {
-  const { file, label, line, rows, code } = readDiff(node, [], state.renderData);
+  const { file, label, line, rows, code } = readDiff(node, state.renderData);
   const count = (kind: string) => rows.filter((row) => row.kind === kind).length;
   const number = (value?: number) =>
     `<td class="cd-num"${value === undefined ? "" : ` data-line="${value}"`}></td>`;
