@@ -2,14 +2,12 @@ import type { ElementNode, Node } from "comark";
 import * as m from "markshape";
 import { comark } from "markshape/comark";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import type { Data } from "../../../shared/props.ts";
+import { type Data, later } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 
 /** One problem: the comark-linter rule it falls under, and the sentence that names its block and the fix. */
 export type Issue = { rule: `comark/diff/${string}`; message: string };
 
-// Only the renderer's `data` and the parent's `props` are unknown while parsing; frontmatter and meta are already here.
-const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
 // Quotes what an author wrote, so a quote inside it can't blur where the name ends.
 const quote = (value: string) => JSON.stringify(value);
 

@@ -3,7 +3,7 @@ import type { Annotation } from "comark-annotate";
 import { readMark } from "comark-annotate";
 import * as m from "markshape";
 import { comark, sourceOf } from "markshape/comark";
-import type { Data } from "../../../shared/props.ts";
+import { type Data, later } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 import type { ChartType, Drawn, XKind } from "./schema.ts";
 import {
@@ -119,8 +119,6 @@ const STOPS = new Set([
 ]);
 // These two follow the chart's name with no colon.
 const BARE = new Set(["missing-table", "content-dropped"]);
-// Only the renderer's `data` and the parent's `props` are unknown while parsing; frontmatter and meta are already here.
-const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
 const adapter = comark();
 
 const alone = (prop: string) =>

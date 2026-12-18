@@ -21,7 +21,7 @@ import {
   sizeOf,
 } from "./schema.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import type { Data } from "../../../shared/props.ts";
+import { type Data, later } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 
 export { MODES, PALETTE } from "./schema.ts";
@@ -83,8 +83,6 @@ const within = (where: string, problems: Issue[]): Issue[] =>
 // What `check` calls each screenshot and compare in its messages. The renderer reports nothing, so it needs no names.
 type Names = Map<ElementNode, string>;
 
-// Only the renderer's `data` and the parent's `props` are unknown while parsing; frontmatter and meta are already here.
-const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
 // Notes on one side closer than this would likely overlap: % of the image height for left and right, of its
 // width for top and bottom. A heuristic, since the text itself can't be measured.
 const SIDE_GAP = { left: 12, right: 12, top: 25, bottom: 25 };
@@ -105,12 +103,6 @@ const issuesOf = (issues: m.Issue[], key: string, index?: number): m.Issue[] =>
           ? [{ ...issue, path: issue.path.slice(2) }]
           : [],
       );
-// The Comark elements of the nested blocks a fragment claimed.
-const blocksOf = (nodes: m.Nodes): ElementNode[] =>
-  nodes.flatMap((node) => {
-    const source = sourceOf(node);
-    return isElement(source) ? [source] : [];
-  });
 
 // markshape names a block by its heading or `title` and this package by its image and place, so each sentence is
 // this package's own, built from the parts of the issue. Unsafe links, unknown props and broken bindings come first.
@@ -346,7 +338,7 @@ export function readCompare(
   // A note beside one screenshot of a pair would sit against the other one and narrow its own image, and in a slider
   // its arrow would cross the divider. Those notes join the numbered list; notes above and below stay in their column.
   const sides = mode === "slider" ? [] : (["top", "bottom"] as const);
-  const nodes = blocksOf(m.nodesOf(output, "shots"));
+  const nodes = m.nodesOf(output, "shots").map(sourceOf).filter(isElement);
   const shots: Screenshot[] = [];
   for (const [index, item] of (output.shots ?? []).entries()) {
     const all = shots.flatMap((shot) => shot.annotations);
