@@ -1,99 +1,83 @@
-import { clip, isString } from "../../../shared/text.ts";
-import { isWebUrl } from "../../../shared/url.ts";
-import type { BlockOptions } from "./blocks.ts";
+import * as m from "markshape";
+import { isString } from "../../../shared/text.ts";
 
-/** A setting has a fixed shape. Write titles, descriptions and collections in the Markdown body. */
-export type BlockProp = { description?: string } & (
-  | { type: "boolean"; default?: boolean }
-  | { type: "number"; default?: number }
-  | { type: "string"; options: readonly string[]; format?: never; default?: string }
-  | { type: "string"; format: "url" | "id" | "reference"; options?: never; default?: string }
-);
+/** What a schema cannot say about a prop. Its type, choices and fallback come from the schema. */
+export interface BlockProp {
+  /** One sentence for the editor's props panel. */
+  description?: string;
+  /** The value a new block starts with. A prop with a fallback in the schema starts with that. */
+  default?: string | number | boolean;
+}
 
-const examples = { url: "/walk", id: "walk", reference: "frontmatter.author" };
+/** How a prop is written on the fence, read from the schema. */
+export type PropShape =
+  | { type: "boolean" | "number" }
+  | { type: "string"; options?: readonly string[]; format?: "url" | "reference" };
+
+const examples = { url: "/walk", reference: "frontmatter.author" };
+const REFERENCE = /^\$?[a-zA-Z_][\w-]*(?:\.[\w-]+)*$/;
+
+/** A path into the page's data, as a reference prop is written. */
+export const isReference = (value: unknown) =>
+  isString(value) && REFERENCE.test(value) && !/^(?:true|false|null)$/.test(value);
 
 export function needsYaml(value: unknown) {
   return isString(value) && value.includes('"') && value.includes("'");
 }
 
-function accepts(prop: BlockProp, value: unknown) {
-  if (prop.type === "boolean") return value === true || value === false;
-  if (prop.type === "number") return Number.isFinite(value);
-  if (!isString(value) || /[\r\n]/.test(value)) return false;
-  switch (prop.format) {
-    case "url":
-      return !/\s/.test(value) && (/^(?:\/|\.\.?\/|#|\?)/.test(value) || isWebUrl(value));
-    case "id":
-      return /^[\w-]+$/.test(value);
-    case "reference":
-      return (
-        /^\$?[a-zA-Z_][\w-]*(?:\.[\w-]+)*$/.test(value) && !/^(?:true|false|null)$/.test(value)
-      );
-    default:
-      return prop.options.includes(value);
-  }
+function shapeOf(tag: string, name: string, json: m.JsonSchema): PropShape {
+  // A flag is `true`, `false` or what its schema reads, and the editor offers the last.
+  const value = json.anyOf?.[1] ?? json;
+  if (value.format === "reference") return { type: "string", format: "reference" };
+  if (value.type === "boolean") return { type: "boolean" };
+  if (value.type === "number" || value.type === "integer") return { type: "number" };
+  if (value.type !== "string")
+    throw new TypeError(`Use a markshape atom for ${tag}.${name} and put collections in Markdown.`);
+  if (value.enum) return { type: "string", options: value.enum };
+  if (value.format === "uri-reference") return { type: "string", format: "url" };
+  if (value.pattern === undefined)
+    throw new TypeError(
+      `Give ${tag}.${name} a picklist, a url or a pattern, or write its text in Markdown.`,
+    );
+  return { type: "string" };
 }
 
-export function checkSettings(tag: string, props: Record<string, BlockProp>) {
-  for (const [name, prop] of Object.entries(props)) {
-    if (prop.type !== "boolean" && prop.type !== "number" && prop.type !== "string")
-      throw new TypeError(
-        `Use a scalar setting for ${tag}.${name} and put collections in Markdown.`,
-      );
-    const reference = prop.type === "string" && prop.format === "reference";
-    if (reference !== name.startsWith(":"))
-      throw new TypeError(`Use a colon only for a reference such as ":speaker" in ${tag}.`);
-    if (reference && Object.hasOwn(props, name.slice(1)))
-      throw new TypeError(`Declare either ${name.slice(1)} or ${name} in ${tag}, not both.`);
-    if (prop.type === "string") {
-      const valid =
-        prop.format === undefined
-          ? Array.isArray(prop.options) &&
-            prop.options.length > 0 &&
-            prop.options.every((value) => isString(value) && !/[\r\n]/.test(value))
-          : Object.hasOwn(examples, prop.format) && prop.options === undefined;
-      if (!valid)
-        throw new TypeError(
-          `Give ${tag}.${name} options or a format, or write its text in Markdown.`,
-        );
+/** Every prop of the schema, over all the shapes of a variant, with the fallback as its default. */
+export function propShapes(tag: string, schema: m.BlockSchema) {
+  const json = m.toJsonSchema(schema);
+  const shapes: Record<string, PropShape & Pick<BlockProp, "default">> = {};
+  for (const { properties = {} } of json.oneOf ?? [json])
+    for (const [name, prop] of Object.entries(properties)) {
+      const shape = shapeOf(tag, name, prop);
+      const seen = Object.hasOwn(shapes, name) ? shapes[name] : undefined;
+      // The prop a variant is picked by lists the choices of one shape in each.
+      const options =
+        seen && "options" in seen && seen.options && "options" in shape && shape.options
+          ? { options: [...new Set([...seen.options, ...shape.options])] }
+          : {};
+      // The fallback of a reference is the value it gives, which no fence can write.
+      const fallback =
+        shape.type === "string" && shape.format === "reference" ? undefined : prop.default;
+      const scalar =
+        isString(fallback) || typeof fallback === "number" || typeof fallback === "boolean";
+      shapes[name] = { ...shape, ...options, ...(scalar ? { default: fallback } : {}) };
     }
-    if (prop.default !== undefined && !accepts(prop, prop.default))
-      throw new TypeError(`Choose a valid default for ${tag}.${name}.`);
-  }
+  return shapes;
 }
 
-export function checkAttributes(
-  block: Parameters<BlockOptions[string]>[0],
-  props: Record<string, BlockProp>,
-  known: readonly string[] = [],
-) {
-  for (const [key, raw] of Object.entries(block.attributes)) {
-    const name = key.replace(/^:/, "");
-    const field = Object.hasOwn(props, key) ? key : name;
-    if (!Object.hasOwn(props, field)) {
-      if (known.includes(name)) continue;
-      block.issue(
-        `Remove the \`${clip(key)}\` prop and write its content in the Markdown body.`,
-        "comark/blocks/unknown-prop",
-      );
-      continue;
-    }
-    const prop = props[field]!;
-    if (accepts(prop, field.startsWith(":") ? raw : block.props[name])) continue;
-    block.issue(correction(field, prop), "comark/blocks/invalid-prop");
-  }
-}
-
-function correction(name: string, prop: BlockProp) {
+/** The sentence an author reads for a prop the schema refused: what to write on the fence. */
+export function correction(name: string, prop: PropShape) {
   if (prop.type === "boolean") return `Use :${name}="true" on the fence.`;
   if (prop.type === "number") return `Use :${name}="1" on the fence.`;
-  const choices = prop.options ?? [examples[prop.format]];
+  const choices = prop.options ?? (prop.format ? [examples[prop.format]] : []);
+  if (!choices.length) return undefined;
+  const key = prop.format === "reference" ? `:${name}` : name;
   if (choices.some(needsYaml)) {
-    const lines = choices.map((value) => `${name}: ${JSON.stringify(value)}`);
+    const lines = choices.map((value) => `${key}: ${JSON.stringify(value)}`);
     return `Use ${lines.join(" or ")} in the YAML props block.`;
   }
   const attrs = choices.map((value) =>
-    value.includes('"') ? `${name}='${value}'` : `${name}="${value}"`,
+    value.includes('"') ? `${key}='${value}'` : `${key}="${value}"`,
   );
   return `Use ${attrs.join(" or ")} on the fence.`;
 }

@@ -3,7 +3,7 @@ import { textContent } from "comark/utils";
 import { type Issue, report } from "../../../shared/issues.ts";
 import { childrenOf, isContent, isElement, walk } from "../../../shared/nodes.ts";
 import { imageOf, isPicture, only } from "../../../shared/picture.ts";
-import { dataOf, propsOf } from "../../../shared/props.ts";
+import { type Data, dataOf, propsOf } from "../../../shared/props.ts";
 import { isString, rawText } from "../../../shared/text.ts";
 
 function part(node: ElementNode) {
@@ -68,6 +68,8 @@ export type BlockOptions = Record<
       /** Original attributes, including the colon on bindings. */
       attributes: Readonly<Record<string, unknown>>;
       props: Record<string, unknown>;
+      /** What a bound prop reads while parsing: the front matter and meta. */
+      data: Data;
       hasSlot: (name: string) => boolean;
       /** Move the contents of a direct child to a named slot. The default slot keeps the rest in order. */
       slot: (name: string, source: ReturnType<typeof part>, unwrap?: boolean) => void;
@@ -110,6 +112,7 @@ export const blocks = defineComarkPlugin<BlockOptions, BlockMeta>((options = {})
         ...block,
         attributes: node[1],
         props: propsOf(node, data),
+        data,
         issue,
         hasSlot: (name) => slots.has(name),
         slot(name, part, unwrap = true) {

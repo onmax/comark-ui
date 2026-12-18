@@ -80,6 +80,7 @@ const fileOf: Partial<Record<Rule, string>> = {
 };
 
 const TrailNote = m.block("trail-note", {
+  props: { tone: m.optional(m.picklist(["quiet", "bright"])) },
   fragments: { title: m.heading(), body: m.rest() },
 });
 const trails = defineBlocks({
@@ -87,14 +88,16 @@ const trails = defineBlocks({
   "trail-note": {
     label: "Trail note",
     description: "Start with a heading.",
-    props: { tone: { type: "string", options: ["quiet", "bright"] } },
     schema: TrailNote,
   },
   "trail-guide": {
     label: "Trail guide",
     description: "Add one note per trail.",
     schema: m.block("trail-guide", {
-      fragments: { notes: m.pipe(m.children(TrailNote), m.minLength(1)), body: m.rest() },
+      fragments: {
+        notes: m.pipe(m.children(TrailNote), m.minLength(1)),
+        body: m.rest({ blocks: [] }),
+      },
     }),
   },
 });

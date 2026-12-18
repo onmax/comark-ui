@@ -107,8 +107,11 @@ const guide = defineBlocks({
   "field-note": {
     label: "Field note",
     description: "Start with a heading.",
-    props: { ":speaker": { type: "string", format: "reference", default: "authors.0" } },
-    schema: m.block("field-note", { fragments: { headline: m.heading(), body: m.rest() } }),
+    props: { speaker: { default: "authors.0" } },
+    schema: m.block("field-note", {
+      props: { speaker: m.optional(m.bound()) },
+      fragments: { headline: m.heading(), body: m.rest() },
+    }),
     template: body,
   },
 });
