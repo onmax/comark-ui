@@ -69,6 +69,6 @@
     "node": ">=22.12.0"
   },
   "inlinedDependencies": {
-    "markshape": "0.0.0"
+    "markshape": "0.0.1"
   }
 }

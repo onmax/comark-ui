@@ -32,14 +32,14 @@ const EDGE = 100.5;
 const percent = m.pipe(m.number(), m.minValue(0), m.maxValue(100));
 const size = m.pipe(
   m.number(),
-  m.custom((value: number) => value > 0, "Write a size above 0."),
+  m.check((value: number) => value > 0, "Write a size above 0."),
   m.maxValue(100),
 );
 // Alpha hex colors are left out: a transparent one would hide the mark.
 const color = m.optional(
   m.pipe(
     m.string(),
-    m.pattern(
+    m.regex(
       new RegExp(`^(?:${PALETTE.join("|")}|#(?:[\\da-fA-F]{3}|[\\da-fA-F]{6}))$`),
       `Write ${PALETTE.join(", ")}, or a 3- or 6-digit hex color like #e5484d.`,
     ),
@@ -63,7 +63,7 @@ const holds = (nodes: m.Nodes, name: BlockName): boolean =>
       ? node.attrs?.name === name
       : holds(node.children ?? [], name),
   );
-const nested = m.custom<m.Rest>(
+const nested = m.check<m.Nodes>(
   (nodes) =>
     BLOCKS.filter((name) => holds(nodes, name)).map((name) => ({
       fix: `\`${name}\` can't go inside a note or caption.${name === "annotation" ? " Annotations must be direct children of a screenshot." : " Move it out after the block."}`,
@@ -72,8 +72,8 @@ const nested = m.custom<m.Rest>(
   { id: "nested-block" },
 );
 const note = m.pipe(
-  m.rest(),
-  m.custom<m.Rest>(hasContent, "write a note explaining what the mark points at.", {
+  m.richText(),
+  m.check<m.Nodes>(hasContent, "write a note explaining what the mark points at.", {
     id: "missing-note",
   }),
   nested,
@@ -98,7 +98,7 @@ const markProps = {
   color,
   side: m.optional(m.picklist(SIDES)),
 };
-const visible = m.custom<{ mark: Mark; side?: Side }>(
+const visible = m.check<{ mark: Mark; side?: Side }>(
   ({ mark, side }) => mark !== "none" || side !== undefined,
   '`mark="none"` draws nothing, so without a `side` note nothing points at the spot. Add `side="top"`, `"bottom"`, `"left"`, or `"right"`, or pick a visible mark such as `box`.',
   { id: "invisible-mark" },
@@ -126,26 +126,26 @@ export const AnnotationBlock = m.pipe(
       to: m.optional(
         m.pipe(
           m.string(),
-          m.custom((written: string) => !!point(written), `\`to\` ${TO}.`),
+          m.check((written: string) => !!point(written), `\`to\` ${TO}.`),
         ),
       ),
     },
     fragments: { note },
   }),
-  m.custom<Box>(
+  m.check<Box>(
     ({ x, y, w, h }) => x + w <= EDGE && y + h <= EDGE,
     "the box runs past the image edge. Keep x + w and y + h within 100.",
     { id: "box-outside-image" },
   ),
   // Fractions such as x=0.25 are the likeliest slip when converting pixels; a real box this small would be a speck.
-  m.custom<Box>(
+  m.check<Box>(
     ({ x, y, w, h }) =>
       [x, y, w, h].some((value) => value > 1) || [x, y, w, h].every(Number.isInteger),
     "`x`, `y`, `w`, and `h` are all 1 or less, so the box is a speck in the top left corner. They're percentages: multiply each by 100, so x=0.25 becomes x=25.",
     { id: "box-as-fraction" },
   ),
   visible,
-  m.custom<{ side?: Side; at?: number; to?: string }>(
+  m.check<{ side?: Side; at?: number; to?: string }>(
     ({ side, at, to }) => side !== undefined || (at === undefined && to === undefined),
     ({ at }) =>
       `\`${at === undefined ? "to" : "at"}\` places a side note and its arrow, so it needs a \`side\`. Add \`side="top"\`, \`"bottom"\`, \`"left"\`, or \`"right"\`.`,
@@ -168,13 +168,13 @@ export const ScreenshotBlock = m.block("screenshot", {
     src: required,
     alt: required,
     title: m.optional(m.string()),
-    href: m.optional(m.pipe(m.string(), m.custom(isWebUrl, HREF))),
+    href: m.optional(m.pipe(m.string(), m.check(isWebUrl, HREF))),
     viewport: m.optional(
-      m.pipe(m.string(), m.pattern(VIEWPORT, "Write the capture size in pixels, like 1440x900.")),
+      m.pipe(m.string(), m.regex(VIEWPORT, "Write the capture size in pixels, like 1440x900.")),
     ),
     ink: color,
   },
-  fragments: { annotations: m.children(AnnotationBlock), caption: m.pipe(m.rest(), nested) },
+  fragments: { annotations: m.array(AnnotationBlock), caption: m.pipe(m.richText(), nested) },
 });
 
 type Pair = { shots: readonly { src: string; viewport?: string }[] };
@@ -189,10 +189,10 @@ export const CompareBlock = m.pipe(
       ink: color,
     },
     fragments: {
-      shots: m.children(ScreenshotBlock),
+      shots: m.array(ScreenshotBlock),
       extra: m.pipe(
-        m.rest(),
-        m.custom<m.Rest>(
+        m.richText(),
+        m.check<m.Nodes>(
           (extra) => !hasContent(extra),
           (extra) => {
             const found = extra
@@ -209,13 +209,13 @@ export const CompareBlock = m.pipe(
       ),
     },
   }),
-  m.custom<Pair>(
+  m.check<Pair>(
     ({ shots }) => shots.length === 2,
     ({ shots }) =>
       `needs exactly two screenshots, before and after (got ${shots.length}). ${shots.length < 2 ? "Add the missing one" : "Split the rest into another compare"}.`,
     { id: "compare-screenshot-count" },
   ),
-  m.custom<Pair>(
+  m.check<Pair>(
     ({ shots: [before, after, extra] }) =>
       !before || !after || !!extra || before.src.trim() !== after.src.trim(),
     ({ shots }) =>
@@ -223,7 +223,7 @@ export const CompareBlock = m.pipe(
     { id: "compare-same-image" },
   ),
   // The reader puts its own name for each screenshot in place of `screenshot 1` and `screenshot 2`.
-  m.custom<Pair>(
+  m.check<Pair>(
     ({ shots: [before, after] }) =>
       !sizeOf(before?.viewport) ||
       !sizeOf(after?.viewport) ||

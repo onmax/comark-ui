@@ -44,7 +44,7 @@ catalog:
   vega-lite: ^6.5.0
   geist: ^1.7.2
   markdown-it-cjk-friendly: ^3.0.0
-  markshape: ^0.0.1
+  markshape: https://pkg.pr.new/markshape@21
   pkg-pr-new: ^0.0.92
   publint: ^0.3.25
   autoprefixer: ^10.6.2
@@ -168,7 +168,6 @@ overrides:
   "vite-hub": https://pkg.pr.new/vite-hub/vitehub/vite-hub@97839d4d6dfc0b8e2c5673243f24c7cfa318fa0c
 
 minimumReleaseAgeExclude:
-  - markshape@0.0.1
   - vite-doctor@0.1.0
   - "@comark/html@0.10.0"
   - "@comark/plugin-katex@0.10.0"

@@ -146,7 +146,7 @@ const INVALID = new Map<string, (value: string) => [kind: string, sentence: stri
 function told(issue: m.Issue, spec: boolean, groups = false): [kind: string, sentence: string] {
   const key = String(issue.path.at(-1));
   const received = text(issue.received);
-  if (issue.code === "custom") return [issue.rule ?? issue.code, issue.fix ?? issue.problem];
+  if (issue.code === "check") return [issue.rule ?? issue.code, issue.fix ?? issue.problem];
   if (issue.code === "prop-unknown" && issue.path[0] === "marks")
     return [
       "unknown-prop",
@@ -294,7 +294,7 @@ function readMarks(name: string, chart: Drawn, found: m.Issue[], issues: Issue[]
     const mine = found.filter(({ path }) => path[0] === "marks" && path[1] === index);
     const say = (checks: boolean) =>
       mine.flatMap((issue): Issue[] => {
-        if ((issue.code === "custom") !== checks) return [];
+        if ((issue.code === "check") !== checks) return [];
         const [kind, message] = told(issue, false, !!targets.groups);
         return [{ rule: `comark/charts/${kind}`, message }];
       });

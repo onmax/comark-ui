@@ -71,7 +71,7 @@ const MarkBlock = m.block("annotation", {
     color: m.optional(m.string()),
     side: m.optional(m.string()),
   },
-  fragments: { note: m.rest() },
+  fragments: { note: m.richText() },
 });
 const data = m.table({}, { rest: m.text() });
 const isAnnotation = (node: m.Node) => node.type === "block" && node.attrs?.name === "annotation";
@@ -132,7 +132,7 @@ const drawnShape = {
     labels: m.optional(m.boolean()),
     horizontal: m.optional(m.boolean()),
   },
-  fragments: { data, marks: m.children(MarkBlock), extra: m.rest() },
+  fragments: { data, marks: m.array(MarkBlock), extra: m.richText() },
 };
 export const PROPS = Object.keys(drawnShape.props);
 /** A chart comark-charts lays out, as its schema reads it. */
@@ -141,7 +141,7 @@ export type Drawn = m.InferOutput<ReturnType<typeof m.block<"chart", typeof draw
 /** One rule of a chart: an issue per sentence it finds. */
 type Find<I> = (chart: I) => string | string[] | false | undefined;
 const rule = <I = Drawn>(id: string, find: Find<I>) =>
-  m.custom<I>((chart) => [find(chart) || []].flat().map((fix) => ({ fix })), "", { id });
+  m.check<I>((chart) => [find(chart) || []].flat().map((fix) => ({ fix })), "", { id });
 /** A rule of the charts with an x column and columns of numbers: every type but a gantt and a sankey. */
 const plain = (id: string, find: Find<Drawn>) =>
   rule(id, (chart) => chart.type !== "gantt" && chart.type !== "sankey" && find(chart));
@@ -319,7 +319,7 @@ export function flagsOf(chart: Drawn): { labels?: true; horizontal?: true } {
 type Told = [id: string, fix: string];
 /** One check for a walk over a chart's rows or annotations: each sentence is an issue under its own rule, in the order found. */
 const walk = (find: (chart: Drawn) => [...Told, path?: (string | number)[]][]) =>
-  m.custom<Drawn>((chart) => find(chart).map(([id, fix, path]) => ({ id, fix, path })), "");
+  m.check<Drawn>((chart) => find(chart).map(([id, fix, path]) => ({ id, fix, path })), "");
 // A column is of one kind when most of its cells are, so a typo in one is reported rather than taking the column.
 const mostly = (cells: string[], is: (cell: string) => boolean) =>
   cells.filter(is).length * 2 >= cells.length;
@@ -700,7 +700,7 @@ export const ChartBlock = m.block(
         description:
           "A chart drawn from a Vega-Lite spec: a Markdown table, then the spec in a `vega-lite` code block.",
         props: { title: m.optional(m.string(), ""), description: m.optional(m.string()) },
-        fragments: { data, spec: m.code({ lang: "vega-lite" }), extra: m.rest() },
+        fragments: { data, spec: m.code({ lang: "vega-lite" }), extra: m.richText() },
       },
       rule(
         "spec-with-annotations",

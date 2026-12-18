@@ -16,7 +16,7 @@ const MAX_DIFF_LINES = 200;
 
 type Code = m.InferOutput<ReturnType<typeof m.code>>;
 type Sides = { before: Code; after: Code };
-type Checked = Sides & { file?: string; extra: m.Rest };
+type Checked = Sides & { file?: string; extra: m.RichText };
 const isCode = (node: m.Node) => node.type === "code";
 const isUnified = (code: Code) => /^(?:diff|patch)$/i.test(code.lang ?? "");
 // Agents used to suggesting changes in review comments often paste a unified diff, which this would show as one
@@ -27,7 +27,7 @@ const unified = (diff: Sides) => isUnified(diff.before) || isUnified(diff.after)
 const shown = (code: Code) => code.value.replace(/\n$/, "");
 const lineCount = (code: Code) => (shown(code) ? shown(code).split("\n").length : 0);
 const tooLong = (side: keyof Sides) =>
-  m.custom<Sides>(
+  m.check<Sides>(
     (diff) => lineCount(diff[side]) <= MAX_DIFF_LINES,
     (diff) =>
       `the ${side} block has ${lineCount(diff[side])} lines. Keep only the lines around the change, at most ${MAX_DIFF_LINES}.`,
@@ -52,9 +52,9 @@ export const DiffBlock = m.pipe(
       line: m.optional(m.pipe(m.number(), m.integer(), m.minValue(1))),
       label: m.optional(m.string()),
     },
-    fragments: { before: m.code(), after: m.code(), extra: m.rest() },
+    fragments: { before: m.code(), after: m.code(), extra: m.richText() },
   }),
-  m.custom<Checked>(
+  m.check<Checked>(
     ({ extra }) => extra.every(isCode),
     ({ extra }) => {
       const found = extra
@@ -64,30 +64,30 @@ export const DiffBlock = m.pipe(
     },
     { id: "stray-content" },
   ),
-  m.custom<Sides>(
+  m.check<Sides>(
     (diff) => !unified(diff),
     "a ```diff block is a unified diff, and `::diff` draws the diff itself. Write the old lines in the first block and the new lines in the second, each in the file's language, like ```ts.",
     { id: "unified-diff" },
   ),
-  m.custom<Checked>(
+  m.check<Checked>(
     (diff) => unified(diff) || !diff.extra.some(isCode),
     ({ extra }) => blockCount(2 + extra.filter(isCode).length),
     { id: "block-count" },
   ),
-  m.custom<Checked>(
+  m.check<Checked>(
     (diff) => fileOf(diff) !== "",
     ({ before }) =>
       `name the file in the first block (\`\`\`${before.lang || "ts"} [src/a.ts]) or with file="src/a.ts".`,
     { id: "missing-file", path: ["file"] },
   ),
-  m.custom<Sides>(
+  m.check<Sides>(
     ({ before, after }) =>
       !before.filename || !after.filename || before.filename === after.filename,
     ({ before, after }) =>
       `the before block names ${quote(before.filename ?? "")} and the after block ${quote(after.filename ?? "")}. A diff shows one file; split the other into its own diff.`,
     { id: "file-mismatch" },
   ),
-  m.custom<Sides>(
+  m.check<Sides>(
     (diff) => unified(diff) || (diff.before.lang ?? "") === (diff.after.lang ?? ""),
     ({ before, after }) =>
       `the before block ${said(before.lang)} and the after block ${said(after.lang)}. Give both the same language, like \`\`\`${before.lang || after.lang}.`,
@@ -95,7 +95,7 @@ export const DiffBlock = m.pipe(
   ),
   tooLong("before"),
   tooLong("after"),
-  m.custom<Checked>(
+  m.check<Checked>(
     ({ before, after, extra }) => extra.some(isCode) || shown(before) !== shown(after),
     "before and after are the same, so there's no change to show. Edit the after block, or remove the diff.",
     { id: "no-change" },
