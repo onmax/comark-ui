@@ -41,6 +41,7 @@ const SLOTS = new Set(["heading", "paragraph", "list", "quote"]);
 const shapesOf = (schema: m.BlockSchema): readonly m.Shape[] => schema.variant?.shapes ?? [schema];
 const fragmentsOf = (schema: m.BlockSchema) =>
   shapesOf(schema).flatMap((shape) => Object.entries(shape.fragments ?? {}));
+// SAFETY: a `child` or `children` fragment always carries the block schema it nests.
 const nestedName = (fragment: Fragment | undefined) =>
   fragment && "schema" in fragment && (fragment.type === "child" || fragment.type === "children")
     ? (fragment.schema as m.BlockSchema).name
@@ -163,6 +164,7 @@ function check(
   }
   const parts = [...block.headings, ...block.paragraphs, ...block.lists, ...block.quotes];
   for (const [name, fragment] of fragments) {
+    // SAFETY: the output of a block schema is an object keyed by its props and fragments.
     const [node] = m.nodesOf(result.output as Record<string, unknown>, name);
     // Two shapes of a variant can give one name to two kinds of fragment, so the node read decides.
     if (!node || node.type !== fragment.type || !SLOTS.has(node.type)) continue;

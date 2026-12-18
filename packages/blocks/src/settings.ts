@@ -1,5 +1,5 @@
 import * as m from "markshape";
-import { isString } from "../../../shared/text.ts";
+import { isScalar, isString } from "../../../shared/text.ts";
 
 /** What a schema cannot say about a prop. Its type, choices and fallback come from the schema. */
 export interface BlockProp {
@@ -60,9 +60,7 @@ export function propShapes(tag: string, schema: m.BlockSchema) {
           : {};
       // The fallback of a reference is the value it gives, which no fence can write.
       const fallback = shape.format === "reference" ? undefined : prop.default;
-      const scalar =
-        isString(fallback) || typeof fallback === "number" || typeof fallback === "boolean";
-      shapes[name] = { ...shape, ...options, ...(scalar ? { default: fallback } : {}) };
+      shapes[name] = { ...shape, ...options, ...(isScalar(fallback) ? { default: fallback } : {}) };
     }
   return shapes;
 }
