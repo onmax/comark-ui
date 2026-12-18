@@ -268,12 +268,21 @@ test("a poll waits for a host, then votes, shows its results, and changes the vo
   await expect(page.locator(".cqz")).not.toHaveAttribute("data-results");
 
   const [workers, caching] = [await keyOf(page, "Workers"), await keyOf(page, "Caching")];
-  // A lone vote is 100% of itself, so its row shows the bar and no percent.
-  await send(page, { results: { "next-topic": { counts: { [streams!]: 1 }, total: 1 } } });
+  // A lone vote is 100% of itself, so its row shows the bar and the voter's face, and no percent.
+  await send(page, {
+    results: {
+      "next-topic": {
+        counts: { [streams!]: 1 },
+        total: 1,
+        voters: { [streams!]: [{ name: "Ana" }] },
+      },
+    },
+  });
   await expect(page.locator(".cqz")).toHaveAttribute("data-results", "");
   await expect(page.getByRole("status")).toHaveText("1 vote");
-  await expect(option(page, "Streams").locator(".cqz-percent")).toBeHidden();
+  await expect(option(page, "Streams").locator(".cqz-voter")).toHaveText(["A"]);
   await expect(option(page, "Streams").locator(".cqz-percent")).toHaveText("");
+  await expect(option(page, "Streams").locator(".cqz-percent")).toHaveCSS("display", "none");
 
   await send(page, {
     results: {
