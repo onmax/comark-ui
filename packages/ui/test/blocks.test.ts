@@ -1,4 +1,5 @@
 import { parseMarkdown } from "comark";
+import * as m from "markshape";
 import { expect, it } from "vite-plus/test";
 import { defineComponent, h } from "vue";
 import { svelteBundle } from "../../math/test/svelte-bundle.ts";
@@ -107,7 +108,7 @@ const guide = defineBlocks({
     label: "Field note",
     description: "Start with a heading.",
     props: { ":speaker": { type: "string", format: "reference", default: "authors.0" } },
-    content: { headline: { from: "heading", required: true } },
+    schema: m.block("field-note", { fragments: { headline: m.heading(), body: m.rest() } }),
     template: body,
   },
 });
@@ -161,11 +162,16 @@ it("renders each rich part once in Vue and Svelte", async () => {
 });
 
 it("renders the nested template with only the first answer open and the list intact", async () => {
+  const FaqItem = m.block("faq-item", {
+    fragments: { question: m.heading(), steps: m.optional(m.list()), body: m.rest() },
+  });
   const help = defineBlocks({
     faq: {
       label: "FAQ",
       description: "Add one item per question.",
-      children: { "faq-item": { required: true } },
+      schema: m.block("faq", {
+        fragments: { items: m.pipe(m.children(FaqItem), m.minLength(1)) },
+      }),
       template: `
         :::faq-item{:expanded="true"}
         ### Can I *cancel*?
@@ -188,7 +194,7 @@ it("renders the nested template with only the first answer open and the list int
       label: "Question",
       description: "Start with the question.",
       props: { expanded: { type: "boolean", default: false } },
-      content: { question: { from: "heading", required: true }, steps: { from: "list" } },
+      schema: FaqItem,
     },
   });
   const doc = await parseMarkdown(await help.create("faq"), { plugins: [help.plugin] });

@@ -1,6 +1,10 @@
 import { parseMarkdown } from "comark";
+import * as m from "markshape";
 import { expect, it } from "vite-plus/test";
 import { defineBlocks, readBlock, readComponentProp, writeComponentProp } from "../src/index.ts";
+
+const hasLink = (nodes: m.Nodes): boolean =>
+  nodes.some((node) => node.type === "link" || hasLink(node.children ?? []));
 
 const page = defineBlocks({
   "trail-guide": {
@@ -13,13 +17,15 @@ const page = defineBlocks({
       featured: { type: "boolean", default: false },
     },
     template: "## **New** routes\n\n- [Walk](/walk)\n- [Ride](/ride)",
-    content: {
-      headline: { from: "heading", required: true },
-      routes: { from: "list" },
-    },
-    setup({ links, issue }) {
-      if (!links.length) issue("Add a link to a route.");
-    },
+    schema: m.pipe(
+      m.block("trail-guide", {
+        fragments: { headline: m.heading(), routes: m.optional(m.list()), body: m.rest() },
+      }),
+      m.custom<{ routes?: m.Nodes[]; body: m.Nodes }>(
+        ({ routes = [], body }) => hasLink([...routes.flat(), ...body]),
+        "Add a link to a route.",
+      ),
+    ),
   },
   span: { label: "Span", description: "A bridge." },
 });
@@ -134,7 +140,9 @@ it("maps a later heading and keeps the first heading in the body", async () => {
     guide: {
       label: "Guide",
       description: "Use the second heading as the subtitle.",
-      content: { subtitle: { from: "heading", index: 1, required: true } },
+      schema: m.block("guide", {
+        fragments: { subtitle: m.heading(m.inline(), { depth: 3 }), body: m.rest() },
+      }),
     },
   });
   const doc = await parseMarkdown("::guide\n## Map\n\n### *North*\n::", {
@@ -186,8 +194,17 @@ it("shows nesting and wrapping in JSON and reports missing or unknown children",
     group: {
       label: "Group",
       description: "Add cards.",
-      children: { card: { required: true } },
-      content: { intro: { from: "paragraph", unwrap: true }, quote: { from: "quote" } },
+      schema: m.block("group", {
+        fragments: {
+          intro: m.optional(m.paragraph()),
+          quote: m.optional(m.quote()),
+          cards: m.pipe(
+            m.children(m.block("card", { fragments: { body: m.rest() } })),
+            m.minLength(1),
+          ),
+        },
+      }),
+      unwrap: { intro: true },
       template: ":::card\n## Walk\n:::",
     },
     card: { label: "Card", description: "One card." },

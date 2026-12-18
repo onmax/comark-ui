@@ -1,4 +1,5 @@
 import { parseMarkdown } from "comark";
+import * as m from "markshape";
 import { expect, it } from "vite-plus/test";
 import { defineBlocks } from "../src/index.ts";
 
@@ -22,7 +23,7 @@ it("shares the template's Markdown with the catalog and insert menu", async () =
           keep
         ~~~
       `,
-      content: { title: { from: "heading", required: true } },
+      schema: m.block("guide", { fragments: { title: m.heading(), body: m.rest() } }),
     },
   });
   const body = "## **Event**\n\n- Session\n  - Demo\n\nExample\n\n    code\n\n~~~text\n  keep\n~~~";

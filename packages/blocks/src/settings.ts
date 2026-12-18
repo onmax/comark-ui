@@ -65,11 +65,13 @@ export function checkSettings(tag: string, props: Record<string, BlockProp>) {
 export function checkAttributes(
   block: Parameters<BlockOptions[string]>[0],
   props: Record<string, BlockProp>,
+  known: readonly string[] = [],
 ) {
   for (const [key, raw] of Object.entries(block.attributes)) {
     const name = key.replace(/^:/, "");
     const field = Object.hasOwn(props, key) ? key : name;
     if (!Object.hasOwn(props, field)) {
+      if (known.includes(name)) continue;
       block.issue(
         `Remove the \`${clip(key)}\` prop and write its content in the Markdown body.`,
         "comark/blocks/unknown-prop",
