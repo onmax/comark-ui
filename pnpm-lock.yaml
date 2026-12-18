@@ -533,6 +533,9 @@ importers:
       comark:
         specifier: ^0.10.1
         version: 0.10.1
+      markshape:
+        specifier: 'catalog:'
+        version: 0.1.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
 
   packages/bundle:
     devDependencies:
@@ -2757,6 +2760,9 @@ importers:
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0
+      markshape:
+        specifier: 'catalog:'
+        version: 0.1.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3))
       postcss:
         specifier: 'catalog:'
         version: 8.5.31

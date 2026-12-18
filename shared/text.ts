@@ -26,6 +26,8 @@ export const rawText = (value: unknown): string => scalar(value) ?? "";
 
 /** Keep an expression as written, without converting a number or a boolean into a string. */
 export const isString = (value: unknown): value is string => typeof value === "string";
+export const isScalar = (value: unknown): value is string | number | boolean =>
+  isString(value) || typeof value === "number" || typeof value === "boolean";
 
 /** Text as one line of at most 40 characters, for quoting what an author wrote in an issue. */
 export const clip = (value: string): string => {

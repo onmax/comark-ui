@@ -1,25 +1,32 @@
 import { parseMarkdown } from "comark";
+import * as m from "markshape";
 import { expect, it } from "vite-plus/test";
 import { defineBlocks, readBlock, readComponentProp, writeComponentProp } from "../src/index.ts";
+
+const hasLink = (nodes: m.Nodes): boolean =>
+  nodes.some((node) => node.type === "link" || hasLink(node.children ?? []));
 
 const page = defineBlocks({
   "trail-guide": {
     label: "Trail guide",
     description: "Start with a heading and list the routes.",
-    props: {
-      tone: { type: "string", default: "quiet", options: ["quiet", "bright"] },
-      ":guide": { type: "string", format: "reference", default: "frontmatter.guides.0" },
-      distance: { type: "number", default: 0 },
-      featured: { type: "boolean", default: false },
-    },
+    props: { guide: { default: "frontmatter.guides.0" } },
     template: "## **New** routes\n\n- [Walk](/walk)\n- [Ride](/ride)",
-    content: {
-      headline: { from: "heading", required: true },
-      routes: { from: "list" },
-    },
-    setup({ links, issue }) {
-      if (!links.length) issue("Add a link to a route.");
-    },
+    schema: m.pipe(
+      m.block("trail-guide", {
+        props: {
+          tone: m.optional(m.picklist(["quiet", "bright"]), "quiet"),
+          guide: m.optional(m.bound()),
+          distance: m.optional(m.number(), 0),
+          featured: m.optional(m.boolean(), false),
+        },
+        fragments: { headline: m.heading(), routes: m.optional(m.list()), body: m.richText() },
+      }),
+      m.check<{ routes?: m.Nodes[]; body: m.Nodes }>(
+        ({ routes = [], body }) => hasLink([...routes.flat(), ...body]),
+        "Add a link to a route.",
+      ),
+    ),
   },
   span: { label: "Span", description: "A bridge." },
 });
@@ -129,22 +136,41 @@ it("reads a setting as the type it was asked for", () => {
   expect(readComponentProp(props, ":count", "number")).toBe("2");
 });
 
-it("maps a later heading and keeps the first heading in the body", async () => {
+it("gives the second heading its own slot and keeps the first as a heading", async () => {
   const section = defineBlocks({
     guide: {
       label: "Guide",
       description: "Use the second heading as the subtitle.",
-      content: { subtitle: { from: "heading", index: 1, required: true } },
+      schema: m.block("guide", {
+        fragments: { title: m.heading(), subtitle: m.heading(m.richText()), body: m.richText() },
+      }),
+      unwrap: { title: false },
     },
   });
-  const doc = await parseMarkdown("::guide\n## Map\n\n### *North*\n::", {
-    plugins: [section.plugin],
-  });
+  const plugins = [section.plugin];
+  const doc = await parseMarkdown("::guide\n## Map\n\n## *North*\n::", { plugins });
   expect(doc.nodes[0]).toMatchObject({
-    2: ["h2", expect.anything(), "Map"],
+    2: ["template", { name: "title" }, ["h2", expect.anything(), "Map"]],
     3: ["template", { name: "subtitle" }, ["em", {}, "North"]],
   });
   expect(doc.meta.issues).toEqual([]);
+  const short = await parseMarkdown("::guide\n## Map\n::", { plugins });
+  expect(short.meta.issues).toEqual(["`::guide` 1: Add a heading for the `subtitle` slot."]);
+});
+
+it("uses the sentence a fragment gives for its own absence", async () => {
+  const section = defineBlocks({
+    guide: {
+      label: "Guide",
+      description: "Start with a heading.",
+      schema: m.block("guide", {
+        fragments: { title: m.pipe(m.heading(), m.missing("Name the route in a heading.")) },
+      }),
+    },
+  });
+  const doc = await parseMarkdown("::guide\n::", { plugins: [section.plugin] });
+  expect(doc.meta.issues).toEqual(["`::guide` 1: Name the route in a heading."]);
+  expect(Object.values(doc.meta.issueRules)).toEqual(["comark/blocks/missing-slot"]);
 });
 
 it("rejects a name that Comark would rewrite before matching the plugin", () => {
@@ -159,7 +185,10 @@ it("preserves both kinds of quotes in a choice", async () => {
     "field-note": {
       label: "Note",
       description: "A note.",
-      props: { size: { type: "string", options: [size], default: size } },
+      schema: m.block("field-note", {
+        props: { size: m.optional(m.picklist([size]), size) },
+        fragments: { body: m.richText() },
+      }),
     },
   });
   const doc = await parseMarkdown(await notes.create("field-note", "## Routes"), {
@@ -186,8 +215,18 @@ it("shows nesting and wrapping in JSON and reports missing or unknown children",
     group: {
       label: "Group",
       description: "Add cards.",
-      children: { card: { required: true } },
-      content: { intro: { from: "paragraph", unwrap: true }, quote: { from: "quote" } },
+      schema: m.block("group", {
+        fragments: {
+          intro: m.optional(m.paragraph()),
+          quote: m.optional(m.quote()),
+          cards: m.pipe(
+            m.array(m.block("card", { fragments: { body: m.richText() } })),
+            m.minLength(1),
+          ),
+          body: m.richText({ blocks: ["aside"] }),
+        },
+      }),
+      unwrap: { intro: true },
       template: ":::card\n## Walk\n:::",
     },
     card: { label: "Card", description: "One card." },
@@ -196,9 +235,10 @@ it("shows nesting and wrapping in JSON and reports missing or unknown children",
     children: { card: { required: true } },
     content: { intro: { unwrap: true }, quote: { unwrap: false } },
   });
-  const doc = await parseMarkdown("::group\n**Intro**\n\n> Quote\n\n:::other\nHi\n:::\n::", {
-    plugins: [group.plugin],
-  });
+  const doc = await parseMarkdown(
+    "::group\n**Intro**\n\n> Quote\n\n:::other\nHi\n:::\n\n:::aside\nBy the way\n:::\n::",
+    { plugins: [group.plugin] },
+  );
   expect(doc.meta.issues).toEqual([
     expect.stringContaining(":::other"),
     expect.stringContaining(":::card"),

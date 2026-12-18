@@ -39,10 +39,12 @@
     "prepack": "pnpm --filter comark-blocks build"
   },
   "devDependencies": {
-    "comark": "catalog:"
+    "comark": "catalog:",
+    "markshape": "catalog:"
   },
   "peerDependencies": {
-    "comark": "^0.10.0"
+    "comark": "^0.10.0",
+    "markshape": "^0.1.0"
   },
   "engines": {
     "node": ">=22.12.0"

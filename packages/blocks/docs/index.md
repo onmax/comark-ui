@@ -41,19 +41,16 @@ If you delete the sentence about downloading the map, the PDF link should go wit
 
 I'd keep the distance in the list too. A numeric `distance` prop would make it awkward to bold just the **8** or add "each way" after the unit.
 
-That leaves two settings for `props`. The plugin can check that `href` is a URL and `variant` is one of the styles the card supports. Use the lowercase name from the fence as the key.
+That leaves two props for the schema. The plugin can check that `href` is a URL and `variant` is one of the styles the card supports. Use the lowercase name from the fence as the key.
 
 ```ts [trails.ts]
 import { defineBlocks } from "comark-ui/blocks";
+import * as m from "markshape";
 
 export const trails = defineBlocks({
   "trail-card": {
     label: "Trail card",
     description: "Start with the trail name, then list each stat with its value underneath.",
-    props: {
-      href: { type: "string", format: "url" },
-      variant: { type: "string", options: ["plain", "outline"], default: "plain" },
-    },
     template: `
       ## Marmot Ridge
 
@@ -64,10 +61,13 @@ export const trails = defineBlocks({
       - Climb
         - 320 m
     `,
-    content: {
-      headline: { from: "heading", required: true },
-      stats: { from: "list" },
-    },
+    schema: m.block("trail-card", {
+      props: {
+        href: m.optional(m.pipe(m.string(), m.url())),
+        variant: m.optional(m.picklist(["plain", "outline"]), "plain"),
+      },
+      fragments: { headline: m.heading(), stats: m.optional(m.list()), body: m.richText() },
+    }),
   },
 });
 ```
@@ -173,11 +173,18 @@ Render each `label` as plain text in a `<dt>` and the `value` nodes in a `<dd>`.
 Use a list for trail stats. When each item needs its own setting, like a question that starts expanded, repeat a child component.
 
 ```ts
+const FaqItem = m.block("faq-item", {
+  props: { expanded: m.optional(m.boolean(), false) },
+  fragments: { question: m.heading(), body: m.richText() },
+});
+
 const help = defineBlocks({
   faq: {
     label: "FAQ",
     description: "Add one faq-item per question.",
-    children: { "faq-item": { required: true } },
+    schema: m.block("faq", {
+      fragments: { items: m.pipe(m.array(FaqItem), m.minLength(1)) },
+    }),
     template: `
       :::faq-item{:expanded="true"}
       ### Can I bring my dog?
@@ -191,8 +198,7 @@ const help = defineBlocks({
   "faq-item": {
     label: "Question",
     description: "Start with a question heading. The rest is the answer.",
-    props: { expanded: { type: "boolean", default: false } },
-    content: { question: { from: "heading", required: true } },
+    schema: FaqItem,
   },
 });
 ```
@@ -213,21 +219,25 @@ const cards = gallery.components("trail-card").map(({ node }) => readBlock(node)
 
 ### Check a list of links
 
-On a route index, require at least one standalone link. A list item like `- [Marmot Ridge](/routes/marmot-ridge)` counts. The map link in the middle of a sentence doesn't.
+On a route index, require at least one link. A check is an `m.check` on the block, and it sees what the schema read.
 
 ```ts
+const hasLink = (nodes: m.Nodes): boolean =>
+  nodes.some((node) => node.type === "link" || hasLink(node.children ?? []));
+
 const routes = defineBlocks({
   routes: {
     label: "Routes",
     description: "List one link per route.",
-    setup({ links, issue }) {
-      if (!links.length) issue("Add a link to a route.");
-    },
+    schema: m.pipe(
+      m.block("routes", { fragments: { body: m.richText() } }),
+      m.check<{ body: m.Nodes }>(({ body }) => hasLink(body), "Add a link to a route."),
+    ),
   },
 });
 ```
 
-The plugin runs `setup` after mapping the declared slots. Call `hasSlot` to check a slot, `slot` to fill one or `issue` to report a problem. If you only need callbacks, use `blocks({ routes: callback })`.
+The plugin runs `setup` after the schema has filled its slots. Call `hasSlot` to check a slot or `slot` to fill one the schema cannot name, such as a slot filled from a nested component: `setup({ components, slot }) { const [map] = components("route-map"); if (map) slot("map", map, false); }`. Two fragments of one kind take the first and the second node, so `{ title: m.heading(), subtitle: m.heading() }` needs no `setup`. If you only need callbacks, use `blocks({ routes: callback })`, which can also report an `issue`.
 
 ## API
 
@@ -236,31 +246,44 @@ The plugin runs `setup` after mapping the declared slots. Call `hasSlot` to chec
 | Option | Description |
 | --- | --- |
 | `label`, `description` | Menu label and one sentence on how to write the block. |
-| `props` | A number, a boolean or a string with `options` or a `format`. Add a description and a typed default as needed. |
+| `props` | Per prop of the schema, a `description` for the editor and the `default` a new block starts with. Types and choices go in the schema. |
 | `template` | Example Markdown inside a new block. |
-| `children` | Allowed direct component names. Each can repeat. Set `required: true` for at least one. Omit this option to allow any nested component. |
-| `content` | Each slot takes its content `from` a direct `heading`, `list`, `quote` or `paragraph`. The first has `index: 0`. Set `required: true` to report a missing part. Only headings unwrap by default. Set `unwrap` to override this per slot. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for mapping. |
+| `schema` | A [markshape](https://github.com/words-with-agents/markshape) block with the same name as the key. Its `props` say what the fence takes. Its fragments say what the body holds, a block schema and `m.array` name the nested components, and `m.check` adds a check. A `heading`, `paragraph`, `list` or `quote` fragment fills the slot of its name. A schema with no `fragments` key takes any Markdown and `fragments: {}` takes none. Beside other fragments, add `m.richText()` to allow any other Markdown, or `m.richText({ blocks: [] })` to allow Markdown and no other nested component. Pass `autoUnwrap: false` to the Comark parser to keep a lone paragraph available for a slot. |
+| `unwrap` | Per slot, `true` gives the content without its element and `false` keeps it. Only headings unwrap by default. |
 | `slots` | Optional descriptions of named slots. |
-| `setup` | A callback for extra checks and mappings. |
+| `setup` | A callback for slot mappings the schema cannot name. |
 
 For a multiline `template`, put the opening and closing backticks on their own lines. The catalog and insert menu strip the common indentation. Leave a blank line between paragraphs and indent a nested list under the text of its parent item. If the template contains only code, use a fenced code block.
 
 ### Props
 
-Give each string prop either `options` or a `format`. Set the same defaults in your renderer for handwritten fences that omit a setting.
+Declare each prop in the `props` of the schema. A prop is required unless you wrap it in `m.optional`. The second argument of `m.optional` is the value the block uses when the fence leaves the prop out, and a new block starts with it. Set the same value in your renderer.
 
-On the fence, prefix numbers, booleans and references with `:`. In the definition, only references take a colon in the prop name.
+A string prop needs a picklist, `m.url()` or `m.regex()`. Free text belongs in the body, so `defineBlocks` throws for a bare `m.string()`.
 
-| Setting | Example on the fence | Definition |
+On the fence, prefix numbers, booleans and references with `:`.
+
+| Prop | Example on the fence | In the schema |
 | --- | --- | --- |
-| Choice | `variant="outline"` | `variant: { type: "string", options: ["plain", "outline"] }` |
-| URL | `href="/routes/marmot-ridge"` | `href: { type: "string", format: "url" }` |
-| Identifier | `icon="map-pin"` | `icon: { type: "string", format: "id" }` |
-| Reference | `:guide="frontmatter.guides.0"` | `":guide": { type: "string", format: "reference", default: "frontmatter.guides.0" }` |
-| Number | `:count="3"` | `count: { type: "number" }` |
-| Boolean | `:featured="false"` | `featured: { type: "boolean" }` |
+| Choice | `variant="outline"` | `variant: m.picklist(["plain", "outline"])` |
+| URL | `href="/routes/marmot-ridge"` | `href: m.pipe(m.string(), m.url())` |
+| Identifier | `icon="map-pin"` | `icon: m.pipe(m.string(), m.regex(/^[\w-]+$/, 'Use icon="walk" on the fence.'))` |
+| Reference | `:guide="frontmatter.guides.0"` | `guide: m.bound()` |
+| Number | `:count="3"` | `count: m.number()` |
+| Boolean | `:featured="false"` | `featured: m.boolean()` |
 
-A URL can use HTTP or HTTPS or start with `/`, `./`, `../`, `#` or `?`. An identifier can contain letters, digits, underscores and hyphens.
+A URL can use HTTP, HTTPS or `mailto:`, or be a path. A reference is a path into the page's data. Write `m.bound(m.string())` to also check the value it gives when the front matter has it. The data a page renders with is not known while parsing, so a path that names nothing yet is not reported.
+
+The `props` option of the block describes these props and does not declare them. The editor shows the `description`. `create` writes the `default` on a new fence, which is how a reference gets its first path.
+
+```ts
+props: {
+  variant: { description: "How the card is drawn." },
+  guide: { default: "frontmatter.guides.0" },
+},
+```
+
+`componentInfo` lists each prop with the type, choices and default read from the schema, and a reference under `:guide`.
 
 ### Functions
 
@@ -296,16 +319,18 @@ The plugin keeps the original data when it reports a problem.
 - Unknown props or invalid values.
 - Unexpected or missing child components.
 - Missing required slots or two sources for the same slot. You can write `#headline` in place of a heading. If you supply both, the plugin keeps both in place.
-- Problems your `setup` callback reports.
+- Problems the schema reports, such as a check that fails or content that fits no fragment.
+
+Coming from `content`, `children`, typed `props` or a `setup` check? Read the [migration guide](/blocks/migration).
 
 Your app decides which issues block publication. See [Doctor](/doctor) for document checks. An invalid definition or default throws earlier, when you call `defineBlocks`.
 
 ### Package
 
-The standalone package needs only Comark. Your app supplies the renderer and stores the Markdown.
+The standalone package needs Comark and markshape, the one copy your schemas and the plugin share. Your app supplies the renderer and stores the Markdown.
 
 ```sh
-pnpm add comark comark-blocks
+pnpm add comark comark-blocks markshape
 ```
 
 ```ts

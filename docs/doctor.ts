@@ -6,6 +6,7 @@ import type { Node } from "comark";
 import { parseMarkdown } from "comark";
 import { textContent } from "comark/utils";
 import { icons as lucide } from "@iconify-json/lucide";
+import * as m from "markshape";
 import { defineBlocks } from "../packages/blocks/src/index.ts";
 import cards from "../packages/cards/src/index.ts";
 import critic, { type CriticOptions } from "../packages/critic/src/index.ts";
@@ -78,18 +79,26 @@ const fileOf: Partial<Record<Rule, string>> = {
   "comark/broken-link": fileURLToPath(new URL("docs/doctor-include/page.md", repo)),
 };
 
+const TrailNote = m.block("trail-note", {
+  props: { tone: m.optional(m.picklist(["quiet", "bright"])) },
+  fragments: { title: m.heading(), body: m.richText() },
+});
 const trails = defineBlocks({
   "route-map": { label: "Route map", description: "Show the route on a map." },
   "trail-note": {
     label: "Trail note",
     description: "Start with a heading.",
-    props: { tone: { type: "string", options: ["quiet", "bright"] } },
-    content: { title: { from: "heading", required: true } },
+    schema: TrailNote,
   },
   "trail-guide": {
     label: "Trail guide",
     description: "Add one note per trail.",
-    children: { "trail-note": { required: true } },
+    schema: m.block("trail-guide", {
+      fragments: {
+        notes: m.pipe(m.array(TrailNote), m.minLength(1)),
+        body: m.richText({ blocks: [] }),
+      },
+    }),
   },
 });
 
