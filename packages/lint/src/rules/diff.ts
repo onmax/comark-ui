@@ -54,4 +54,8 @@ export default {
     code: "COMARK0716",
     title: "Put each `:::scope` inside a `::pull`",
   },
+  "comark/diff/invalid-prop": {
+    code: "COMARK0717",
+    title: "Give each `::diff` prop a value it can read",
+  },
 } satisfies Record<`comark/diff/${string}`, RuleInfo>;

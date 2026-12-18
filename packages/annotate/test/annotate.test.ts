@@ -857,6 +857,28 @@ describe("comark-annotate", () => {
     expect(html).not.toContain("javascript:");
   });
 
+  it("reports a compare's `mode` after its screenshots and its pair", async () => {
+    const { issues } = await run(
+      `::compare{mode="fade"}\n:::screenshot{src="a.png" alt="A" viewport="wide"}\n:::\n::`,
+    );
+    expect(issues).toEqual([
+      'screenshot "a.png": `viewport` must be the capture size in pixels, like 1440x900 (got "wide").',
+      "compare 1: needs exactly two screenshots, before and after (got 1). Add the missing one.",
+      'compare 1: `mode` is "fade", which isn\'t a compare mode. Use `columns` (side by side, the default) or `slider`.',
+    ]);
+  });
+
+  it("quotes a bound object as JSON, and reads a signed percentage as its number", async () => {
+    const { issues, html } = await run(
+      `---\nbox:\n  x: 30\n---\n::screenshot{src="a.png" alt="A" :ink="frontmatter.box"}\n:::annotation{x=+5 y=10 w=10 h=10 side="top" :at="frontmatter.box"}\nNote\n:::\n::`,
+    );
+    expect(issues).toEqual([
+      'screenshot "a.png": `ink` must be red, amber, green, blue, violet, gray, or a 3- or 6-digit hex color like #8b5cf6 (got {"x":30}).',
+      'screenshot "a.png", annotation 1 (top note): `at` must be where the note sits along its margin, a percentage of the image from 0 to 100 (got {"x":30}).',
+    ]);
+    expect(html).toContain("left:calc(5% - 6px)");
+  });
+
   it("reports an unsafe bound link even next to a plain one", async () => {
     const { issues, html } = await run(
       `::screenshot{src="a.png" alt="A" href="https://safe.example" :href='"javascript:alert(1)"'}\n::`,

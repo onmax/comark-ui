@@ -154,4 +154,12 @@ export default {
     code: "COMARK0441",
     title: "Leave `unit` off a gantt or a sankey, which print their own amounts",
   },
+  "comark/charts/undefined-binding": {
+    code: "COMARK0442",
+    title: "Bind `::chart` props to data that exists",
+  },
+  "comark/charts/invalid-prop": {
+    code: "COMARK0443",
+    title: "Give each `::chart` prop a value it can read",
+  },
 } satisfies Record<`comark/charts/${string}`, RuleInfo>;
