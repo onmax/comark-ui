@@ -1,14 +1,31 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import * as m from "markshape";
-import { comark } from "markshape/comark";
-import { type Mark, marks } from "./marks.ts";
+import { comark, sourceOf } from "markshape/comark";
+import type { Mark } from "./marks.ts";
 import { pixels, place } from "./place.ts";
+import {
+  AnnotationBlock,
+  type BlockName,
+  CompareBlock,
+  HINTS,
+  MarkBlock,
+  type Mode,
+  NATIVE,
+  point,
+  quote,
+  ScreenshotBlock,
+  SENTENCES,
+  type Side,
+  SIDES,
+  sizeOf,
+} from "./schema.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { propsOf, type Data } from "../../../shared/props.ts";
-import { rule, ruled } from "../../../shared/rules.ts";
+import { type Data, propsOf } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
-import { isWebUrl } from "../../../shared/url.ts";
+
+export { MODES, PALETTE } from "./schema.ts";
+export type { Mode, Side } from "./schema.ts";
 
 export interface Annotation {
   /** Links the mark to its note; unique within a screenshot or compare. */
@@ -47,10 +64,6 @@ export interface Screenshot {
   caption: Node[];
 }
 
-/** How a compare shows its pair: side by side, or laid over each other with a divider the reader drags. */
-export const MODES = ["columns", "slider"] as const;
-export type Mode = (typeof MODES)[number];
-
 export interface Compare {
   /** The author's id, which links and comark-xref references point at. */
   id?: string;
@@ -59,9 +72,6 @@ export interface Compare {
   mode: Mode;
   shots: Screenshot[];
 }
-
-/** Named colors, each with one meaning. Anything else must be a hex color. */
-export const PALETTE = ["red", "amber", "green", "blue", "violet", "gray"] as const;
 
 /** One problem: the comark-linter rule it falls under, and the sentence that names its block and the fix. */
 export type Issue = { rule: `comark/annotate/${string}`; message: string };
@@ -75,379 +85,39 @@ type Names = Map<ElementNode, string>;
 
 // Only the renderer's `data` and the parent's `props` are unknown while parsing; frontmatter and meta are already here.
 const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
-// Quotes what an author wrote, so a quote inside it can't blur where the name ends.
-const quote = (value: unknown) => JSON.stringify(String(value));
-// Allow half a percent of rounding error when an agent converts pixels to percentages.
-const EDGE = 100.5;
-const SIDES = ["left", "right", "top", "bottom"] as const;
-export type Side = (typeof SIDES)[number];
 // Notes on one side closer than this would likely overlap: % of the image height for left and right, of its
 // width for top and bottom. A heuristic, since the text itself can't be measured.
 const SIDE_GAP = { left: 12, right: 12, top: 25, bottom: 25 };
 // styles.ts links marks and notes for this many annotations per screenshot or compare.
 const MAX_LINKED = 40;
-// Screenshots, compares, and annotations only work as direct children; deeper ones would be dropped or unchecked.
-const BLOCKS = ["annotation", "screenshot", "compare"] as const;
-type BlockName = (typeof BLOCKS)[number];
-
-const PERCENT = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
-const RANGES = { from: "from 0 to 100", above: "above 0 and up to 100" };
-/**
- * A percentage of the image as an author writes it: plain decimals, from a fence, a YAML block, or a binding.
- * markshape's `number()` also reads `0x10` and `1e2`, and a check after it sees the number and not what was written.
- */
-const percent = <Optional extends boolean>(
-  range: keyof typeof RANGES,
-  optional: Optional,
-): m.StandardSchemaV1<unknown, Optional extends true ? number | undefined : number> => ({
-  "~standard": {
-    version: 1,
-    vendor: "comark-annotate",
-    validate(raw) {
-      const written = text(raw);
-      // SAFETY: an optional percentage is `number | undefined`, and only an optional one reaches this line.
-      if (optional && !written && (typeof raw !== "object" || raw === null))
-        return { value: undefined as Optional extends true ? undefined : never };
-      const value = PERCENT.test(written) ? Number(written) : Number.NaN;
-      return value <= 100 && (range === "from" || value > 0)
-        ? { value }
-        : { issues: [{ message: `write a number without %, ${RANGES[range]}` }] };
-    },
-  },
-});
-
-// Alpha hex colors are left out: a transparent one would hide the mark.
-const color = m.optional(
-  m.pipe(
-    m.string(),
-    m.pattern(
-      new RegExp(`^(?:${PALETTE.join("|")}|#(?:[\\da-fA-F]{3}|[\\da-fA-F]{6}))$`),
-      `Write ${PALETTE.join(", ")}, or a 3- or 6-digit hex color like #e5484d.`,
-    ),
-  ),
-);
-const required = m.pipe(m.string(), m.minLength(1));
-
-const COMMENT = /^<!--[^]*-->$/;
-// Comments render nothing, so they don't count as a note; an image does.
-const hasContent = (nodes: m.Nodes): boolean =>
-  nodes.some((node) =>
-    node.type === "html"
-      ? !COMMENT.test(node.value ?? "")
-      : node.type === "image" ||
-        (node.value ?? "").trim() !== "" ||
-        hasContent(node.children ?? []),
-  );
-const holds = (nodes: m.Nodes, name: BlockName): boolean =>
-  nodes.some((node) =>
-    node.type === "block" && BLOCKS.some((block) => block === node.attrs?.name)
-      ? node.attrs?.name === name
-      : holds(node.children ?? [], name),
-  );
-// One check per block name, since a check raises one issue.
-const nested = BLOCKS.map((name) =>
-  rule<m.Rest>(
-    "nested-block",
-    (nodes) => !holds(nodes, name),
-    `\`${name}\` can't go inside a note or caption.${name === "annotation" ? " Annotations must be direct children of a screenshot." : " Move it out after the block."}`,
-  ),
-);
-const note = m.pipe(
-  m.rest(),
-  rule<m.Rest>("missing-note", hasContent, "write a note explaining what the mark points at."),
-  ...nested,
-);
-
-/**
- * A rule between the props of one block. `reads` names the props it needs, so it waits while one of them has a
- * problem of its own or is bound to data only the renderer has.
- */
-interface Check<I> {
-  id: string;
-  reads: readonly string[];
-  holds: (value: I) => boolean;
-  fix: string | ((value: I) => string);
-}
-const actions = <I>(checks: readonly Check<I>[]) =>
-  checks.map(({ id, holds, fix }) => rule<I>(id, holds, fix));
-
-const TO =
-  'must be the point the arrow lands on, as two percentages of the image from 0 to 100, like to="42,18"';
-const point = (written: string) => {
-  const [x, y, extra] = written
-    .trim()
-    .split(/\s*,\s*|\s+/)
-    .map((part) => (PERCENT.test(part) ? Number(part) : Number.NaN));
-  return x! <= 100 && y! <= 100 && extra === undefined ? { x: x!, y: y! } : undefined;
-};
-
-const markProps = {
-  mark: m.optional(m.picklist(Object.keys(marks) as Mark[]), "box"),
-  color,
-  side: m.optional(m.picklist(SIDES)),
-};
-type MarkData = { mark?: Mark; side?: Side };
-type Box = MarkData & { x?: number; y?: number; w?: number; h?: number; at?: number; to?: string };
-
-const MARK_CHECKS: Check<MarkData>[] = [
-  {
-    id: "invisible-mark",
-    reads: ["mark", "side"],
-    holds: ({ mark, side }) => mark !== "none" || side !== undefined,
-    fix: '`mark="none"` draws nothing, so without a `side` note nothing points at the spot. Add `side="top"`, `"bottom"`, `"left"`, or `"right"`, or pick a visible mark such as `box`.',
-  },
-];
-const sizes = ({ x = 0, y = 0, w = 0, h = 0 }: Box) => [x, y, w, h] as const;
-const BOX_CHECKS: Check<Box>[] = [
-  {
-    id: "box-outside-image",
-    reads: ["x", "y", "w", "h"],
-    holds: ({ x = 0, y = 0, w = 0, h = 0 }) => x + w <= EDGE && y + h <= EDGE,
-    fix: "the box runs past the image edge. Keep x + w and y + h within 100.",
-  },
-  {
-    // Fractions such as x=0.25 are the likeliest slip when converting pixels; a real box this small would be a speck.
-    id: "box-as-fraction",
-    reads: ["x", "y", "w", "h"],
-    holds: (box) =>
-      sizes(box).some((value) => value > 1) || sizes(box).every((value) => Number.isInteger(value)),
-    fix: "`x`, `y`, `w`, and `h` are all 1 or less, so the box is a speck in the top left corner. They're percentages: multiply each by 100, so x=0.25 becomes x=25.",
-  },
-  ...MARK_CHECKS,
-  {
-    id: "needs-side",
-    reads: ["side", "at", "to"],
-    holds: ({ side, at, to }) => side !== undefined || (at === undefined && to === undefined),
-    fix: ({ at }) =>
-      `\`${at === undefined ? "to" : "at"}\` places a side note and its arrow, so it needs a \`side\`. Add \`side="top"\`, \`"bottom"\`, \`"left"\`, or \`"right"\`.`,
-  },
-];
-
-/** What an annotation draws and says, wherever it sits: comark-charts places the annotations in a chart itself. */
-const MarkBlock = m.pipe(
-  m.block("annotation", { props: markProps, fragments: { note } }),
-  ...actions(MARK_CHECKS),
-);
-
-/** The shape of an `::annotation` in a screenshot: its box, its mark, where its note goes, and the note. */
-export const AnnotationBlock = m.pipe(
-  m.block("annotation", {
-    description:
-      "A mark on the screenshot and the note that explains it. `x`, `y`, `w` and `h` are percentages of the image.",
-    props: {
-      x: percent("from", false),
-      y: percent("from", false),
-      w: percent("above", false),
-      h: percent("above", false),
-      ...markProps,
-      at: percent("from", true),
-      to: m.optional(
-        m.pipe(
-          m.string(),
-          rule<string>(
-            "invalid-position",
-            (written) => point(written) !== undefined,
-            (written) => `\`to\` ${TO} (got ${quote(written.trim())}).`,
-          ),
-        ),
-      ),
-    },
-    fragments: { note },
-  }),
-  ...actions(BOX_CHECKS),
-);
-
-const VIEWPORT = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i;
-const HREF = "`href` must be an http:// or https:// URL with a host. Link the page you captured.";
-
-/** The shape of a `::screenshot`: the image, its annotations, and the caption under them. */
-export const ScreenshotBlock = m.block("screenshot", {
-  description: "A screenshot with a mark and a note for each thing to look at, then its caption.",
-  props: {
-    src: required,
-    alt: required,
-    title: m.optional(m.string()),
-    href: m.optional(m.pipe(m.string(), rule<string>("invalid-href", isWebUrl, HREF))),
-    viewport: m.optional(
-      m.pipe(m.string(), m.pattern(VIEWPORT, "Write the capture size in pixels, like 1440x900.")),
-    ),
-    ink: color,
-  },
-  fragments: { annotations: m.children(AnnotationBlock), caption: m.pipe(m.rest(), ...nested) },
-});
-
-/** The shape of a `::compare`: two screenshots of one screen, before and after. */
-export const CompareBlock = m.block("compare", {
-  description: "Two screenshots of one screen, before and after, numbered as one sequence.",
-  props: {
-    title: m.optional(m.string()),
-    mode: m.optional(m.picklist(MODES), "columns"),
-    ink: color,
-  },
-  fragments: {
-    shots: m.children(ScreenshotBlock),
-    extra: m.pipe(
-      m.rest(),
-      rule<m.Rest>(
-        "compare-content",
-        (extra) => !hasContent(extra),
-        (extra) => {
-          const found = extra
-            .filter((node) => hasContent([node]))
-            .map((node) =>
-              node.type === "paragraph"
-                ? "text"
-                : `\`${node.type === "block" ? String(node.attrs?.name) : node.type}\``,
-            );
-          return `only \`screenshot\` blocks can go inside a compare (found ${[...new Set(found)].join(", ")}). Move it before or after the compare.`;
-        },
-      ),
-    ),
-  },
-});
-
-// Comark's own attributes, which a host may style or test by, so they aren't reported.
-const NATIVE = /^(?:id|class|style|data-.+|aria-.+)$/i;
-// Names an author is likely to guess, and what to write instead.
-const HINTS: Record<BlockName, Record<string, string>> = {
-  screenshot: {
-    label: "Did you mean `title`?",
-    url: "Did you mean `href`?",
-    color: "Did you mean `ink`? It colors every mark in the screenshot.",
-    caption: "Write the caption as Markdown inside the block, after the annotations.",
-    width: "The image keeps its own size; set `viewport` to record the capture size.",
-    height: "The image keeps its own size; set `viewport` to record the capture size.",
-  },
-  compare: {
-    label: "Did you mean `title`?",
-    color: "Did you mean `ink`? It colors every mark in the compare.",
-    viewport: "Set `viewport` on each screenshot instead.",
-  },
-  annotation: {
-    width: "Did you mean `w`?",
-    height: "Did you mean `h`?",
-    colour: "Did you mean `color`?",
-    left: "Did you mean `x`?",
-    top: "Did you mean `y`?",
-    target: "Did you mean `to`?",
-    point: "Did you mean `to`?",
-    label: "Write the note as the block's content.",
-    title: "Write the note as the block's content.",
-    note: "Write the note as the block's content.",
-    text: "Write the note as the block's content.",
-  },
-};
-
-const position = (key: string, range: keyof typeof RANGES) => (got: unknown) =>
-  got === undefined || got === ""
-    ? `\`${key}\` is required: a percentage of the image, a number without %, ${RANGES[range]}.`
-    : `\`${key}\` must be a percentage of the image, a number without %, ${RANGES[range]} (got ${quote(got)}).`;
-const colored = (key: string, example: string) => (got: unknown) =>
-  `\`${key}\` must be ${PALETTE.join(", ")}, or a 3- or 6-digit hex color like ${example} (got ${quote(got)}).`;
-// The rule and the sentence for a prop that is missing or can't be read, given what was written.
-const SENTENCES: Record<string, [kind: string, sentence: (got: unknown) => string]> = {
-  src: ["missing-src", () => "`src` is required. Point it at the image file."],
-  alt: ["missing-alt", () => "`alt` is required. Describe what the screenshot shows."],
-  href: ["invalid-href", () => HREF],
-  viewport: [
-    "invalid-viewport",
-    (got) => `\`viewport\` must be the capture size in pixels, like 1440x900 (got ${quote(got)}).`,
-  ],
-  ink: ["invalid-color", colored("ink", "#8b5cf6")],
-  color: ["invalid-color", colored("color", "#e5484d")],
-  x: ["invalid-position", position("x", "from")],
-  y: ["invalid-position", position("y", "from")],
-  w: ["invalid-position", position("w", "above")],
-  h: ["invalid-position", position("h", "above")],
-  at: [
-    "invalid-position",
-    (got) =>
-      `\`at\` must be where the note sits along its margin, a percentage of the image from 0 to 100 (got ${quote(got)}).`,
-  ],
-  to: ["invalid-position", (got) => `\`to\` ${TO} (got ${quote(got)}).`],
-  mark: [
-    "unknown-mark",
-    (got) => `\`mark\` must be one of ${Object.keys(marks).join(", ")} (got ${quote(got)}).`,
-  ],
-  side: [
-    "invalid-side",
-    (got) => `\`side\` must be left, right, top, or bottom (got ${quote(got)}).`,
-  ],
-  mode: [
-    "invalid-mode",
-    (got) =>
-      `\`mode\` is ${quote(got)}, which isn't a compare mode. Use \`columns\` (side by side, the default) or \`slider\`.`,
-  ],
-};
 
 const adapter = comark();
+const parse = <S extends m.BlockSchema>(schema: S, node: ElementNode, data: Data) =>
+  m.safeParse(schema, adapter.from(node, { data: { ...data } }));
 
-interface Parsed<O> {
-  output: Partial<O>;
-  issues: m.Issue[];
-  /** Props nothing can check while parsing: bound to data only the renderer has, or left out as unsafe. */
-  hidden: string[];
-  /** The bound `src` or `href` Comark leaves out, since it resolves to an unsafe URL such as javascript:. */
-  unsafe: string[];
-  /** Whether the block has a prop named `__proto__`, which markshape's adapter sets as a prototype and loses. */
-  proto: boolean;
-}
-
-function parseWith<S extends m.BlockSchema>(
-  schema: S,
-  node: ElementNode,
-  data: Data,
-): Parsed<m.InferOutput<S>> {
-  const block = adapter.from(node, { data: { ...data } });
-  const props = { ...block.props };
-  // markshape keeps a bound URL that Comark's renderers drop, and the binding wins over a plain value next to it.
-  const unsafe = ["src", "href"].filter((key) => {
-    const bound = `:${key}`;
-    return (
-      Object.hasOwn(schema.props, key) &&
-      Object.hasOwn(node[1], bound) &&
-      !Object.hasOwn(propsOf([node[0], { [bound]: node[1][bound] }], data), key)
-    );
+// The issues of the nested block at `index` of `key`, with their paths starting in it, or without `index` the
+// issues of the block itself.
+const issuesOf = (issues: m.Issue[], key: string, index?: number): m.Issue[] =>
+  index === undefined
+    ? issues.filter(({ path }) => path[0] !== key || typeof path[1] !== "number")
+    : issues.flatMap((issue) =>
+        issue.path[0] === key && issue.path[1] === index
+          ? [{ ...issue, path: issue.path.slice(2) }]
+          : [],
+      );
+// The Comark elements of the nested blocks a fragment claimed.
+const blocksOf = (nodes: m.Nodes): ElementNode[] =>
+  nodes.flatMap((node) => {
+    const source = sourceOf(node);
+    return isElement(source) ? [source] : [];
   });
-  for (const key of unsafe) {
-    if (Object.hasOwn(node[1], key)) props[key] = node[1][key];
-    else delete props[key];
-  }
-  const unbound = Object.entries(block.unbound ?? {});
-  const result = m.safeParse(schema, {
-    ...block,
-    props,
-    unbound: Object.fromEntries(unbound.filter(([, path]) => !later(path))),
-  });
-  return {
-    output: result.output,
-    issues: result.issues,
-    hidden: [...unsafe, ...unbound.flatMap(([key, path]) => (later(path) ? [key] : []))],
-    unsafe,
-    proto: Object.keys(node[1]).some((key) => /^:?__proto__$/.test(key)),
-  };
-}
-
-// markshape writes a value it refuses into its sentence with `String()`, which throws on a hostile bound value such
-// as a revoked proxy, in this block or in one nested in it. Without the data, those props read as unresolved.
-function parse<S extends m.BlockSchema>(schema: S, node: ElementNode, data: Data) {
-  try {
-    return parseWith(schema, node, data);
-  } catch {
-    return parseWith(schema, node, { frontmatter: {}, meta: {}, data: {}, props: {} });
-  }
-}
 
 // markshape names a block by its heading or `title` and this package by its image and place, so each sentence is
 // this package's own, built from the parts of the issue. Unknown props and broken bindings come first.
-function report<I>(
-  name: BlockName,
-  schema: m.BlockSchema,
-  { output, issues, hidden, unsafe, proto }: Parsed<I>,
-  checks: readonly Check<Partial<I>>[],
-): Issue[] {
+function report(name: BlockName, schema: m.BlockSchema, issues: m.Issue[]): Issue[] {
   const first: Issue[] = [];
   const rest: Issue[] = [];
+  const stray: string[] = [];
   const valid = Object.keys(schema.props);
   const unknown = (key: string, near?: string) => {
     const hint = Object.hasOwn(HINTS[name], key.toLowerCase())
@@ -460,86 +130,112 @@ function report<I>(
       message: `\`${key}\` isn't a prop of \`::${name}\`.${hint ? ` ${hint}` : ""} Valid props: ${valid.join(", ")}.`,
     });
   };
-  for (const key of unsafe)
-    first.push({
-      rule: "comark/annotate/unsafe-bound-url",
-      message: `\`:${key}\` resolves to an unsafe URL, so it's left out. Use an http:// or https:// URL${key === "src" ? " or a path to the image file" : ""}.`,
-    });
-  const own = issues.filter(
-    ({ path }) => !Object.hasOwn(schema.fragments, String(path[0])) || path.length === 1,
-  );
-  for (const issue of own) {
+  for (const issue of issues) {
     const key = String(issue.path[0]);
     if (issue.code === "prop-unknown") unknown(key, issue.fix);
     else if (issue.code === "prop-unbound") {
+      // A prop bound to data only the renderer has can't be checked while parsing.
+      if (later(String(issue.received))) continue;
       if (valid.includes(key))
         first.push({
           rule: "comark/annotate/undefined-binding",
           message: `\`:${key}\` points at ${String(issue.received)}, which is undefined. Fix the path or set \`${key}\` directly.`,
         });
-      else if (!NATIVE.test(key)) unknown(key);
-    } else if (issue.code === "custom") {
-      const [kind, sentence] = ruled(issue);
-      // markshape runs a block's checks only when nothing else is wrong with it, so they run below instead.
-      if (!checks.some(({ id }) => id === kind))
-        rest.push({ rule: `comark/annotate/${kind}`, message: sentence });
-    } else if (Object.hasOwn(SENTENCES, key) && !hidden.includes(key)) {
+      else if (!NATIVE.test(key)) stray.push(key);
+    } else if (issue.rule)
+      rest.push({ rule: `comark/annotate/${issue.rule}`, message: issue.fix ?? "" });
+    else if (Object.hasOwn(SENTENCES, key)) {
       const [kind, sentence] = SENTENCES[key]!;
       rest.push({ rule: `comark/annotate/${kind}`, message: sentence(issue.received) });
     }
   }
-  if (proto) unknown("__proto__");
-  const off = new Set([...hidden, ...own.map(({ path }) => String(path[0]))]);
-  for (const { id, reads, holds, fix } of checks)
-    if (!reads.some((key) => off.has(key)) && !holds(output))
-      rest.push({
-        rule: `comark/annotate/${id}`,
-        message: typeof fix === "function" ? fix(output) : fix,
-      });
+  for (const key of stray) unknown(key);
   return [...first, ...rest];
 }
 
-/** Reads a `::screenshot` node, counting on from `start`. Problems go to `issues`; rendering never throws. */
+/** Reads a `::screenshot` node. Problems go to `issues`; rendering never throws. */
 export function readScreenshot(
   node: ElementNode,
   issues: Issue[],
   data: Data,
   names: Names = new Map(),
-  start: { n: number; number: number; sides?: readonly Side[]; ink?: string } = {
-    n: 1,
-    number: 1,
-  },
+): Screenshot {
+  const { output, issues: found } = parse(ScreenshotBlock, node, data);
+  return screenshot(node, output, found, issues, data, names, { n: 1, number: 1 });
+}
+
+// Builds a screenshot from what its schema read, counting its annotations on from `start`.
+function screenshot(
+  node: ElementNode,
+  output: Partial<m.InferOutput<typeof ScreenshotBlock>>,
+  found: m.Issue[],
+  issues: Issue[],
+  data: Data,
+  names: Names,
+  start: { n: number; number: number; sides?: readonly Side[]; ink?: string },
 ): Screenshot {
   let number = start.number;
   const where = names.get(node) ?? "screenshot";
-  const parsed = parse(ScreenshotBlock, node, data);
-  const { src = "", alt = "", title, href, viewport = "", ink = start.ink } = parsed.output;
-  const size = VIEWPORT.exec(viewport);
-  const aspect = size ? Number(size[2]) / Number(size[1]) : undefined;
-  issues.push(...within(where, report("screenshot", ScreenshotBlock, parsed, [])));
-
-  // markshape reads the note and the caption as its own nodes, and the renderer draws Comark's.
-  const annotations: Annotation[] = [];
-  const caption: Node[] = [];
-  for (const child of childrenOf(node)) {
-    if (isElement(child) && child[0] === "annotation") {
-      const n = start.n + annotations.length;
-      const found: Issue[] = [];
-      const annotation = readAnnotation(child, found, data);
-      if (annotation.side && !(start.sides ?? SIDES).includes(annotation.side))
-        annotation.side = undefined;
-      const stamp = annotation.side ? undefined : number++;
-      const index = annotations.length + 1;
-      const label = `${where}, annotation ${index}${annotation.side ? ` (${annotation.side} note)` : stamp === index ? "" : ` (stamp ${stamp})`}`;
-      issues.push(...within(label, found));
-      if (n === MAX_LINKED + 1)
-        issues.push({
-          rule: "comark/annotate/too-many-annotations",
-          message: `${where}: more than ${MAX_LINKED} annotations in one screenshot or compare. Hovering stops linking marks to notes after ${MAX_LINKED}; split it into several screenshots.`,
-        });
-      annotations.push({ ...annotation, color: annotation.color ?? ink, n, number: stamp });
-    } else caption.push(child);
-  }
+  const { src = "", alt = "", title, href, ink = start.ink } = output;
+  const viewport = sizeOf(output.viewport);
+  const aspect = viewport && viewport.height / viewport.width;
+  // markshape leaves out a bound `src` or `href` that Comark drops as unsafe, such as javascript:, and says nothing.
+  const unsafe = ["src", "href"].filter((key) => {
+    const bound = `:${key}`;
+    return (
+      Object.hasOwn(node[1], bound) &&
+      !Object.hasOwn(propsOf([node[0], { [bound]: node[1][bound] }], data), key)
+    );
+  });
+  const own = issuesOf(found, "annotations").filter(
+    ({ path }) => !unsafe.includes(String(path[0])),
+  );
+  issues.push(
+    ...within(where, [
+      ...unsafe.map((key): Issue => ({
+        rule: "comark/annotate/unsafe-bound-url",
+        message: `\`:${key}\` resolves to an unsafe URL, so it's left out. Use an http:// or https:// URL${key === "src" ? " or a path to the image file" : ""}.`,
+      })),
+      ...report("screenshot", ScreenshotBlock, own),
+    ]),
+  );
+  // markshape gives loose text back inside the paragraph Comark unwrapped, so the notes and the caption the renderer
+  // draws are Comark's own children.
+  const blocks = blocksOf(m.nodesOf(output, "annotations"));
+  const annotations = (output.annotations ?? []).map((item, index): Annotation => {
+    // A nested block that has an issue is kept without the props it couldn't read, which its type doesn't say.
+    const box: Partial<typeof item> = item;
+    const { x = 0, y = 0, w = 0, h = 0, mark = "box", color = ink, at, to } = box;
+    const side = item.side && (start.sides ?? SIDES).includes(item.side) ? item.side : undefined;
+    const stamp = side ? undefined : number++;
+    const label = `${where}, annotation ${index + 1}${side ? ` (${side} note)` : stamp === index + 1 ? "" : ` (stamp ${stamp})`}`;
+    issues.push(
+      ...within(
+        label,
+        report("annotation", AnnotationBlock, issuesOf(found, "annotations", index)),
+      ),
+    );
+    const n = start.n + index;
+    if (n === MAX_LINKED + 1)
+      issues.push({
+        rule: "comark/annotate/too-many-annotations",
+        message: `${where}: more than ${MAX_LINKED} annotations in one screenshot or compare. Hovering stops linking marks to notes after ${MAX_LINKED}; split it into several screenshots.`,
+      });
+    return {
+      n,
+      number: stamp,
+      x,
+      y,
+      w,
+      h,
+      mark,
+      color,
+      side,
+      at,
+      to: point(to),
+      note: childrenOf(blocks[index]!),
+    };
+  });
   // Where notes and numbers land is a matter of drawing, so no schema says it.
   for (const side of SIDES) {
     const centers = annotations
@@ -567,17 +263,10 @@ export function readScreenshot(
     href,
     ink,
     aspect,
-    viewport: size ? { width: Number(size[1]), height: Number(size[2]) } : undefined,
+    viewport,
     annotations,
-    caption,
+    caption: childrenOf(node).filter((child) => !isElement(child) || child[0] !== "annotation"),
   };
-}
-
-function readAnnotation(node: ElementNode, problems: Issue[], data: Data): Omit<Annotation, "n"> {
-  const parsed = parse(AnnotationBlock, node, data);
-  problems.push(...report("annotation", AnnotationBlock, parsed, BOX_CHECKS));
-  const { x = 0, y = 0, w = 0, h = 0, mark = "box", color, side, at, to = "" } = parsed.output;
-  return { x, y, w, h, mark, color, side, at, to: point(to), note: childrenOf(node) };
 }
 
 type Fit = Pick<Annotation, "x" | "y" | "w" | "h" | "mark" | "side" | "at">;
@@ -638,23 +327,19 @@ export function readMark(
   problems: Issue[],
 ): Pick<Annotation, "mark" | "color" | "side" | "note"> {
   const props = Object.fromEntries(
-    Object.keys(markProps).flatMap((key) => (attrs[key] === undefined ? [] : [[key, attrs[key]]])),
+    Object.keys(MarkBlock.props).flatMap((key) =>
+      attrs[key] === undefined ? [] : [[key, attrs[key]]],
+    ),
   );
+  // A `side` bound to data that isn't here yet may still give the mark a note, so nothing is said about it.
+  const waits = attrs.side === undefined && Object.hasOwn(node[1], ":side");
   const { output, issues } = m.safeParse(MarkBlock, {
     name: "annotation",
     props,
     children: adapter.from(node).children,
+    unbound: waits ? { side: "data" } : {},
   });
-  // A `side` bound to data that isn't here yet may still give the mark a note.
-  const hidden = attrs.side === undefined && Object.hasOwn(node[1], ":side") ? ["side"] : [];
-  problems.push(
-    ...report(
-      "annotation",
-      MarkBlock,
-      { output, issues, hidden, unsafe: [], proto: false },
-      MARK_CHECKS,
-    ),
-  );
+  problems.push(...report("annotation", MarkBlock, issues));
   const { mark = "box", color, side } = output;
   return { mark, color, side, note: childrenOf(node) };
 }
@@ -667,55 +352,46 @@ export function readCompare(
   names: Names = new Map(),
 ): Compare {
   const where = names.get(node) ?? "compare";
-  const parsed = parse(CompareBlock, node, data);
-  const problems = within(where, report("compare", CompareBlock, parsed, []));
-  const last = (issue: Issue) => issue.rule === "comark/annotate/invalid-mode";
-  issues.push(...problems.filter((issue) => !last(issue)));
-  const { title, mode, ink } = parsed.output;
+  const { output, issues: found } = parse(CompareBlock, node, data);
+  const { title, mode = "columns", ink } = output;
+  const own = issuesOf(found, "shots");
+  const told = (list: m.Issue[]) => within(where, report("compare", CompareBlock, list));
+  issues.push(...told(own.filter(({ path }) => path.length)));
   // A note beside one screenshot of a pair would sit against the other one and narrow its own image, and in a slider
   // its arrow would cross the divider. Those notes join the numbered list; notes above and below stay in their column.
   const sides = mode === "slider" ? [] : (["top", "bottom"] as const);
+  const nodes = blocksOf(m.nodesOf(output, "shots"));
   const shots: Screenshot[] = [];
-  const shotNames: string[] = [];
-  for (const child of childrenOf(node)) {
-    if (!isElement(child) || child[0] !== "screenshot") continue;
-    const all = shots.flatMap((item) => item.annotations);
-    const shot = readScreenshot(child, issues, data, names, {
-      n: 1 + all.length,
-      number: 1 + all.filter((annotation) => annotation.number).length,
-      sides,
-      ink,
-    });
+  for (const [index, item] of (output.shots ?? []).entries()) {
+    const all = shots.flatMap((shot) => shot.annotations);
+    const shot = screenshot(
+      nodes[index]!,
+      item,
+      issuesOf(found, "shots", index),
+      issues,
+      data,
+      names,
+      {
+        n: 1 + all.length,
+        number: 1 + all.filter((annotation) => annotation.number).length,
+        sides,
+        ink,
+      },
+    );
     shots.push({ ...shot, title: shot.title ?? (shots.length ? "After" : "Before") });
-    shotNames.push(names.get(child) ?? "screenshot");
   }
-  // markshape gives a parent only the nested blocks that have no problem, and these compare the pair as written,
-  // by the names the whole document gives them.
-  if (shots.length !== 2)
+  // The checks of the pair come after what each screenshot says, by the names the whole document gives them.
+  for (const { rule, message } of told(own.filter(({ path }) => !path.length)))
     issues.push({
-      rule: "comark/annotate/compare-screenshot-count",
-      message: `${where}: needs exactly two screenshots, before and after (got ${shots.length}). ${shots.length < 2 ? "Add the missing one" : "Split the rest into another compare"}.`,
+      rule,
+      message: rule.endsWith("viewport-mismatch")
+        ? message.replace(
+            /screenshot ([12])/g,
+            (_, place) => names.get(nodes[Number(place) - 1]!) ?? "screenshot",
+          )
+        : message,
     });
-  else if (shots[0]!.src && shots[0]!.src === shots[1]!.src)
-    issues.push({
-      rule: "comark/annotate/compare-same-image",
-      message: `${where}: both screenshots show ${quote(shots[0]!.src)}, so there's no change to see. Point the after screenshot at the new capture.`,
-    });
-  const [before, after] = shots.map((shot) => shot.viewport);
-  const px = (size: { width: number; height: number }) => `${size.width}x${size.height}`;
-  if (before && after && (before.width !== after.width || before.height !== after.height))
-    issues.push({
-      rule: "comark/annotate/compare-viewport-mismatch",
-      message: `${where}: ${shotNames[0]} was captured at ${px(before)} and ${shotNames[1]} at ${px(after)}, so they can't be compared. Recapture both at the same viewport.`,
-    });
-  issues.push(...problems.filter(last));
-  return {
-    id: text(node[1].id) || undefined,
-    title: title?.trim() || undefined,
-    ink,
-    mode: mode ?? "columns",
-    shots,
-  };
+  return { id: text(node[1].id) || undefined, title: title?.trim() || undefined, ink, mode, shots };
 }
 
 // Every screenshot is named by its src when no other screenshot shares it, and otherwise by its position and alt.
