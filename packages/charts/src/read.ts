@@ -1,9 +1,11 @@
-import type { ElementNode, Node } from "comark";
+import type { ElementNode } from "comark";
 import type { Annotation } from "comark-annotate";
 import { readMark } from "comark-annotate";
-import { textContent } from "comark/utils";
+import * as m from "markshape";
+import { comark, sourceOf } from "markshape/comark";
+import type { Data } from "../../../shared/props.ts";
+import { rule, ruled } from "../../../shared/rules.ts";
 import { errorText, text } from "../../../shared/text.ts";
-import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
 
 export type ChartType =
   | "bar"
@@ -97,7 +99,7 @@ export type Issue =
   | { rule: `comark/charts/${string}`; message: string }
   | Parameters<typeof readMark>[2][number];
 
-const TYPES: readonly ChartType[] = [
+const TYPES = [
   "bar",
   "stacked",
   "line",
@@ -109,26 +111,7 @@ const TYPES: readonly ChartType[] = [
   "heatmap",
   "gantt",
   "sankey",
-];
-// A bare `{labels}` arrives as `:labels="true"`, Comark's spelling of a prop with no value.
-const PROPS = new Set([
-  "type",
-  "x",
-  "y",
-  "title",
-  "description",
-  "unit",
-  "log",
-  "better",
-  ":log",
-  "labels",
-  ":labels",
-  "horizontal",
-  ":horizontal",
-  "class",
-  "id",
-]);
-const MARK_PROPS = new Set(["at", "series", "value", "mark", "color", "side", "class", "id"]);
+] as const satisfies readonly ChartType[];
 const A: Record<ChartType, string> = {
   bar: "a bar chart",
   stacked: "a stacked bar chart",
@@ -152,10 +135,6 @@ const KINDS: [XKind, RegExp][] = [
 // Commas only as thousands separators, so `1,200` reads as 1200 and `1,5` is rejected rather than misread.
 const NUMBER = /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
 
-const isSpec = (node: Node): node is ElementNode =>
-  isElement(node) && node[0] === "pre" && node[1].language === "vega-lite";
-const elements = (node: ElementNode, tag: string) =>
-  childrenOf(node).filter((child): child is ElementNode => isElement(child) && child[0] === tag);
 const code = (value: string) => `\`${value.replaceAll("`", "'")}\``;
 const list = (values: string[], last = "and") =>
   values.length < 2
@@ -173,6 +152,356 @@ function kindOf(values: string[]): XKind {
   return values.every((value) => readNumber(value) !== undefined) ? "number" : "name";
 }
 
+type Table = { headers: string[]; rows: { rest: Record<string, string> }[] };
+type Columns = { x?: string; y?: string; data?: Table };
+const xOf = (chart: Columns) => text(chart.x) || (chart.data?.headers[0] ?? "");
+/** The columns `y` names, or every column but `x`. */
+const namedOf = (chart: Columns) => {
+  const y = text(chart.y);
+  return y
+    ? y
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : (chart.data?.headers ?? []).filter((column) => column !== xOf(chart));
+};
+const unknownOf = (chart: Columns) =>
+  namedOf(chart).filter((column) => !chart.data?.headers.includes(column));
+const known = (table?: Table) => list((table?.headers ?? []).map(code));
+
+// `log` alone is the numbers' axis, and no atom reads a prop that is either bare or one of a list.
+const Log = {
+  "~standard": {
+    version: 1,
+    vendor: "comark-charts",
+    validate(
+      value: unknown,
+    ): { value: "x" | "y" | "both" | false | undefined } | { issues: [{ message: string }] } {
+      const axis = value === true || value === "" || value === "true" ? "y" : value;
+      if (axis === undefined || axis === "x" || axis === "y" || axis === "both")
+        return { value: axis };
+      if (axis === false || axis === "false") return { value: false };
+      return { issues: [{ message: "it isn't an axis" }] };
+    },
+  },
+} as const;
+
+/** An annotation in a chart. comark-annotate reads its mark, color, side, and note, as it does on a screenshot. */
+const MarkBlock = m.block("annotation", {
+  description:
+    "A note on a row of the chart: `at` is the row's x value, and `series` the column when it marks one cell.",
+  props: {
+    at: m.optional(m.string()),
+    series: m.optional(m.string()),
+    value: m.optional(m.string()),
+    mark: m.optional(m.string()),
+    color: m.optional(m.string()),
+    side: m.optional(m.string()),
+  },
+  fragments: { note: m.rest() },
+});
+const data = m.optional(m.table({}, { rest: m.text() }));
+const missingTable = rule<{ data?: Table }>(
+  "missing-table",
+  (chart) => chart.data !== undefined,
+  "has no table to draw. Put a Markdown table between `::chart` and `::`: a header row, then one row per point.",
+);
+const isAnnotation = (node: m.Node) => node.type === "block" && node.attrs?.name === "annotation";
+
+/** The shape of a `::chart`: its props, its table, the annotations after it, and what must hold between them. */
+export const ChartBlock = m.pipe(
+  m.block("chart", {
+    description:
+      "A chart of the Markdown table inside it: the x values in one column, numbers in the others.",
+    props: {
+      type: m.optional(m.picklist(TYPES)),
+      x: m.optional(m.string()),
+      y: m.optional(m.string()),
+      title: m.optional(m.string()),
+      description: m.optional(m.string()),
+      unit: m.optional(m.string()),
+      log: Log,
+      better: m.optional(m.picklist(["higher", "lower"])),
+      labels: m.optional(m.boolean()),
+      horizontal: m.optional(m.boolean()),
+    },
+    fragments: { data, marks: m.children(MarkBlock), extra: m.rest() },
+  }),
+  missingTable,
+  rule(
+    "content-dropped",
+    ({ extra }) => !extra.length,
+    "drops everything inside it but its table and annotations. Name the chart with `title`, say what to read in it with `description`, and write other text outside the block.",
+  ),
+  rule(
+    "too-few-columns",
+    ({ data }) => !data || data.headers.length >= 2,
+    "its table needs at least two columns, the x values first and then the numbers.",
+  ),
+  rule(
+    "empty-table",
+    ({ data }) => !data || data.rows.length > 0,
+    "its table has a header but no rows. Add one row per point.",
+  ),
+  rule(
+    "unknown-column",
+    (chart) => !chart.data || chart.data.headers.includes(xOf(chart)),
+    (chart) => `\`x\` names column ${code(xOf(chart))}, but its table has ${known(chart.data)}.`,
+    { path: ["x"] },
+  ),
+  rule(
+    "unknown-column",
+    (chart) => !unknownOf(chart).length,
+    (chart) => {
+      const missing = unknownOf(chart);
+      return `\`y\` names ${missing.length > 1 ? "columns" : "column"} ${list(missing.map(code))}, but its table has ${known(chart.data)}. Separate several with commas, as in \`y="before, after"\`.`;
+    },
+    { path: ["y"] },
+  ),
+  rule(
+    "x-in-y",
+    (chart) => !namedOf(chart).includes(xOf(chart)),
+    (chart) => `column ${code(xOf(chart))} is both \`x\` and \`y\`. Remove it from \`y\`.`,
+    { path: ["y"] },
+  ),
+);
+
+/** A Vega-Lite spec as it parses: the object, or why there is none. */
+function specOf(source: string): { object?: Record<string, unknown>; error?: string } {
+  try {
+    const spec: unknown = JSON.parse(source);
+    return spec instanceof Object && !Array.isArray(spec)
+      ? { object: Object.fromEntries(Object.entries(spec)) }
+      : {};
+  } catch (error) {
+    return { error: errorText(error) };
+  }
+}
+/** The fields a spec reads that its table doesn't have. */
+function unknownFields(spec: Record<string, unknown>, columns: string[]) {
+  // Fields made by transforms, such as a fold's `key` and `value`, are as real as the table's.
+  const made = new Set([
+    ...collect(spec, "as"),
+    ...(collect(spec, "fold").length ? ["key", "value"] : []),
+  ]);
+  // A dot or a bracket reaches into nested data, which a table has none of, so only plain names are checked.
+  return [...new Set(collect(spec, "field"))].filter(
+    (field) => !columns.includes(field) && !made.has(field) && !/[.[\\]/.test(field),
+  );
+}
+
+/** A `::chart` with a `vega-lite` code block: the spec draws the table, so it takes a title and nothing else. */
+export const SpecBlock = m.pipe(
+  m.block("chart", {
+    description:
+      "A chart drawn from a Vega-Lite spec: a Markdown table, then the spec in a `vega-lite` code block.",
+    props: { title: m.optional(m.string()), description: m.optional(m.string()) },
+    fragments: { data, spec: m.code({ lang: "vega-lite" }), extra: m.rest() },
+  }),
+  missingTable,
+  rule(
+    "spec-with-annotations",
+    ({ extra }) => !extra.some(isAnnotation),
+    "annotations mark charts comark-charts lays out, not one drawn from a Vega-Lite spec. Remove them, or draw the note with a `text` or `rule` layer in the spec.",
+  ),
+  rule(
+    "content-dropped",
+    ({ extra }) => extra.every(isAnnotation),
+    "drops everything inside it but its table and its Vega-Lite spec. Name the chart with `title`, say what to read in it with `description`, and write other text outside the block.",
+  ),
+  rule(
+    "invalid-spec-json",
+    ({ spec }) => specOf(spec.value).error === undefined,
+    ({ spec }) =>
+      `its Vega-Lite spec isn't valid JSON (${specOf(spec.value).error}). Fix it, or remove the \`vega-lite\` block to let comark-charts choose the chart.`,
+  ),
+  rule(
+    "invalid-spec-json",
+    ({ spec }) => !!specOf(spec.value).object || specOf(spec.value).error !== undefined,
+    'its Vega-Lite spec must be one JSON object, such as `{"mark": "bar", "encoding": {...}}`.',
+  ),
+  rule(
+    "empty-table",
+    ({ data }) => !data || data.rows.length > 0,
+    "its table has no rows. Add one row per data point; the spec draws the table.",
+  ),
+  rule(
+    "spec-with-data",
+    ({ spec }) => !("data" in (specOf(spec.value).object ?? {})),
+    "its Vega-Lite spec has `data`, but a chart's data is its table, so the table replaces it. Remove `data` from the spec.",
+  ),
+  rule(
+    "unknown-spec-field",
+    ({ spec, data }) => !unknownFields(specOf(spec.value).object ?? {}, data?.headers ?? []).length,
+    ({ spec, data }) => {
+      const unknown = unknownFields(specOf(spec.value).object ?? {}, data?.headers ?? []);
+      return `its Vega-Lite spec reads ${unknown.length > 1 ? "fields" : "field"} ${list(unknown.map(code))}, but its table has ${known(data)}. Use the table's headers as field names.`;
+    },
+  ),
+);
+
+// The order a chart's problems are told in. After one of `STOPS` there is nothing to draw, so nothing else is said.
+const ORDER = [
+  "unknown-prop",
+  "missing-table",
+  "spec-with-props",
+  "spec-with-annotations",
+  "content-dropped",
+  "invalid-spec-json",
+  "too-few-columns",
+  "unnamed-column",
+  "duplicate-column",
+  "empty-table",
+  "spec-with-data",
+  "unknown-spec-field",
+  "unknown-column",
+  "x-in-y",
+];
+const STOPS = new Set([
+  "missing-table",
+  "invalid-spec-json",
+  "too-few-columns",
+  "unnamed-column",
+  "duplicate-column",
+  "empty-table",
+  "unknown-column",
+  "x-in-y",
+]);
+// These two follow the chart's name with no colon.
+const BARE = new Set(["missing-table", "content-dropped"]);
+// The props whose refused value its own reader names, where it knows the chart's type.
+const TOLD = new Set(["type", "log", "better", "labels", "horizontal"]);
+// Only the renderer's `data` and the parent's `props` are unknown while parsing; frontmatter and meta are already here.
+const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
+const adapter = comark();
+
+type ChartData = Partial<m.InferOutput<typeof ChartBlock>>;
+/** An annotation as Comark holds it, with its props resolved and the problems its schema found. */
+type MarkSource = { node: ElementNode; props: Record<string, unknown>; found: Issue[] };
+/** What a chart's props say: the valid ones, the values the schema refused, and whether one was written at all. */
+interface Given {
+  props: ChartData;
+  refused: Map<string, unknown>;
+  has: (prop: string) => boolean;
+}
+interface Parsed extends Given {
+  spec?: Partial<m.InferOutput<typeof SpecBlock>>;
+  /** The schema's problems with the block, in the order they're told. */
+  issues: Issue[];
+  /** Whether one of them leaves nothing to draw. */
+  stopped: boolean;
+  marks: MarkSource[];
+}
+
+function parse(node: ElementNode, name: string, data: Data): Parsed {
+  const block = adapter.from(node, { data: { ...data } });
+  block.unbound = Object.fromEntries(
+    Object.entries(block.unbound ?? {}).filter(([, path]) => !later(path)),
+  );
+  const drawn = block.children.some(
+    (child) => child.type === "code" && child.attrs?.lang === "vega-lite",
+  );
+  const schema = drawn ? SpecBlock : ChartBlock;
+  const result = m.safeParse(schema, block);
+  const refused = result.issues.filter((issue) => issue.code !== "custom");
+  const annotations = block.children.filter(isAnnotation);
+  let checks = result.issues.filter((issue) => issue.code === "custom");
+  if (refused.length) {
+    // markshape skips a block's checks when the block has any other issue, and a chart with a stray prop is still
+    // drawn. Until it runs them anyway, they run on the block without what it refused.
+    const table = block.children.find((child) => child.type === "table");
+    const dropped = new Set(
+      refused.map(({ path }) =>
+        path[0] === "marks" ? annotations[Number(path[1])] : path.length > 1 ? table : undefined,
+      ),
+    );
+    const props = Object.entries(block.props).filter(
+      ([key]) => !refused.some(({ path }) => path.length === 1 && path[0] === key),
+    );
+    checks = m
+      .safeParse(schema, {
+        ...block,
+        unbound: {},
+        props: Object.fromEntries(props),
+        children: block.children.filter((child) => !dropped.has(child)),
+      })
+      .issues.filter((issue) => !dropped.has(table) || !issue.fix?.startsWith("missing-table "));
+  }
+
+  const told: [kind: string, sentence: string][] = [];
+  const marks: MarkSource[] = annotations.flatMap((child) => {
+    const source = sourceOf(child);
+    const props: unknown = child.attrs?.props;
+    return source
+      ? [
+          {
+            node: source,
+            props: props instanceof Object ? Object.fromEntries(Object.entries(props)) : {},
+            found: [],
+          },
+        ]
+      : [];
+  });
+  const wrong = new Map<string, unknown>();
+  for (const issue of [...refused, ...checks]) {
+    const key = String(issue.path.at(-1));
+    const said = [issue.problem, issue.fix].filter(Boolean).join(" ");
+    const mark = issue.path[0] === "marks" ? marks[Number(issue.path[1])] : undefined;
+    if (issue.code === "custom") told.push(ruled(issue));
+    else if (mark)
+      mark.found.push(
+        issue.code === "prop-unknown"
+          ? { rule: "comark/charts/unknown-prop", message: key }
+          : { rule: "comark/charts/invalid-prop", message: `\`${key}\`: ${said}` },
+      );
+    else if (issue.code === "prop-unknown")
+      told.push(
+        drawn
+          ? [
+              "spec-with-props",
+              `${code(key)} doesn't apply to a chart drawn from a Vega-Lite spec. Name the columns in the spec's \`encoding\` instead.`,
+            ]
+          : [
+              "unknown-prop",
+              `${code(key)} isn't a prop of \`::chart\`. Valid props: ${Object.keys(ChartBlock.props).join(", ")}.`,
+            ],
+      );
+    else if (issue.code === "prop-unbound")
+      told.push([
+        "undefined-binding",
+        `\`:${key}\` points at ${text(issue.received)}, which is undefined. Fix the path or set \`${key}\` directly.`,
+      ]);
+    else if (issue.code === "prop-invalid" && TOLD.has(key)) wrong.set(key, issue.received);
+    else if (issue.code === "prop-invalid") told.push(["invalid-prop", `\`${key}\`: ${said}`]);
+    else if (issue.received === undefined)
+      // The issue's path stops at `headers`, so the column's number comes from its words.
+      told.push([
+        "unnamed-column",
+        `column ${/\d+$/.exec(issue.where)?.[0]} of its table has no header. Name it, since ${drawn ? "the spec reads columns by name" : "the name labels the chart"}.`,
+      ]);
+    else
+      told.push([
+        "duplicate-column",
+        `its table has two columns named ${code(text(issue.received))}. Give each column its own name.`,
+      ]);
+  }
+  const rank = (kind: string) => (ORDER.includes(kind) ? ORDER.indexOf(kind) : 0);
+  told.sort(([a], [b]) => rank(a) - rank(b));
+  const stop = told.findIndex(([kind]) => STOPS.has(kind));
+  return {
+    props: drawn ? {} : result.output,
+    spec: drawn ? result.output : undefined,
+    refused: wrong,
+    has: (prop) => Object.hasOwn(block.props, prop),
+    issues: (stop === -1 ? told : told.slice(0, stop + 1)).map(([kind, sentence]) => ({
+      rule: `comark/charts/${kind}`,
+      message: `${name}${BARE.has(kind) ? "" : ":"} ${sentence}`,
+    })),
+    stopped: stop !== -1,
+    marks,
+  };
+}
+
 /**
  * Reads a `::chart` node, its props and the Markdown table inside it. Returns undefined when there's nothing to draw;
  * every problem goes to `issues` as one sentence that names the block and the fix.
@@ -181,114 +510,26 @@ export function readChart(
   node: ElementNode,
   number: number,
   issues: Issue[],
+  data: Data,
 ): Chart | FlowChart | SpecChart | undefined {
   const name = `\`::chart\` ${number}`;
-  const attrs = node[1];
-  // A chart drawn from a spec checks its props itself.
-  const spec = childrenOf(node).find(isSpec);
-  for (const key of Object.keys(attrs))
-    if (!spec && key !== "$" && !PROPS.has(key))
-      issues.push({
-        rule: "comark/charts/unknown-prop",
-        message: `${name}: ${code(key)} isn't a prop of \`::chart\`. Valid props: type, x, y, title, description, unit, log, better, labels, horizontal.`,
-      });
-
-  const content = childrenOf(node).filter(isContent);
-  const table = content.find(
-    (child): child is ElementNode => isElement(child) && child[0] === "table",
+  const parsed = parse(node, name, data);
+  issues.push(...parsed.issues);
+  if (parsed.stopped) return;
+  if (parsed.spec) return readSpec(parsed.spec);
+  const { props, marks: annotations } = parsed;
+  const columns = props.data?.headers ?? [];
+  const cells = (props.data?.rows ?? []).map((row) =>
+    columns.map((column) => row.rest[column] ?? ""),
   );
-  if (!table) {
-    issues.push({
-      rule: "comark/charts/missing-table",
-      message: `${name} has no table to draw. Put a Markdown table between \`::chart\` and \`::\`: a header row, then one row per point.`,
-    });
-    return;
-  }
-  const annotations = content.filter(
-    (child): child is ElementNode => isElement(child) && child[0] === "annotation",
-  );
-  if (spec)
-    return readSpec(name, attrs, table, spec, content.length - 2, annotations.length, issues);
-  if (content.length > 1 + annotations.length)
-    issues.push({
-      rule: "comark/charts/content-dropped",
-      message: `${name} drops everything inside it but its table and annotations. Name the chart with \`title\`, say what to read in it with \`description\`, and write other text outside the block.`,
-    });
-
-  const [head] = elements(table, "thead");
-  const [body] = elements(table, "tbody");
-  const headers = head ? elements(head, "tr").flatMap((row) => elements(row, "th")) : [];
-  const columns = headers.map((cell) => textContent(cell).trim());
-  const cells = (body ? elements(body, "tr") : []).map((row) =>
-    elements(row, "td").map((cell) => textContent(cell).trim()),
-  );
-  if (columns.length < 2) {
-    issues.push({
-      rule: "comark/charts/too-few-columns",
-      message: `${name}: its table needs at least two columns, the x values first and then the numbers.`,
-    });
-    return;
-  }
-  const unnamed = columns.findIndex((column) => !column);
-  if (unnamed !== -1) {
-    issues.push({
-      rule: "comark/charts/unnamed-column",
-      message: `${name}: column ${unnamed + 1} of its table has no header. Name it, since the name labels the chart.`,
-    });
-    return;
-  }
-  const repeated = columns.find((column, index) => columns.indexOf(column) !== index);
-  if (repeated) {
-    issues.push({
-      rule: "comark/charts/duplicate-column",
-      message: `${name}: its table has two columns named ${code(repeated)}. Give each column its own name.`,
-    });
-    return;
-  }
-  if (!cells.length) {
-    issues.push({
-      rule: "comark/charts/empty-table",
-      message: `${name}: its table has a header but no rows. Add one row per point.`,
-    });
-    return;
-  }
-  const known = list(columns.map(code));
-
-  const x = text(attrs.x) || columns[0]!;
+  const x = xOf(props);
   const xIndex = columns.indexOf(x);
-  if (xIndex === -1) {
-    issues.push({
-      rule: "comark/charts/unknown-column",
-      message: `${name}: \`x\` names column ${code(x)}, but its table has ${known}.`,
-    });
-    return;
-  }
-  const y = text(attrs.y);
-  const named = y
-    ? y
-        .split(",")
-        .map((part) => part.trim())
-        .filter(Boolean)
-    : columns.filter((column) => column !== x);
-  const missing = named.filter((column) => !columns.includes(column));
-  if (missing.length) {
-    issues.push({
-      rule: "comark/charts/unknown-column",
-      message: `${name}: \`y\` names ${missing.length > 1 ? "columns" : "column"} ${list(missing.map(code))}, but its table has ${known}. Separate several with commas, as in \`y="before, after"\`.`,
-    });
-    return;
-  }
-  if (named.includes(x)) {
-    issues.push({
-      rule: "comark/charts/x-in-y",
-      message: `${name}: column ${code(x)} is both \`x\` and \`y\`. Remove it from \`y\`.`,
-    });
-    return;
-  }
-  const own = text(attrs.type);
+  const y = text(props.y);
+  const named = namedOf(props);
+  const own = props.type;
   if (own === "sankey" || own === "gantt")
     for (const prop of ["unit", "log", "better"])
-      if (attrs[prop] !== undefined || attrs[`:${prop}`] !== undefined)
+      if (parsed.has(prop))
         issues.push({
           rule: `comark/charts/invalid-${prop}`,
           message: `${name}: ${A[own]} prints its own amounts, so \`${prop}\` changes nothing. Remove it, and put the unit in the header, such as \`amount ($)\`.`,
@@ -296,7 +537,7 @@ export function readChart(
   if (own === "sankey") {
     const flow = readFlow(
       name,
-      attrs,
+      text(props.title),
       columns,
       cells,
       x,
@@ -304,13 +545,13 @@ export function readChart(
       annotations,
       issues,
     );
-    const flags = readFlags(name, "sankey", attrs, issues);
+    const flags = readFlags(name, "sankey", parsed, issues);
     return flow && { ...flow, ...flags };
   }
   if (own === "gantt") {
     const gantt = readGantt(
       name,
-      attrs,
+      text(props.title),
       columns,
       cells,
       x,
@@ -318,10 +559,9 @@ export function readChart(
       annotations,
       issues,
     );
-    const labels = readFlags(name, "gantt", attrs, issues);
+    const labels = readFlags(name, "gantt", parsed, issues);
     return gantt && { ...gantt, ...labels };
   }
-
   const rows = cells.map((row, index) => {
     const xValue = row[xIndex] ?? "";
     if (!xValue)
@@ -349,7 +589,7 @@ export function readChart(
     if (!row.x) continue;
     const first = firstOf.get(row.x);
     if (first === undefined) firstOf.set(row.x, index);
-    else if (text(attrs.type) !== "scatter") {
+    else if (own !== "scatter") {
       issues.push({
         rule: "comark/charts/duplicate-x",
         message: `${name}: rows ${first + 1} and ${index + 1} both have ${code(row.x)} in ${code(x)}. Give each row its own ${code(x)}, or add the rows up into one.`,
@@ -359,13 +599,11 @@ export function readChart(
   }
   const xKind = kindOf(points.map((row) => row.x));
 
-  const typeText = text(attrs.type);
-  let type =
-    TYPES.find((type): type is Chart["type"] => type === typeText && type !== "sankey") ?? "bar";
-  if (typeText && type !== typeText)
+  let type: Chart["type"] = own ?? "bar";
+  if (parsed.refused.has("type"))
     issues.push({
       rule: "comark/charts/unknown-type",
-      message: `${name}: \`type="${typeText}"\` isn't a chart type. Use ${list(
+      message: `${name}: \`type="${text(parsed.refused.get("type"))}"\` isn't a chart type. Use ${list(
         TYPES.map((type) => `\`${type}\``),
         "or",
       )}.`,
@@ -414,10 +652,10 @@ export function readChart(
     type = "bar";
   }
   if (type === "waterfall") readTotal(name, points, issues);
-  const scale = readScale(name, type, xKind, points, attrs, issues);
+  const scale = readScale(name, type, xKind, points, parsed, issues);
   return {
     type,
-    title: text(attrs.title),
+    title: text(props.title),
     x,
     xKind,
     series,
@@ -433,7 +671,7 @@ export function readChart(
       undefined,
       scale.log === "y" || scale.log === "both",
     ),
-    ...readFlags(name, type, attrs, issues),
+    ...readFlags(name, type, parsed, issues),
     ...scale,
   };
 }
@@ -449,11 +687,12 @@ function readScale(
   type: ChartType,
   xKind: XKind,
   points: { x: string; values: (number | undefined)[] }[],
-  attrs: ElementNode[1],
+  given: Given,
   issues: Issue[],
 ): { better?: "higher" | "lower"; unit?: string; log?: "x" | "y" | "both" } {
-  const better = text(attrs.better);
-  if (better && (type !== "heatmap" || (better !== "higher" && better !== "lower")))
+  const wrong = given.refused.has("better");
+  const better = wrong ? text(given.refused.get("better")) : given.props.better;
+  if (better !== undefined && (type !== "heatmap" || wrong))
     issues.push({
       rule: "comark/charts/invalid-better",
       message:
@@ -461,10 +700,10 @@ function readScale(
           ? `${name}: \`better="${better}"\` isn't a direction. Use \`better="higher"\` or \`better="lower"\`.`
           : `${name}: \`better\` colors a heatmap's cells from bad to good, and ${A[type]} has no cells. Remove it, or use \`type="heatmap"\`.`,
     });
-  const direction = better === "higher" ? "higher" : better === "lower" ? "lower" : undefined;
+  const direction = given.props.better;
   const rated: { better?: "higher" | "lower" } =
     type === "heatmap" && direction ? { better: direction } : {};
-  return { ...rated, ...readUnitAndLog(name, type, xKind, points, attrs, issues) };
+  return { ...rated, ...readUnitAndLog(name, type, xKind, points, given, issues) };
 }
 
 function readUnitAndLog(
@@ -472,23 +711,20 @@ function readUnitAndLog(
   type: ChartType,
   xKind: XKind,
   points: { x: string; values: (number | undefined)[] }[],
-  attrs: ElementNode[1],
+  given: Given,
   issues: Issue[],
 ): { unit?: string; log?: "x" | "y" | "both" } {
-  const unit = text(attrs.unit);
-  const raw = attrs.log ?? attrs[":log"];
-  if (raw === undefined) return unit ? { unit } : {};
-  const value = text(raw);
-  if (value === "false") return unit ? { unit } : {};
-  const asked = value === "" || value === "true" ? "y" : value;
+  const unit = text(given.props.unit);
+  const asked = given.props.log;
   const scale = (log: "x" | "y" | "both") => ({ ...(unit && { unit }), log });
-  if (asked !== "x" && asked !== "y" && asked !== "both") {
+  if (given.refused.has("log")) {
     issues.push({
       rule: "comark/charts/invalid-log",
-      message: `${name}: \`log="${value}"\` isn't an axis. Write \`log\` alone for the numbers' axis, \`log="x"\` for the x column's, or \`log="both"\`.`,
+      message: `${name}: \`log="${text(given.refused.get("log"))}"\` isn't an axis. Write \`log\` alone for the numbers' axis, \`log="x"\` for the x column's, or \`log="both"\`.`,
     });
     return unit ? { unit } : {};
   }
+  if (!asked) return unit ? { unit } : {};
   let log: "x" | "y" | "both" = asked;
   if (!LOGGED.has(type)) {
     issues.push({
@@ -563,12 +799,8 @@ function sumDecimals(values: number[]): number {
 }
 
 /** Reads a prop written alone, such as `{labels}`: true when it's on, and its problems when it has a value. */
-function readFlag(name: string, prop: string, attrs: ElementNode[1], issues: Issue[]) {
-  const raw = attrs[prop] ?? attrs[`:${prop}`];
-  if (raw === undefined) return false;
-  const value = text(raw);
-  if (value === "false") return false;
-  if (value === "" || value === "true") return true;
+function readFlag(name: string, prop: "labels" | "horizontal", given: Given, issues: Issue[]) {
+  if (!given.refused.has(prop)) return given.props[prop] === true;
   issues.push({
     rule: `comark/charts/invalid-${prop}`,
     message: `${name}: \`${prop}\` takes no value. Write \`${prop}\` alone, as in \`::chart{type="bar" ${prop}}\`.`,
@@ -589,12 +821,12 @@ const LABELED = new Set<ChartType>([
 ]);
 
 /** Reads `labels` and `horizontal`, each on the types that take it. */
-function readFlags(name: string, type: ChartType, attrs: ElementNode[1], issues: Issue[]) {
+function readFlags(name: string, type: ChartType, given: Given, issues: Issue[]) {
   const flags: { labels?: true; horizontal?: true } = {};
   // Bars print their numbers unless told not to with `labels=false`: a report's reader reads the number, not the axis.
-  const unset = attrs.labels === undefined && attrs[":labels"] === undefined;
-  if (unset && (type === "bar" || type === "stacked" || type === "heatmap")) flags.labels = true;
-  else if (readFlag(name, "labels", attrs, issues)) {
+  if (!given.has("labels") && (type === "bar" || type === "stacked" || type === "heatmap"))
+    flags.labels = true;
+  else if (readFlag(name, "labels", given, issues)) {
     if (LABELED.has(type)) flags.labels = true;
     else
       issues.push({
@@ -602,7 +834,7 @@ function readFlags(name: string, type: ChartType, attrs: ElementNode[1], issues:
         message: `${name}: \`labels\` prints each number on its bar, step, dot, or node, and ${A[type]} has none. Remove it, or use \`type="bar"\`.`,
       });
   }
-  if (readFlag(name, "horizontal", attrs, issues)) {
+  if (readFlag(name, "horizontal", given, issues)) {
     if (type === "bar" || type === "stacked") flags.horizontal = true;
     else
       issues.push({
@@ -624,7 +856,7 @@ function readMarks(
   name: string,
   type: ChartType,
   x: string,
-  annotations: ElementNode[],
+  annotations: MarkSource[],
   points: { x: string; blank: boolean[]; group?: string }[],
   series: string[],
   issues: Issue[],
@@ -635,16 +867,17 @@ function readMarks(
   let stamp = 1;
   for (const [index, child] of annotations.entries()) {
     const where = `${name}, annotation ${index + 1}`;
-    const found: Issue[] = [];
-    const markAttrs = child[1];
-    for (const key of Object.keys(markAttrs))
-      if (key !== "$" && !MARK_PROPS.has(key))
-        found.push({
-          rule: "comark/charts/unknown-prop",
-          message: `${code(key)} isn't a prop of an annotation in a chart. Point at a row with \`at\`, and ${groups ? "its group" : "a column"} with \`series\`${groups ? "" : ', or cross the plot with `mark="line"` at a number with `value`'}.`,
-        });
+    const markAttrs = child.props;
+    const found: Issue[] = child.found.map((problem) =>
+      problem.rule !== "comark/charts/unknown-prop"
+        ? problem
+        : {
+            rule: problem.rule,
+            message: `${code(problem.message)} isn't a prop of an annotation in a chart. Point at a row with \`at\`, and ${groups ? "its group" : "a column"} with \`series\`${groups ? "" : ', or cross the plot with `mark="line"` at a number with `value`'}.`,
+          },
+    );
     const markProblems: Parameters<typeof readMark>[2] = [];
-    const mark = readMark(child, markAttrs, markProblems);
+    const mark = readMark(child.node, markAttrs, markProblems);
     found.push(...markProblems);
     const at = text(markAttrs.at);
     const seriesName = text(markAttrs.series);
@@ -788,12 +1021,12 @@ function readDate(cell: string) {
  */
 function readGantt(
   name: string,
-  attrs: ElementNode[1],
+  title: string,
   columns: string[],
   cells: string[][],
   x: string,
   named: string[] | undefined,
-  annotations: ElementNode[],
+  annotations: MarkSource[],
   issues: Issue[],
 ): Chart | undefined {
   const cellsOf = (column: string) => cells.flatMap((row) => row[columns.indexOf(column)] || []);
@@ -904,7 +1137,7 @@ function readGantt(
   if (!points.some(({ values: [start, end] }) => start !== undefined && end !== undefined)) return;
   return {
     type: "gantt",
-    title: text(attrs.title),
+    title,
     x,
     xKind: "name",
     series: span,
@@ -925,12 +1158,12 @@ function readGantt(
  */
 function readFlow(
   name: string,
-  attrs: ElementNode[1],
+  title: string,
   columns: string[],
   cells: string[][],
   x: string,
   named: string[] | undefined,
-  annotations: ElementNode[],
+  annotations: MarkSource[],
   issues: Issue[],
 ): FlowChart | undefined {
   const cellsOf = (column: string) => cells.flatMap((row) => row[columns.indexOf(column)] || []);
@@ -1049,7 +1282,7 @@ function readFlow(
   if (!flows.length) return;
   return {
     type: "sankey",
-    title: text(attrs.title),
+    title,
     from: x,
     to,
     amount,
@@ -1082,107 +1315,20 @@ function collect(value: unknown, key: string, found: string[] = []): string[] {
   return found;
 }
 
-function readSpec(
-  name: string,
-  attrs: ElementNode[1],
-  table: ElementNode,
-  pre: ElementNode,
-  others: number,
-  annotations: number,
-  issues: Issue[],
-): SpecChart | undefined {
-  for (const key of Object.keys(attrs))
-    if (key !== "$" && key !== "title" && key !== "description" && key !== "class" && key !== "id")
-      issues.push({
-        rule: "comark/charts/spec-with-props",
-        message: `${name}: ${code(key)} doesn't apply to a chart drawn from a Vega-Lite spec. Name the columns in the spec's \`encoding\` instead.`,
-      });
-  if (annotations)
-    issues.push({
-      rule: "comark/charts/spec-with-annotations",
-      message: `${name}: annotations mark charts comark-charts lays out, not one drawn from a Vega-Lite spec. Remove them, or draw the note with a \`text\` or \`rule\` layer in the spec.`,
-    });
-  if (others > annotations)
-    issues.push({
-      rule: "comark/charts/content-dropped",
-      message: `${name} drops everything inside it but its table and its Vega-Lite spec. Name the chart with \`title\`, say what to read in it with \`description\`, and write other text outside the block.`,
-    });
-  let spec: unknown;
-  try {
-    spec = JSON.parse(textContent(pre));
-  } catch (error) {
-    issues.push({
-      rule: "comark/charts/invalid-spec-json",
-      message: `${name}: its Vega-Lite spec isn't valid JSON (${errorText(error)}). Fix it, or remove the \`vega-lite\` block to let comark-charts choose the chart.`,
-    });
-    return;
-  }
-  if (!(spec instanceof Object) || Array.isArray(spec)) {
-    issues.push({
-      rule: "comark/charts/invalid-spec-json",
-      message: `${name}: its Vega-Lite spec must be one JSON object, such as \`{"mark": "bar", "encoding": {...}}\`.`,
-    });
-    return;
-  }
-  const head = elements(table, "thead")[0];
-  const body = elements(table, "tbody")[0];
-  const columns = (head ? elements(head, "tr").flatMap((row) => elements(row, "th")) : []).map(
-    (cell) => textContent(cell).trim(),
-  );
-  const rows = (body ? elements(body, "tr") : []).map((row) =>
-    elements(row, "td").map((cell) => textContent(cell).trim()),
-  );
-  const unnamed = columns.findIndex((column) => !column);
-  const repeated = columns.find((column, index) => columns.indexOf(column) !== index);
-  if (unnamed !== -1 || repeated || !rows.length) {
-    issues.push(
-      unnamed !== -1
-        ? {
-            rule: "comark/charts/unnamed-column",
-            message: `${name}: column ${unnamed + 1} of its table has no header. Name it, since the spec reads columns by name.`,
-          }
-        : repeated
-          ? {
-              rule: "comark/charts/duplicate-column",
-              message: `${name}: its table has two columns named ${code(repeated)}. Give each column its own name.`,
-            }
-          : {
-              rule: "comark/charts/empty-table",
-              message: `${name}: its table has no rows. Add one row per data point; the spec draws the table.`,
-            },
-    );
-    return;
-  }
-  if ("data" in spec)
-    issues.push({
-      rule: "comark/charts/spec-with-data",
-      message: `${name}: its Vega-Lite spec has \`data\`, but a chart's data is its table, so the table replaces it. Remove \`data\` from the spec.`,
-    });
-  // Fields made by transforms, such as a fold's `key` and `value`, are as real as the table's.
-  const made = new Set([
-    ...collect(spec, "as"),
-    ...(collect(spec, "fold").length ? ["key", "value"] : []),
-  ]);
-  // A dot or a bracket reaches into nested data, which a table has none of, so only plain names are checked.
-  const unknown = [...new Set(collect(spec, "field"))].filter(
-    (field) => !columns.includes(field) && !made.has(field) && !/[.[\\]/.test(field),
-  );
-  if (unknown.length)
-    issues.push({
-      rule: "comark/charts/unknown-spec-field",
-      message: `${name}: its Vega-Lite spec reads ${unknown.length > 1 ? "fields" : "field"} ${list(unknown.map(code))}, but its table has ${list(columns.map(code))}. Use the table's headers as field names.`,
-    });
-  // SAFETY: JSON.parse returned an object that isn't an array, so its keys are strings.
-  const rest = { ...(spec as Record<string, unknown>) };
+/** A chart drawn from a Vega-Lite spec, once its schema found nothing that stops it. */
+function readSpec({ title, data, spec }: NonNullable<Parsed["spec"]>): SpecChart | undefined {
+  const object = spec && specOf(spec.value).object;
+  if (!data || !object) return;
+  const rest = { ...object };
   delete rest.data;
   return {
     type: "vega-lite",
-    title: text(attrs.title),
-    columns,
-    values: rows.map((row) =>
+    title: text(title),
+    columns: data.headers,
+    values: data.rows.map((row) =>
       Object.fromEntries(
-        columns.map((column, index) => {
-          const cell = row[index] ?? "";
+        data.headers.map((column) => {
+          const cell = row.rest[column] ?? "";
           return [column, cell ? (readNumber(cell) ?? cell) : null];
         }),
       ),

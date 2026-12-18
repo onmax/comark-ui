@@ -68,6 +68,7 @@
     "comark-zoom": "workspace:*",
     "d3-sankey": "catalog:",
     "flint-chart": "catalog:",
+    "markshape": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "svelte": "catalog:",
