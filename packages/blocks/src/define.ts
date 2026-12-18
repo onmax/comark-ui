@@ -111,7 +111,7 @@ function check(
   const parts = [...block.headings, ...block.paragraphs, ...block.lists, ...block.quotes];
   for (const [name, fragment] of Object.entries(schema.fragments)) {
     if (!SLOTS.has(fragment.type)) continue;
-    const [node] = m.nodesOf(result.output as object, name);
+    const [node] = m.nodesOf(result.output as Record<string, unknown>, name);
     const source = node && sourceOf(node);
     const part = parts.find((part) => part.node === source);
     if (part) block.slot(name, part, unwrap[name] ?? fragment.type === "heading");
