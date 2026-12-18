@@ -53,7 +53,7 @@ export const readNumber = (cell: string): number | undefined =>
 
 const format = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 12 });
 
-function kindOf(values: string[]): XKind {
+export function kindOf(values: string[]): XKind {
   for (const [kind, pattern] of KINDS)
     if (values.every((value) => pattern.test(value))) return kind;
   return values.every((value) => readNumber(value) !== undefined) ? "number" : "name";
@@ -127,7 +127,8 @@ const drawnShape = {
     unit: m.optional(m.string()),
     // `log` alone is the numbers' axis.
     log: m.optional(m.flag(m.picklist(["x", "y", "both"]))),
-    better: m.optional(m.picklist(["higher", "lower"])),
+    // A direction on a heatmap; the `invalid-better` rules say which, since any other chart has no cells to color.
+    better: m.optional(m.string()),
     labels: m.optional(m.boolean()),
     horizontal: m.optional(m.boolean()),
   },
@@ -139,9 +140,8 @@ export type Drawn = m.InferOutput<ReturnType<typeof m.block<"chart", typeof draw
 
 /** One rule of a chart: an issue per sentence it finds. */
 type Find<I> = (chart: I) => string | string[] | false | undefined;
-const found = <I>(find: Find<I>, chart: I) => [find(chart) || []].flat().map((fix) => ({ fix }));
-const rule = (id: string, find: Find<Drawn>) =>
-  m.custom<Drawn>((chart) => found(find, chart), "", { id });
+const rule = <I = Drawn>(id: string, find: Find<I>) =>
+  m.custom<I>((chart) => [find(chart) || []].flat().map((fix) => ({ fix })), "", { id });
 /** A rule of the charts with an x column and columns of numbers: every type but a gantt and a sankey. */
 const plain = (id: string, find: Find<Drawn>) =>
   rule(id, (chart) => chart.type !== "gantt" && chart.type !== "sankey" && find(chart));
@@ -299,6 +299,9 @@ const LABELED = new Set<ChartType>([
   "gantt",
   "sankey",
 ]);
+/** Which end of a heatmap's numbers is good, from `better`. */
+export const betterOf = ({ better }: Drawn) =>
+  better === "higher" || better === "lower" ? better : undefined;
 const sideways = (type: ChartType) => type === "bar" || type === "stacked";
 /** Whether a chart prints its numbers and runs sideways. Bars print them unless told not to with `labels=false`. */
 export function flagsOf(chart: Drawn): { labels?: true; horizontal?: true } {
@@ -313,19 +316,13 @@ export function flagsOf(chart: Drawn): { labels?: true; horizontal?: true } {
   };
 }
 
-type Told = [kind: string, sentence: string];
-/** One check per rule of a walk over a chart's rows, since a check gives every issue it returns its one `id`. */
-const walk = (ids: string[], find: (chart: Drawn) => [...Told, path?: (string | number)[]][]) =>
-  ids.map((id) =>
-    m.custom<Drawn>(
-      (chart) =>
-        find(chart)
-          .filter(([kind]) => kind === id)
-          .map(([, fix, path]) => ({ fix, path })),
-      "",
-      { id },
-    ),
-  );
+type Told = [id: string, fix: string];
+/** One check for a walk over a chart's rows or annotations: each sentence is an issue under its own rule, in the order found. */
+const walk = (find: (chart: Drawn) => [...Told, path?: (string | number)[]][]) =>
+  m.custom<Drawn>((chart) => find(chart).map(([id, fix, path]) => ({ id, fix, path })), "");
+// A column is of one kind when most of its cells are, so a typo in one is reported rather than taking the column.
+const mostly = (cells: string[], is: (cell: string) => boolean) =>
+  cells.filter(is).length * 2 >= cells.length;
 
 const dated = (cell: string) => KINDS.some(([, pattern]) => pattern.test(cell));
 
@@ -350,14 +347,8 @@ export function ganttOf(chart: Drawn) {
   const { headers, rows } = chart.data;
   const named = chart.y ? namedOf(chart) : undefined;
   const cellsOf = (column: string) => rows.flatMap(({ rest }) => rest[column] || []);
-  // A column is of times when most of its cells are, so a typo in one is reported rather than taking the column.
-  const times = (column: string) => {
-    const filled = cellsOf(column);
-    return (
-      filled.filter((cell) => readNumber(cell) !== undefined || dated(cell)).length * 2 >=
-      filled.length
-    );
-  };
+  const times = (column: string) =>
+    mostly(cellsOf(column), (cell) => readNumber(cell) !== undefined || dated(cell));
   const others = headers.filter((column) => column !== xOf(chart) && !named?.includes(column));
   const span = named ?? others.filter(times);
   // Numbers and dates left out of `y`, such as a duration, are left out of the chart too.
@@ -388,14 +379,6 @@ export function ganttOf(chart: Drawn) {
   return { named, span, names, start, end, group, scale, rows: bars };
 }
 
-const GANTT = [
-  "start-and-end",
-  "too-many-groups",
-  "missing-x",
-  "non-numeric-value",
-  "end-before-start",
-  "duplicate-x",
-];
 function ganttTold(chart: Drawn): Told[] {
   const { named, span, names, start, end, group, scale, rows } = ganttOf(chart);
   const x = code(xOf(chart));
@@ -447,15 +430,6 @@ function ganttTold(chart: Drawn): Told[] {
   return told;
 }
 
-const FLOW = [
-  "flow-columns",
-  "missing-x",
-  "non-numeric-value",
-  "invalid-flow",
-  "duplicate-x",
-  "flow-cycle",
-  "flow-imbalance",
-];
 /**
  * A sankey's table: a row per flow, from the node in `x` to the node in the next column of names, as wide as the
  * column of numbers `y` names, or the first one. It has no flows when there is nothing it can draw.
@@ -464,11 +438,11 @@ export function flowOf(chart: Drawn) {
   const { headers, rows } = chart.data;
   const x = xOf(chart);
   const named = chart.y ? namedOf(chart) : undefined;
-  // A column is of numbers when most of its cells are, so a typo in one is reported rather than taking the column.
-  const numeric = (column: string) => {
-    const filled = rows.flatMap(({ rest }) => rest[column] || []);
-    return filled.filter((cell) => readNumber(cell) !== undefined).length * 2 >= filled.length;
-  };
+  const numeric = (column: string) =>
+    mostly(
+      rows.flatMap(({ rest }) => rest[column] || []),
+      (cell) => readNumber(cell) !== undefined,
+    );
   const others = headers.filter((column) => column !== x);
   const to = others.find((column) => !named?.includes(column) && !numeric(column)) ?? "";
   const [amount = "", ...more] = named ?? others.filter(numeric).slice(0, 1);
@@ -607,7 +581,6 @@ export function targetsOf(chart: Drawn):
   };
 }
 
-const MARKS = ["invalid-line", "invalid-at", "unknown-series", "marks-empty-cell"];
 const AXIS = new Set<ChartType>(["pie", "heatmap", "gantt", "sankey"]);
 /** Where one annotation sits: the row it names, or for a `line` the number it crosses the value axis at. */
 export function placeOf(
@@ -729,45 +702,44 @@ export const ChartBlock = m.block(
         props: { title: m.optional(m.string(), ""), description: m.optional(m.string()) },
         fragments: { data, spec: m.code({ lang: "vega-lite" }), extra: m.rest() },
       },
-      m.custom(
-        ({ extra }) => !extra.some(isAnnotation),
-        "annotations mark charts comark-charts lays out, not one drawn from a Vega-Lite spec. Remove them, or draw the note with a `text` or `rule` layer in the spec.",
-        { id: "spec-with-annotations" },
+      rule(
+        "spec-with-annotations",
+        ({ extra }) =>
+          extra.some(isAnnotation) &&
+          "annotations mark charts comark-charts lays out, not one drawn from a Vega-Lite spec. Remove them, or draw the note with a `text` or `rule` layer in the spec.",
       ),
-      m.custom(
-        ({ extra }) => extra.every(isAnnotation),
-        "drops everything inside it but its table and its Vega-Lite spec. Name the chart with `title`, say what to read in it with `description`, and write other text outside the block.",
-        { id: "content-dropped" },
+      rule(
+        "content-dropped",
+        ({ extra }) =>
+          !extra.every(isAnnotation) &&
+          "drops everything inside it but its table and its Vega-Lite spec. Name the chart with `title`, say what to read in it with `description`, and write other text outside the block.",
       ),
-      m.custom(
-        ({ spec }) => specOf(spec.value).error === undefined,
+      rule("invalid-spec-json", ({ spec }) => {
+        const { object, error } = specOf(spec.value);
+        return error === undefined
+          ? !object &&
+              'its Vega-Lite spec must be one JSON object, such as `{"mark": "bar", "encoding": {...}}`.'
+          : `its Vega-Lite spec isn't valid JSON (${error}). Fix it, or remove the \`vega-lite\` block to let comark-charts choose the chart.`;
+      }),
+      rule(
+        "empty-table",
+        ({ data }) =>
+          !data.rows.length &&
+          "its table has no rows. Add one row per data point; the spec draws the table.",
+      ),
+      rule(
+        "spec-with-data",
         ({ spec }) =>
-          `its Vega-Lite spec isn't valid JSON (${specOf(spec.value).error}). Fix it, or remove the \`vega-lite\` block to let comark-charts choose the chart.`,
-        { id: "invalid-spec-json" },
+          "data" in (specOf(spec.value).object ?? {}) &&
+          "its Vega-Lite spec has `data`, but a chart's data is its table, so the table replaces it. Remove `data` from the spec.",
       ),
-      m.custom(
-        ({ spec }) => !!specOf(spec.value).object || specOf(spec.value).error !== undefined,
-        'its Vega-Lite spec must be one JSON object, such as `{"mark": "bar", "encoding": {...}}`.',
-        { id: "invalid-spec-json" },
-      ),
-      m.custom(
-        ({ data }) => data.rows.length > 0,
-        "its table has no rows. Add one row per data point; the spec draws the table.",
-        { id: "empty-table" },
-      ),
-      m.custom(
-        ({ spec }) => !("data" in (specOf(spec.value).object ?? {})),
-        "its Vega-Lite spec has `data`, but a chart's data is its table, so the table replaces it. Remove `data` from the spec.",
-        { id: "spec-with-data" },
-      ),
-      m.custom(
-        ({ spec, data }) => !unknownFields(spec.value, data.headers).length,
-        ({ spec, data }) => {
-          const unknown = unknownFields(spec.value, data.headers);
-          return `its Vega-Lite spec reads ${unknown.length > 1 ? "fields" : "field"} ${known(unknown)}, but its table has ${known(data.headers)}. Use the table's headers as field names.`;
-        },
-        { id: "unknown-spec-field" },
-      ),
+      rule("unknown-spec-field", ({ spec, data }) => {
+        const unknown = unknownFields(spec.value, data.headers);
+        return (
+          unknown.length > 0 &&
+          `its Vega-Lite spec reads ${unknown.length > 1 ? "fields" : "field"} ${known(unknown)}, but its table has ${known(data.headers)}. Use the table's headers as field names.`
+        );
+      }),
     ),
     m.pipe(
       drawnShape,
@@ -846,14 +818,16 @@ export const ChartBlock = m.block(
             `${A[chart.type]} prints its own amounts, so \`${prop}\` changes nothing. Remove it, and put the unit in the header, such as \`amount ($)\`.`,
         ),
       ),
-      ...walk(GANTT, (chart) => (chart.type === "gantt" ? ganttTold(chart) : [])),
-      ...walk(FLOW, (chart) => (chart.type === "sankey" ? flowOf(chart).told : [])),
+      walk((chart) => (chart.type === "gantt" ? ganttTold(chart) : [])),
+      walk((chart) => (chart.type === "sankey" ? flowOf(chart).told : [])),
       plain(
         "invalid-better",
         (chart) =>
           chart.better &&
-          typeOf(chart) !== "heatmap" &&
-          `\`better\` colors a heatmap's cells from bad to good, and ${A[typeOf(chart)]} has no cells. Remove it, or use \`type="heatmap"\`.`,
+          (typeOf(chart) !== "heatmap"
+            ? `\`better\` colors a heatmap's cells from bad to good, and ${A[typeOf(chart)]} has no cells. Remove it, or use \`type="heatmap"\`.`
+            : betterOf(chart) === undefined &&
+              `\`better="${chart.better}"\` isn't a direction. Use \`better="higher"\` or \`better="lower"\`.`),
       ),
       plain("invalid-log", (chart) => logOf(chart).problems),
       rule(
@@ -873,12 +847,10 @@ export const ChartBlock = m.block(
             : `\`horizontal\` turns bars sideways, and ${A[type]} has no bars to turn. Remove it, or use \`type="bar"\`.`)
         );
       }),
-      ...walk(MARKS, marksTold),
+      walk(marksTold),
     ),
   ]),
 );
-
-export { kindOf };
 
 /** Whether a chart is one comark-charts lays out and its table was read. */
 export const isDrawn = (output: Partial<m.InferOutput<typeof ChartBlock>>): output is Drawn =>

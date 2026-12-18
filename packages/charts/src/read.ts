@@ -7,6 +7,7 @@ import type { Data } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 import type { ChartType, Drawn, XKind } from "./schema.ts";
 import {
+  betterOf,
   ChartBlock,
   code,
   flagsOf,
@@ -137,10 +138,6 @@ const INVALID: Record<string, (value: string) => [kind: string, sentence: string
     "invalid-log",
     `\`log="${value}"\` isn't an axis. Write \`log\` alone for the numbers' axis, \`log="x"\` for the x column's, or \`log="both"\`.`,
   ],
-  better: (value) => [
-    "invalid-better",
-    `\`better="${value}"\` isn't a direction. Use \`better="higher"\` or \`better="lower"\`.`,
-  ],
   labels: () => ["invalid-labels", alone("labels")],
   horizontal: () => ["invalid-horizontal", alone("horizontal")],
 };
@@ -206,10 +203,17 @@ export function readChart(
   block.unbound = Object.fromEntries(
     Object.entries(block.unbound ?? {}).filter(([, path]) => !later(path)),
   );
-  const { output, issues: found } = m.safeParse(ChartBlock, block);
-  const said = found
-    .filter((issue) => issue.path[0] !== "marks")
-    .map((issue) => told(issue, "spec" in output));
+  const { output, issues: all } = m.safeParse(ChartBlock, block);
+  const refused = (prop: string) => (issue: m.Issue) =>
+    issue.code === "prop-invalid" && issue.path[0] === prop;
+  // `log="false"` is a chart with no log scale, as `labels="false"` is one that prints no numbers.
+  const found = all.filter((issue) => !refused("log")(issue) || text(issue.received) !== "false");
+  const unknown = (issue: m.Issue) => issue.code === "prop-unknown";
+  const own = found.filter((issue) => issue.path[0] !== "marks");
+  // A prop a chart doesn't take is told first, as it is the first thing written.
+  const said = [...own.filter(unknown), ...own.filter((issue) => !unknown(issue))].map((issue) =>
+    told(issue, "spec" in output),
+  );
   const stop = said.findIndex(([kind]) => STOPS.has(kind));
   issues.push(
     ...(stop === -1 ? said : said.slice(0, stop + 1)).map(([kind, sentence]) => ({
@@ -224,7 +228,8 @@ export function readChart(
   const title = text(output.title);
   const x = xOf(output);
   const marks = readMarks(name, output, found, issues);
-  const flags = flagsOf(output);
+  // A `labels` with a value it can't take prints no numbers, as `labels=false` does.
+  const flags = flagsOf(found.some(refused("labels")) ? { ...output, labels: false } : output);
   if (type === "sankey") {
     const { to, amount, nodes, flows } = flowOf(output);
     return flows.length
@@ -270,7 +275,7 @@ export function readChart(
     rows: points.map((row) => ({ x: row.x, values: row.values.slice(0, series.length) })),
     marks,
     ...flags,
-    ...(type === "heatmap" && output.better && { better: output.better }),
+    ...(type === "heatmap" && betterOf(output) && { better: betterOf(output) }),
     ...(output.unit && { unit: output.unit }),
     ...(log && { log }),
   };
