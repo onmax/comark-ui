@@ -1,5 +1,6 @@
 import type { ElementNode, Node } from "comark";
-import { lines, pair, MAX_CELLS, type DiffRow, type Issue } from "./read.ts";
+import { lines, pair, MAX_CELLS, type DiffRow } from "./read.ts";
+import type { Issue } from "./schema.ts";
 import { isGenerated, languageOf, readUnified, type FileStatus } from "./unified.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";

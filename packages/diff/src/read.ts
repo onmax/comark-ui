@@ -1,9 +1,9 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import * as m from "markshape";
-import { comark, sourceOf } from "markshape/comark";
+import { sourceOf } from "markshape/comark";
+import { fileOf, parse } from "./schema.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
-import { rule, ruled } from "../../../shared/rules.ts";
 import { text } from "../../../shared/text.ts";
 import type { Data } from "../../../shared/props.ts";
 
@@ -27,185 +27,6 @@ export interface Diff {
   code: { class?: string; style?: string };
 }
 
-/** One problem: the comark-linter rule it falls under, and the sentence that names its block and the fix. */
-export type Issue = { rule: `comark/diff/${string}`; message: string };
-
-// Only the renderer's `data` and the parent's `props` are unknown while parsing; frontmatter and meta are already here.
-const later = (path: string) => /^(?:data|props)(?:\.|$)/.test(path);
-// Quotes what an author wrote, so a quote inside it can't blur where the name ends.
-const quote = (value: string) => JSON.stringify(value);
-
-// A suggested change is a few lines around the edit; past this it stops being reviewable.
-const MAX_DIFF_LINES = 200;
-
-type Code = m.InferOutput<ReturnType<typeof m.code>>;
-type Side = { before?: Code; after?: Code };
-const languages = ({ before, after }: Side) => [before?.lang ?? "", after?.lang ?? ""] as const;
-// Agents used to suggesting changes in review comments often paste a unified diff, which this would show as one
-// added or removed file and then report the wrong fix.
-const unified = (diff: Side) => languages(diff).some((lang) => /^(?:diff|patch)$/i.test(lang));
-const isCode = (node: m.Node) => node.type === "code";
-// A newline at the end leaves an empty line after it, which the code block doesn't show either.
-const shown = (code?: Code) => code?.value.replace(/\n$/, "") ?? "";
-const lineCount = (code?: Code) => (shown(code) ? shown(code).split("\n").length : 0);
-const tooLong = (side: "before" | "after") =>
-  rule<Side>(
-    "too-many-lines",
-    (diff) => lineCount(diff[side]) <= MAX_DIFF_LINES,
-    (diff) =>
-      `the ${side} block has ${lineCount(diff[side])} lines. Keep only the lines around the change, at most ${MAX_DIFF_LINES}.`,
-  );
-const said = (lang: string) => (lang ? `is ${quote(lang)}` : "has no language");
-
-/**
- * The shape of a `::diff`: its props, the two code blocks it holds, and what must hold between them. Both blocks are
- * optional so the checks still run on a diff with one, which is how a pasted unified diff arrives.
- */
-export const DiffBlock = m.pipe(
-  m.block("diff", {
-    description:
-      "A change to one file: the old lines in the first code block and the new lines in the second, both in the file's language.",
-    props: {
-      file: m.optional(m.string()),
-      line: m.optional(m.number()),
-      label: m.optional(m.string()),
-    },
-    fragments: { before: m.optional(m.code()), after: m.optional(m.code()), extra: m.rest() },
-  }),
-  rule(
-    "stray-content",
-    ({ extra }) => extra.every(isCode),
-    ({ extra }) => {
-      const found = extra
-        .filter((node) => !isCode(node))
-        .map((node) => (node.type === "paragraph" ? "text" : `\`${node.type}\``));
-      return `only two code blocks can go inside a diff (found ${[...new Set(found)].join(", ")}). Put explanations above or below it.`;
-    },
-  ),
-  rule(
-    "unified-diff",
-    (diff) => !unified(diff),
-    "a ```diff block is a unified diff, and `::diff` draws the diff itself. Write the old lines in the first block and the new lines in the second, each in the file's language, like ```ts.",
-  ),
-  rule(
-    "block-count",
-    (diff) => unified(diff) || (diff.after !== undefined && !diff.extra.some(isCode)),
-    ({ before, after, extra }) => {
-      const count = [before, after].filter(Boolean).length + extra.filter(isCode).length;
-      return `needs exactly two code blocks, before and after (got ${count}). ${count < 2 ? "Add the missing one; leave it empty for a file that's added or deleted" : "Put the rest in another diff"}.`;
-    },
-  ),
-  rule(
-    "invalid-line",
-    ({ line }) => line === undefined || (Number.isInteger(line) && line >= 1),
-    ({ line }) => invalidLine(line),
-    { path: ["line"] },
-  ),
-  rule(
-    "missing-file",
-    (diff) => !diff.before || fileOf(diff) !== "",
-    ({ before }) =>
-      `name the file in the first block (\`\`\`${before?.lang || "ts"} [src/a.ts]) or with file="src/a.ts".`,
-    { path: ["file"] },
-  ),
-  rule(
-    "file-mismatch",
-    ({ before, after }) =>
-      !before?.filename || !after?.filename || before.filename === after.filename,
-    ({ before, after }) =>
-      `the before block names ${quote(before?.filename ?? "")} and the after block ${quote(after?.filename ?? "")}. A diff shows one file; split the other into its own diff.`,
-  ),
-  rule(
-    "language-mismatch",
-    (diff) => unified(diff) || !diff.after || languages(diff)[0] === languages(diff)[1],
-    (diff) => {
-      const [before, after] = languages(diff);
-      return `the before block ${said(before)} and the after block ${said(after)}. Give both the same language, like \`\`\`${before || after}.`;
-    },
-  ),
-  tooLong("before"),
-  tooLong("after"),
-  rule(
-    "no-change",
-    ({ before, after, extra }) =>
-      !before || !after || extra.some(isCode) || shown(before) !== shown(after),
-    "before and after are the same, so there's no change to show. Edit the after block, or remove the diff.",
-  ),
-);
-type DiffData = Partial<m.InferOutput<typeof DiffBlock>>;
-
-const invalidLine = (line: unknown) =>
-  `\`line\` must be the file's line number for the first line, a whole number from 1 (got ${quote(String(line))}).`;
-// The `file` prop wins over the blocks' own names, and the first block's over the second's.
-const fileOf = (diff: Side & { file?: string }): string =>
-  text(diff.file) || text(diff.before?.filename);
-
-// Names an author is likely to guess, and what to write instead.
-const HINTS = new Map([
-  ["title", "Did you mean `label`?"],
-  ["filename", "Did you mean `file`?"],
-  ["start", "Did you mean `line`?"],
-  ["lang", "Set the language on both code blocks, like ```ts."],
-  ["language", "Set the language on both code blocks, like ```ts."],
-]);
-const adapter = comark();
-
-interface Parsed {
-  diff: DiffData;
-  issues: m.Issue[];
-  /** The Comark `pre` of each code block, which holds Shiki's lines. */
-  pres: ElementNode[];
-  /** The props bound to data only the renderer has, which nothing can check while parsing. */
-  later: string[];
-}
-
-function parse(node: ElementNode, data: Data): Parsed {
-  const block = adapter.from(node, { data: { ...data } });
-  const unbound = Object.entries(block.unbound ?? {});
-  const result = m.safeParse(DiffBlock, {
-    ...block,
-    unbound: Object.fromEntries(unbound.filter(([, path]) => !later(path))),
-  });
-  return {
-    diff: result.output,
-    issues: result.issues,
-    pres: block.children.filter(isCode).flatMap((code) => {
-      const pre = sourceOf(code);
-      return pre && isElement(pre) ? [pre] : [];
-    }),
-    later: unbound.flatMap(([key, path]) => (later(path) ? [key] : [])),
-  };
-}
-
-// markshape names a block by its heading or `title` and this package by its file, so each sentence is this
-// package's own, built from the parts of the issue.
-function report({ issues, later }: Parsed, where: string): Issue[] {
-  const found: Issue[] = [];
-  const push = (kind: string, sentence: string) =>
-    found.push({ rule: `comark/diff/${kind}`, message: `${where}: ${sentence}` });
-  for (const issue of issues) {
-    const key = String(issue.path[0]);
-    if (issue.code === "custom") {
-      const [kind, sentence] = ruled(issue);
-      if (kind !== "missing-file" || !later.includes("file")) push(kind, sentence);
-    } else if (issue.code === "prop-unknown") {
-      const hint =
-        HINTS.get(key.toLowerCase()) ??
-        (issue.fix?.startsWith("Did you mean") ? issue.fix : undefined);
-      push(
-        "unknown-prop",
-        `\`${key}\` isn't a prop of \`::diff\`.${hint ? ` ${hint}` : ""} Valid props: ${Object.keys(DiffBlock.props).join(", ")}.`,
-      );
-    } else if (issue.code === "prop-unbound")
-      push(
-        "undefined-binding",
-        `\`:${key}\` points at ${String(issue.received)}, which is undefined. Fix the path or set \`${key}\` directly.`,
-      );
-    else if (key === "line") push("invalid-line", invalidLine(issue.received));
-    else push("invalid-prop", `\`${key}\`: ${issue.problem} ${issue.fix ?? ""}`.trim());
-  }
-  return found;
-}
 // Line matching and every word pair share this budget; after it runs out, changes stay whole lines.
 export const MAX_CELLS = 4_000_000;
 type Budget = { cells: number };
@@ -385,16 +206,18 @@ export function pair(before: DiffRow, after: DiffRow, budget: Budget) {
 }
 /** Reads a `::diff` node: two fenced code blocks, before and after, as the rows of a suggested change. */
 export function readDiff(node: ElementNode, data: Data): Diff {
-  const { diff, pres } = parse(node, data);
-  const [first, second] = pres;
+  const { output: diff } = parse(node, data);
+  // The Comark `pre` of each code block, which holds Shiki's lines.
+  const [first, second] = (["before", "after"] as const).map((side) =>
+    m.nodesOf(diff, side).map(sourceOf).find(isElement),
+  );
   const old = first ? lines(first) : [];
   const next = second ? lines(second) : [];
   const { line } = diff;
-  const whole = line !== undefined && Number.isInteger(line) && line >= 1 ? line : undefined;
   const budget: Budget = { cells: MAX_CELLS };
   const steps = lcs(old.map(lineText), next.map(lineText), budget);
   const rows: DiffRow[] = [];
-  const at = (n: number) => (whole === undefined ? undefined : whole + n);
+  const at = (n: number) => (line === undefined ? undefined : line + n);
   const litBefore = new Set(diff.before?.highlights);
   const litAfter = new Set(diff.after?.highlights);
   let removed: DiffRow[] = [];
@@ -437,32 +260,8 @@ export function readDiff(node: ElementNode, data: Data): Diff {
   return {
     file: fileOf(diff),
     label: text(diff.label) || undefined,
-    line: whole,
+    line,
     rows,
     code: { class: text(code.class) || undefined, style: text(code.style) || undefined },
   };
-}
-/** Every problem in a document's diffs, wherever they sit. */
-export function check(nodes: Node[], data: Data): Issue[] {
-  const diffs: Parsed[] = [];
-  const walk = (list: Node[]) => {
-    for (const node of list) {
-      if (!isElement(node)) continue;
-      if (node[0] === "diff") diffs.push(parse(node, data));
-      else walk(childrenOf(node));
-    }
-  };
-  walk(nodes);
-  // A diff is named by its file, the way a review names a suggestion, and by its position when that's not enough.
-  const files = diffs.map(({ diff }) => fileOf(diff));
-  return diffs.flatMap((parsed, index) => {
-    const file = files[index]!;
-    const name =
-      file && files.indexOf(file) === files.lastIndexOf(file)
-        ? `diff ${quote(file)}`
-        : diffs.length === 1
-          ? "diff"
-          : `diff ${index + 1}${file ? ` (${quote(file)})` : ""}`;
-    return report(parsed, name);
-  });
 }

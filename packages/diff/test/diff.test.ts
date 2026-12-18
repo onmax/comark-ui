@@ -345,6 +345,17 @@ describe("::diff", () => {
     ]);
   });
 
+  it("reports a prop it can't read, and one bound to data that's missing", async () => {
+    const { issues, html } = await run(diff("a", "b", '{label :line="page.line"}'));
+    expect(issues).toEqual([
+      'diff "src/a.ts": `:line` points at page.line, which is undefined. Fix the path or set `line` directly.',
+      'diff "src/a.ts": `label`: it has no value. Write one after it.',
+    ]);
+    expect(html).not.toContain("cd-label");
+    const document = await parseMarkdown(diff("a", "b", "{label}"), { plugins: [diffPlugin()] });
+    expect(Object.values(document.meta.issueRules)).toEqual(["comark/diff/invalid-prop"]);
+  });
+
   it("tells diffs of the same file apart by position", async () => {
     const { issues } = await run(
       `${diff("a", "a")}\n${diff("b", "c")}\n${diff("d", "d", "", "ts [b.ts]")}`,
