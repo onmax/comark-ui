@@ -4,7 +4,9 @@ import { expect, expectTypeOf, it } from "vite-plus/test";
 import { defineBlocks, readBlock, readComponentProp, writeComponentProp } from "../src/index.ts";
 
 const hasLink = (nodes: m.Nodes): boolean =>
-  nodes.some((node) => node.type === "link" || hasLink(node.children ?? []));
+  nodes.some(
+    (node) => typeof node !== "string" && (node[0] === "a" || hasLink(node.slice(2) as m.Node[])),
+  );
 
 const page = defineBlocks({
   "trail-guide": {

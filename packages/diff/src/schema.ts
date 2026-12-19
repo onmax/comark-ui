@@ -1,6 +1,6 @@
 import type { ElementNode, Node } from "comark";
 import * as m from "markshape";
-import { comark } from "markshape/comark";
+import { comark, typeOf } from "markshape/comark";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { type Data, later } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
@@ -17,7 +17,7 @@ const MAX_DIFF_LINES = 200;
 type Code = m.InferOutput<ReturnType<typeof m.code>>;
 type Sides = { before: Code; after: Code };
 type Checked = Sides & { file?: string; extra: m.RichText };
-const isCode = (node: m.Node) => node.type === "code";
+const isCode = (node: m.Node) => typeOf(node) === "code";
 const isUnified = (code: Code) => /^(?:diff|patch)$/i.test(code.lang ?? "");
 // Agents used to suggesting changes in review comments often paste a unified diff, which this would show as one
 // added or removed file and then report the wrong fix. `after` is read only when `before` isn't one, so a lone
@@ -59,7 +59,7 @@ export const DiffBlock = m.pipe(
     ({ extra }) => {
       const found = extra
         .filter((node) => !isCode(node))
-        .map((node) => (node.type === "paragraph" ? "text" : `\`${node.type}\``));
+        .map((node) => (typeOf(node) === "paragraph" ? "text" : `\`${typeOf(node)}\``));
       return `only two code blocks can go inside a diff (found ${[...new Set(found)].join(", ")}). Put explanations above or below it.`;
     },
     { id: "stray-content" },

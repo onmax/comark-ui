@@ -1,5 +1,7 @@
 import * as m from "markshape";
+import { typeOf } from "markshape/comark";
 import { type Mark, marks } from "./marks.ts";
+import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { scalar } from "../../../shared/text.ts";
 import { isWebUrl } from "../../../shared/url.ts";
 
@@ -50,19 +52,18 @@ const required = m.pipe(m.string(), m.minLength(1));
 const COMMENT = /^<!--[^]*-->$/;
 // Comments render nothing, so they don't count as a note; an image does.
 const hasContent = (nodes: m.Nodes): boolean =>
-  nodes.some((node) =>
-    node.type === "html"
-      ? !COMMENT.test(node.value ?? "")
-      : node.type === "image" ||
-        (node.value ?? "").trim() !== "" ||
-        hasContent(node.children ?? []),
-  );
+  nodes.some((node) => {
+    if (!Array.isArray(node)) return String(node).trim() !== "";
+    if (!isElement(node)) return node[1].$?.html === true && !COMMENT.test(String(node[2]));
+    return typeOf(node) === "html" || node[0] === "img" || hasContent(childrenOf(node));
+  });
 const holds = (nodes: m.Nodes, name: BlockName): boolean =>
-  nodes.some((node) =>
-    node.type === "block" && BLOCKS.some((block) => block === node.attrs?.name)
-      ? node.attrs?.name === name
-      : holds(node.children ?? [], name),
-  );
+  nodes.some((node) => {
+    if (!isElement(node)) return false;
+    return typeOf(node) === "block" && BLOCKS.some((block) => block === node[0])
+      ? node[0] === name
+      : holds(childrenOf(node), name);
+  });
 const nested = m.check<m.Nodes>(
   (nodes) =>
     BLOCKS.filter((name) => holds(nodes, name)).map((name) => ({
@@ -198,9 +199,9 @@ export const CompareBlock = m.pipe(
             const found = extra
               .filter((node) => hasContent([node]))
               .map((node) =>
-                node.type === "paragraph"
+                typeOf(node) === "paragraph"
                   ? "text"
-                  : `\`${node.type === "block" ? String(node.attrs?.name) : node.type}\``,
+                  : `\`${typeOf(node) === "block" ? (isElement(node) ? node[0] : "") : typeOf(node)}\``,
               );
             return `only \`screenshot\` blocks can go inside a compare (found ${[...new Set(found)].join(", ")}). Move it before or after the compare.`;
           },
