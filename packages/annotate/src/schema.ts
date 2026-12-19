@@ -53,8 +53,8 @@ const COMMENT = /^<!--[^]*-->$/;
 // Comments render nothing, so they don't count as a note; an image does.
 const hasContent = (nodes: m.Nodes): boolean =>
   nodes.some((node) => {
-    if (!Array.isArray(node)) return String(node).trim() !== "";
-    if (!isElement(node)) return node[1].$?.html === true && !COMMENT.test(String(node[2]));
+    if (typeof node === "string") return node.trim() !== "";
+    if (node[0] === null) return Boolean(node[1].$?.html) && !COMMENT.test(node[2]);
     return typeOf(node) === "html" || node[0] === "img" || hasContent(childrenOf(node));
   });
 const holds = (nodes: m.Nodes, name: BlockName): boolean =>
@@ -198,11 +198,11 @@ export const CompareBlock = m.pipe(
           (extra) => {
             const found = extra
               .filter((node) => hasContent([node]))
-              .map((node) =>
-                typeOf(node) === "paragraph"
-                  ? "text"
-                  : `\`${typeOf(node) === "block" ? (isElement(node) ? node[0] : "") : typeOf(node)}\``,
-              );
+              .map((node) => {
+                const kind = typeOf(node);
+                if (kind === "paragraph") return "text";
+                return `\`${kind === "block" && isElement(node) ? node[0] : kind}\``;
+              });
             return `only \`screenshot\` blocks can go inside a compare (found ${[...new Set(found)].join(", ")}). Move it before or after the compare.`;
           },
           { id: "compare-content" },
