@@ -200,6 +200,7 @@ export function start(css: string): () => void {
   window.addEventListener("pointerdown", pressed, { capture: true, signal: listeners.signal });
   window.addEventListener("keydown", pressed, { capture: true, signal: listeners.signal });
 
+  const clearing = new WeakMap<Element, ReturnType<typeof setTimeout>>();
   function copy(figure: Element, format: string) {
     const status = figure.querySelector(".cch-status");
     const main = figure.querySelector<HTMLElement>(".cch-copy-main");
@@ -213,12 +214,16 @@ export function start(css: string): () => void {
         const control = main.parentElement;
         if (control) motion()?.ring(control);
       }
-      setTimeout(() => {
-        if (status.textContent !== message) return;
-        status.textContent = "";
-        main?.removeAttribute("data-state");
-        if (main) swap(main, false);
-      }, 1500);
+      // A newer message restarts the wait, so an earlier copy's timer can't clear it early.
+      clearTimeout(clearing.get(status));
+      clearing.set(
+        status,
+        setTimeout(() => {
+          status.textContent = "";
+          main?.removeAttribute("data-state");
+          if (main) swap(main, false);
+        }, 1500),
+      );
     };
     // SAFETY: `clipboard` is missing outside secure contexts, whatever the DOM types say.
     const clipboard = navigator.clipboard as Clipboard | undefined;
