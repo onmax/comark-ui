@@ -103,44 +103,87 @@ export function start(css: string): () => void {
   const PAINT = ["fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity"];
   const TEXT = ["font-family", "font-size", "font-weight"];
   async function png(figure: Element): Promise<Blob> {
-    // A chart with marks is a comark-annotate screenshot of its SVG, whose copy paints the marks and notes too.
+    const pad = 16;
+    // The title and description, word by word where the page laid them out, so the copy wraps as the chart does.
+    const words: { text: string; rect: DOMRect; font: string; color: string }[] = [];
+    const range = document.createRange();
+    const tops: number[] = [];
+    for (const line of figure.querySelectorAll(":scope>figcaption,:scope>.cch-description")) {
+      const style = getComputedStyle(line);
+      tops.push(line.getBoundingClientRect().top);
+      const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      for (const node of line.childNodes) {
+        if (!(node instanceof Text)) continue;
+        for (const match of node.data.matchAll(/\S+/g)) {
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rect = range.getClientRects()[0];
+          if (rect?.width) words.push({ text: match[0], rect, font, color: style.color });
+        }
+      }
+    }
+    // A chart with marks is a comark-annotate screenshot of its SVG, whose copy paints the marks and notes too, on its
+    // own background with the same padding around it.
     const marked = figure.querySelector<HTMLElement>(".cch-marked .ca-screenshot");
+    const svg = figure.querySelector<SVGSVGElement>(".cch-plot>svg");
+    const shown = marked ?? svg;
+    if (!shown) throw new Error("no chart");
+    const box = shown.getBoundingClientRect();
+    let image: HTMLImageElement | ImageBitmap;
+    let scale = Math.max(2, devicePixelRatio);
+    let background = getComputedStyle(figure).backgroundColor;
     if (marked) {
       const capture = window.__comarkAnnotate?.capture;
       if (!capture) throw new Error("no marks");
-      return capture(marked);
+      image = await createImageBitmap(await capture(marked));
+      scale = image.width / (box.width + 2 * pad);
+      background =
+        getComputedStyle(marked).getPropertyValue("--_comark-background").trim() || "#fff";
+    } else {
+      const copy = shown.cloneNode(true);
+      if (!(copy instanceof SVGSVGElement)) throw new Error("no chart");
+      const from = [shown, ...shown.querySelectorAll("*")];
+      const to = [copy, ...copy.querySelectorAll("*")];
+      from.forEach((node, index) => {
+        const into = to[index];
+        if (!(into instanceof SVGElement)) return;
+        const style = getComputedStyle(node);
+        const props =
+          node.localName === "text" || node.localName === "tspan" ? [...PAINT, ...TEXT] : PAINT;
+        for (const prop of props) into.style.setProperty(prop, style.getPropertyValue(prop));
+      });
+      copy.setAttribute("width", String(box.width));
+      copy.setAttribute("height", String(box.height));
+      image = new Image();
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+      await image.decode();
     }
-    const svg = figure.querySelector<SVGSVGElement>(".cch-plot>svg");
-    if (!svg) throw new Error("no chart");
-    const { width, height } = svg.getBoundingClientRect();
-    const copy = svg.cloneNode(true);
-    if (!(copy instanceof SVGSVGElement)) throw new Error("no chart");
-    const from = [svg, ...svg.querySelectorAll("*")];
-    const to = [copy, ...copy.querySelectorAll("*")];
-    from.forEach((node, index) => {
-      const into = to[index];
-      if (!(into instanceof SVGElement)) return;
-      const style = getComputedStyle(node);
-      const props =
-        node.localName === "text" || node.localName === "tspan" ? [...PAINT, ...TEXT] : PAINT;
-      for (const prop of props) into.style.setProperty(prop, style.getPropertyValue(prop));
-    });
-    copy.setAttribute("width", String(width));
-    copy.setAttribute("height", String(height));
-    const image = new Image();
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
-    await image.decode();
-    const pad = 16;
-    const scale = Math.max(2, devicePixelRatio);
+    const left = Math.min(box.left, ...words.map((word) => word.rect.left));
+    const top = Math.min(box.top, ...tops);
+    const width = Math.max(box.right, ...words.map((word) => word.rect.right)) - left + 2 * pad;
+    const height = box.bottom - top + 2 * pad;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round((width + 2 * pad) * scale);
-    canvas.height = Math.round((height + 2 * pad) * scale);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
     const context = canvas.getContext("2d");
     if (!context) throw new Error("no canvas");
     context.scale(scale, scale);
-    context.fillStyle = getComputedStyle(figure).backgroundColor;
-    context.fillRect(0, 0, width + 2 * pad, height + 2 * pad);
-    context.drawImage(image, pad, pad, width, height);
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+    const [x, y] = [box.left - left, box.top - top];
+    if (marked) context.drawImage(image, x, y, box.width + 2 * pad, box.height + 2 * pad);
+    else context.drawImage(image, x + pad, y + pad, box.width, box.height);
+    for (const { text, rect, font, color } of words) {
+      context.font = font;
+      context.fillStyle = color;
+      const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
+        context.measureText(text);
+      context.fillText(
+        text,
+        rect.left - left + pad,
+        rect.top - top + pad + (rect.height - ascent - descent) / 2 + ascent,
+      );
+    }
     return new Promise((resolve, reject) =>
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no image"))), "image/png"),
     );
