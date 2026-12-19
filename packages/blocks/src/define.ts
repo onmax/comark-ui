@@ -38,6 +38,7 @@ export interface BlockDefinition extends Omit<ComponentInfo, "kind" | "props"> {
 const adapter = comark();
 type Slot = "heading" | "paragraph" | "list" | "quote";
 const SLOTS: ReadonlySet<string> = new Set<Slot>(["heading", "paragraph", "list", "quote"]);
+const isSlot = (type: string): type is Slot => SLOTS.has(type);
 // With a variant the block's own props and fragments are empty and each shape holds its own.
 const shapesOf = (schema: m.BlockSchema): readonly m.Shape[] => schema.variant?.shapes ?? [schema];
 const fragmentsOf = (schema: m.BlockSchema) =>
@@ -83,9 +84,9 @@ function summary(schema: m.BlockSchema, unwrap: Record<string, boolean>) {
       return own.type === "array" ? hasAction(own, "minLength") : !("optional" in own);
     });
     if (child) children[child] = { required };
-    else if (SLOTS.has(fragment.type))
+    else if (isSlot(fragment.type))
       content[name] = {
-        from: fragment.type as Slot,
+        from: fragment.type,
         required,
         unwrap: unwrap[name] ?? fragment.type === "heading",
       };
