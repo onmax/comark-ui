@@ -1,6 +1,6 @@
 import { parseMarkdown } from "comark";
 import * as m from "markshape";
-import { expect, it } from "vite-plus/test";
+import { expect, expectTypeOf, it } from "vite-plus/test";
 import { defineBlocks, readBlock, readComponentProp, writeComponentProp } from "../src/index.ts";
 
 const hasLink = (nodes: m.Nodes): boolean =>
@@ -39,6 +39,10 @@ it("gives an agent the same pattern and settings as the insert menu without send
     content: { headline: { from: "heading", required: true } },
     props: { tone: { options: ["quiet", "bright"] } },
   });
+  // A Content store checks `from` against these four, so the catalog must say so.
+  expectTypeOf(info["trail-guide"]!.content!.headline!.from).toEqualTypeOf<
+    "heading" | "paragraph" | "list" | "quote"
+  >();
   const md = await page.create("trail-guide");
   expect(md)
     .toBe(`::trail-guide{tone="quiet" :guide="frontmatter.guides.0" :distance="0" :featured="false"}
