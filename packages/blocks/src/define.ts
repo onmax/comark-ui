@@ -36,7 +36,8 @@ export interface BlockDefinition extends Omit<ComponentInfo, "kind" | "props"> {
 }
 
 const adapter = comark();
-const SLOTS = new Set(["heading", "paragraph", "list", "quote"]);
+type Slot = "heading" | "paragraph" | "list" | "quote";
+const SLOTS: ReadonlySet<string> = new Set<Slot>(["heading", "paragraph", "list", "quote"]);
 // With a variant the block's own props and fragments are empty and each shape holds its own.
 const shapesOf = (schema: m.BlockSchema): readonly m.Shape[] => schema.variant?.shapes ?? [schema];
 const fragmentsOf = (schema: m.BlockSchema) =>
@@ -70,7 +71,7 @@ const WRITTEN_WRONG = new Set([
 
 // The catalog stays plain data: what the schema asks for, without its checks.
 function summary(schema: m.BlockSchema, unwrap: Record<string, boolean>) {
-  const content: Record<string, { from: string; required: boolean; unwrap: boolean }> = {};
+  const content: Record<string, { from: Slot; required: boolean; unwrap: boolean }> = {};
   const children: Record<string, { required: boolean }> = {};
   const shapes = shapesOf(schema);
   for (const [name, fragment] of fragmentsOf(schema)) {
@@ -84,7 +85,7 @@ function summary(schema: m.BlockSchema, unwrap: Record<string, boolean>) {
     if (child) children[child] = { required };
     else if (SLOTS.has(fragment.type))
       content[name] = {
-        from: fragment.type,
+        from: fragment.type as Slot,
         required,
         unwrap: unwrap[name] ?? fragment.type === "heading",
       };
