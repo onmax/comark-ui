@@ -1,4 +1,5 @@
 import * as m from "markshape";
+import { typeOf as nodeKind } from "markshape/comark";
 import { errorText, text } from "../../../shared/text.ts";
 
 export const TYPES = [
@@ -74,7 +75,7 @@ const MarkBlock = m.block("annotation", {
   fragments: { note: m.richText() },
 });
 const data = m.table({}, { rest: m.text() });
-const isAnnotation = (node: m.Node) => node.type === "block" && node.attrs?.name === "annotation";
+const isAnnotation = (node: m.Node) => nodeKind(node) === "block" && node[0] === "annotation";
 
 /** A Vega-Lite spec as it parses: the object, or why there is none. */
 export function specOf(source: string): { object?: Record<string, unknown>; error?: string } {

@@ -44,7 +44,7 @@
   },
   "peerDependencies": {
     "comark": "^0.10.0",
-    "markshape": "^0.1.0"
+    "markshape": "^0.3.0"
   },
   "engines": {
     "node": ">=22.12.0"

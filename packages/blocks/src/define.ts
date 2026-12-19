@@ -1,6 +1,6 @@
 import { renderMarkdown } from "comark/render";
 import * as m from "markshape";
-import { comark, sourceOf } from "markshape/comark";
+import { comark, typeOf } from "markshape/comark";
 import type { ComponentInfo } from "../../../shared/component-info.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { clip, dedent } from "../../../shared/text.ts";
@@ -176,10 +176,10 @@ function check(
     // SAFETY: the output of a block schema is an object keyed by its props and fragments.
     const [node] = m.nodesOf(result.output as Record<string, unknown>, name);
     // Two shapes of a variant can give one name to two kinds of fragment, so the node read decides.
-    if (!node || node.type !== fragment.type || !SLOTS.has(node.type)) continue;
-    const source = sourceOf(node);
-    const part = parts.find((part) => part.node === source);
-    if (part) block.slot(name, part, unwrap[name] ?? node.type === "heading");
+    const kind = node && typeOf(node);
+    if (!node || kind !== fragment.type || !SLOTS.has(kind)) continue;
+    const part = parts.find((part) => part.node === node);
+    if (part) block.slot(name, part, unwrap[name] ?? kind === "heading");
   }
 }
 

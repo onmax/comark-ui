@@ -2,7 +2,8 @@ import type { ElementNode } from "comark";
 import type { Annotation } from "comark-annotate";
 import { readMark } from "comark-annotate";
 import * as m from "markshape";
-import { comark, sourceOf } from "markshape/comark";
+import { comark } from "markshape/comark";
+import { isElement } from "../../../shared/nodes.ts";
 import { type Data, later } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 import type { ChartType, Drawn, XKind } from "./schema.ts";
@@ -288,9 +289,8 @@ function readMarks(name: string, chart: Drawn, found: m.Issue[], issues: Issue[]
   const nodes = m.nodesOf(chart, "marks");
   let stamp = 1;
   return chart.marks.flatMap((props, index) => {
-    const node = nodes[index];
-    const source = node && sourceOf(node);
-    if (!source) return [];
+    const source = nodes[index];
+    if (!source || !isElement(source)) return [];
     const mine = found.filter(({ path }) => path[0] === "marks" && path[1] === index);
     const say = (checks: boolean) =>
       mine.flatMap((issue): Issue[] => {
