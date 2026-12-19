@@ -1,6 +1,6 @@
 {
   "name": "comark-calendar",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "A weekly calendar with Markdown event cards and a reading pane for Comark HTML.",
   "keywords": [
     "calendar",
