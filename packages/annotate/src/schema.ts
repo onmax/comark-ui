@@ -53,7 +53,7 @@ const COMMENT = /^<!--[^]*-->$/;
 // Comments render nothing, so they don't count as a note; an image does.
 const hasContent = (nodes: m.Nodes): boolean =>
   nodes.some((node) => {
-    if (typeof node === "string") return node.trim() !== "";
+    if (!Array.isArray(node)) return node.trim() !== "";
     if (node[0] === null) return Boolean(node[1].$?.html) && !COMMENT.test(node[2]);
     return typeOf(node) === "html" || node[0] === "img" || hasContent(childrenOf(node));
   });
