@@ -93,9 +93,30 @@ export default defineNuxtConfig({
     robots: { disallow: ["/_vitehub", "/api", "/sign-in"] },
   },
   nitro: {
-    // The root wrangler.jsonc holds what ViteHub doesn't generate (name, routes, previews). Nitro merges it with ViteHub's
-    // bindings into docs/dist/server/wrangler.json, which the local Wrangler module selects for commands run from the repository's root.
-    cloudflare: { deployConfig: true, nodeCompat: true },
+    // Nitro's own date, which becomes the Worker's compatibility_date. The one at the top is Nuxt's.
+    compatibilityDate: "2026-10-01",
+    // There is no wrangler.jsonc: ViteHub and Nitro write the whole Worker config to docs/dist/server/wrangler.json (name,
+    // custom domain and D1 from `vitehub`, the compatibility date from above), and wrangler-output.ts points the root's
+    // .wrangler/deploy/config.json at it, so `wrangler deploy` from the root deploys that file. `wrangler` is what Nitro
+    // merges in for what ViteHub doesn't write.
+    cloudflare: {
+      deployConfig: true,
+      nodeCompat: true,
+      wrangler: {
+        compatibility_flags: ["nodejs_compat"],
+        // The Worker runs first so an agent that asks for Markdown gets the page's copy. Nitro's middleware then serves the
+        // prerendered file through ASSETS (docs/server/middleware/assets.ts). Pages live at /zoom, with no trailing slash.
+        assets: {
+          binding: "ASSETS",
+          // Hashed chunks and images skip the Worker: a scraper hitting /_nuxt/* took it from ~5k to ~100k invocations a day.
+          // Negative patterns win, so everything else (pages, /play/fonts/* for its CORS header, /badge.svg) still runs it.
+          run_worker_first: ["/*", "!/_nuxt/*", "!/og/*", "!/favicon.svg"],
+          html_handling: "drop-trailing-slash",
+        },
+        // Workers Builds runs `wrangler preview` for branches other than main, which needs this block.
+        previews: {},
+      },
+    },
     output: { dir: fileURLToPath(new URL("dist/", import.meta.url)) },
     // docs/tools.ts renders the playground's presets and the gallery's cells there, before Nuxt starts.
     publicAssets: [

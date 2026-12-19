@@ -74,8 +74,6 @@ export default defineConfig({
       "packages/bundle/test/fixtures/**",
       "docs/doctor-include/builds/**",
     ],
-    // Nitro 3 reads wrangler.jsonc with confbox's parseJSONC, which rejects trailing commas.
-    overrides: [{ files: ["wrangler.jsonc"], options: { trailingComma: "none" } }],
   },
   lint: {
     ignorePatterns: [
