@@ -112,8 +112,8 @@ catalogs:
       specifier: ^3.0.0
       version: 3.0.0
     markshape:
-      specifier: https://pkg.pr.new/markshape@42
-      version: 0.2.0
+      specifier: ^0.3.0
+      version: 0.3.0
     nuxt:
       specifier: npm:nuxt-nightly@5.0.0-2611111405-4462a07
       version: 5.0.0-2611111405-4462a07
@@ -272,7 +272,7 @@ importers:
         version: 1.7.2(next@16.4.0(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       markshape:
         specifier: 'catalog:'
-        version: https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
+        version: 0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
       pkg-pr-new:
         specifier: 'catalog:'
         version: 0.0.92
@@ -490,7 +490,7 @@ importers:
         version: 0.10.1
       markshape:
         specifier: 'catalog:'
-        version: https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
+        version: 0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
 
   packages/badge:
     devDependencies:
@@ -535,7 +535,7 @@ importers:
         version: 0.10.1
       markshape:
         specifier: 'catalog:'
-        version: https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
+        version: 0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
 
   packages/bundle:
     devDependencies:
@@ -736,7 +736,7 @@ importers:
         version: 0.5.1(vega-lite@6.5.0(vega@6.4.0))(vega@6.4.0)
       markshape:
         specifier: 'catalog:'
-        version: https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3))
+        version: 0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3))
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1095,7 +1095,7 @@ importers:
         version: link:../zoom
       markshape:
         specifier: 'catalog:'
-        version: https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
+        version: 0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3))
 
   packages/embed:
     devDependencies:
@@ -2762,7 +2762,7 @@ importers:
         version: 1.33.0
       markshape:
         specifier: 'catalog:'
-        version: https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3))
+        version: 0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3))
       postcss:
         specifier: 'catalog:'
         version: 8.5.31
@@ -10367,9 +10367,8 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  markshape@https://pkg.pr.new/markshape@42:
-    resolution: {integrity: sha512-sJwkJ8mzXPeJpgoud1Db+GgHDM4How/XG2ZX3FyFK5TCQVWg0GLRxRhiFHFo8adh3/VChuDdJdvLs4CVGMoLuw==, tarball: https://pkg.pr.new/markshape@42}
-    version: 0.2.0
+  markshape@0.3.0:
+    resolution: {integrity: sha512-HvsA1i6XhQ82s2O0OZ4qt9XLzGtB0VAYTUdyj6O8G5hh00OSt3zo9y9gCtXp/IBG60YLNCwo0kZpoIfraTQIUw==}
     engines: {node: '>=22.20.0'}
     hasBin: true
     peerDependencies:
@@ -23159,7 +23158,7 @@ snapshots:
 
   marked@18.1.2: {}
 
-  markshape@https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3)):
+  markshape@0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.44(typescript@6.0.3)):
     dependencies:
       mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-gfm: 3.1.0(supports-color@10.2.2)
@@ -23175,7 +23174,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  markshape@https://pkg.pr.new/markshape@42(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3)):
+  markshape@0.3.0(comark@0.10.1)(react@19.3.1)(supports-color@10.2.2)(svelte@5.57.2(@typescript-eslint/types@8.71.1))(vite-doctor@0.1.0(@voidzero-dev/vite-plus-core@1.1.0(@types/node@24.19.2)(@volar/typescript@2.4.28)(@vue/language-core@3.3.13)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(terser@5.51.2)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.13(typescript@6.0.3))(yaml@2.9.1))(chokidar@5.0.0)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt@4.6.2(0c39310164ca8d66117e7304aa0ebfcb))(supports-color@10.2.2))(vue@3.5.45(typescript@6.0.3)):
     dependencies:
       mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-gfm: 3.1.0(supports-color@10.2.2)
