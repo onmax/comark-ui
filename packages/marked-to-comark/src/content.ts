@@ -1,4 +1,11 @@
 import { Marked, type MarkedExtension, type MarkedOptions, type Token, type Tokens } from "marked";
+import {
+  ALERT,
+  escapeOffsets,
+  lineLookup,
+  orderEdits,
+  type EscapeContext,
+} from "../../../shared/migration-content.ts";
 
 export interface ContentOptions {
   /** Whether the Comark side keeps component and attribute syntax; see `comarkSetup`. */
@@ -45,78 +52,16 @@ interface Edit {
   change: ContentChange;
 }
 
-const ALERT = /^\[!(?:note|tip|important|warning|caution)\]/i;
 // `---` YAML or `+++` TOML at the very top: projects that use marked strip it with gray-matter or front-matter first, and
 // every other tool reads it as data, so it stays byte for byte either way.
 const FRONTMATTER =
   /^(?:\uFEFF)?(?:---[a-z]*[ \t]*\n(?:[\s\S]*?\n)?---|\+\+\+[ \t]*\n(?:[\s\S]*?\n)?\+\+\+)[ \t]*(?:\n|$)/;
 
-interface Context {
-  /** Offset of an alert marker to leave alone. */
-  alertAt: number;
-  /** Inside a link's text, where `]` must stay balanced with an escaped `[`. */
-  inLabel: boolean;
-  /** Inside `~a~` being widened to `~~a~~`, where a literal `~` would close it early. */
-  inStrike: boolean;
-  /** Leave `:shortcode:` emoji as written. */
-  emoji: boolean;
-  /** Comark's syntax is off: only a `~` that would close a widened strikethrough needs escaping. */
-  plain?: boolean;
+interface Context extends EscapeContext {
   /** The unit of the strikethrough being widened, which its `~` escapes belong to. */
   strikeUnit?: number;
   /** Inside a table cell, whose tokens marked gives with `\|` unescaped. */
   inCell?: boolean;
-}
-
-/**
- * Characters Comark reads as syntax where marked reads text: `{` opens attributes, `[` a span, and `:` before a
- * letter a component (`:smile:`, `::note`). A backslash before ASCII punctuation is an escape in marked, so it renders
- * the same; the render check below proves it for the project's own marked.
- */
-function escapes(source: string, start: number, end: number, context: Context): Edit[] {
-  const edits: Edit[] = [];
-  let open = 0;
-  for (let offset = start; offset < end; offset++) {
-    if (offset === context.alertAt) continue;
-    const char = source[offset]!;
-    if (context.plain && char !== "~") continue;
-    // An odd run of backslashes already escapes this character; an even run is literal backslashes.
-    let slashes = 0;
-    while (source[offset - 1 - slashes] === "\\") slashes++;
-    if (slashes % 2) continue;
-    const before = source[offset - 1] ?? "\n";
-    let escape = false;
-    if (char === "{") escape = before !== "{" && source[offset + 1] !== "{";
-    else if (char === "[") {
-      // Comark reads `[` as a span even with no `]`: the span then runs to the end of the paragraph.
-      escape = true;
-      open++;
-    } else if (char === "]") {
-      escape = open > 0 || context.inLabel;
-      if (open > 0) open--;
-    } else if (char === ":") {
-      escape = /[A-Za-z$]/.test(source[offset + 1] ?? "") && !/[A-Za-z0-9]/.test(before);
-      // `::: info` at the start of a line: Comark reads a block component even with a space before the name.
-      let run = offset;
-      while (source[run - 1] === ":") run--;
-      if (
-        (run === start || source[run - 1] === "\n") &&
-        /^:{2,}[ \t]+[A-Za-z$]/.test(source.slice(run, run + 80))
-      )
-        escape = true;
-      // A shortcode's opening colon, or its closing one, when the project renders them as emoji.
-      if (
-        escape &&
-        context.emoji &&
-        (/^:[\w+-]+:/.test(source.slice(offset, end)) ||
-          /:[\w+-]+$/.test(source.slice(start, offset)))
-      )
-        escape = false;
-    } else if (char === "~") escape = context.inStrike;
-    if (!escape) continue;
-    edits.push({ offset, insert: "\\", change: { line: 0, kind: "escape", text: char } });
-  }
-  return edits;
 }
 
 type Span = [start: number, end: number];
@@ -148,18 +93,6 @@ function locate(source: string, text: string, from: number, limit: number): Span
     cursor = start + line.length;
   }
   return spans;
-}
-
-/** The 1-based line of an offset. */
-function lineAt(starts: number[], offset: number): number {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >> 1;
-    if (starts[middle]! <= offset) low = middle;
-    else high = middle - 1;
-  }
-  return low + 1;
 }
 
 /** The HTML the bundled marked renders, for when the project's own copy isn't given. */
@@ -231,17 +164,19 @@ export function migrateContent(original: string, options: ContentOptions = {}): 
         // Plain mode keeps Comark's syntax off, so only a literal `~` inside a widened strikethrough needs escaping.
         if (syntax !== "comark" && !context.inStrike) return;
         for (const [from, to] of spans)
-          for (const edit of escapes(source, from, to, {
+          for (const offset of escapeOffsets(source, from, to, {
             alertAt: context.alertAt ?? -1,
             inLabel: Boolean(context.inLabel),
             inStrike: Boolean(context.inStrike),
             emoji: Boolean(options.emoji),
             plain: syntax !== "comark",
-          }))
+          })) {
+            const text = source[offset]!;
             add(
-              edit,
-              edit.change.text === "~" && context.strikeUnit ? context.strikeUnit : undefined,
+              { offset, insert: "\\", change: { line: 0, kind: "escape", text } },
+              text === "~" && context.strikeUnit ? context.strikeUnit : undefined,
             );
+          }
         return;
       }
       case "link": {
@@ -399,23 +334,18 @@ export function migrateContent(original: string, options: ContentOptions = {}): 
     if (group.length) groups.push({ edits: group, start: spans[0]![0], end: cursor });
   }
 
-  const starts = [0];
-  for (let index = source.indexOf("\n"); index !== -1; index = source.indexOf("\n", index + 1))
-    starts.push(index + 1);
+  const lineAt = lineLookup(source);
   /** The source between `from` and `to` with the edits applied. */
   const apply = (edits: Edit[], from = 0, to = source.length) => {
-    // In source order, later edits at the same offset first; one pass, since a changelog can need thousands.
-    const ordered = edits
-      .map((edit, index) => ({ edit, index }))
-      .sort((a, b) => a.edit.offset - b.edit.offset || b.index - a.index);
+    const ordered = orderEdits(edits);
     const parts: string[] = [];
     let at = from;
-    for (const { edit } of ordered) {
+    for (const edit of ordered) {
       parts.push(source.slice(at, edit.offset), edit.insert);
       at = edit.offset + (edit.remove ?? 0);
     }
     parts.push(source.slice(at, to));
-    return { text: parts.join(""), ordered: ordered.map(({ edit }) => edit) };
+    return { text: parts.join(""), ordered };
   };
 
   // marked must render the result byte for byte as before. Each block is tried on its own first (with the document's
@@ -480,9 +410,7 @@ export function migrateContent(original: string, options: ContentOptions = {}): 
   }
   return {
     markdown,
-    skipped: [...new Set([...skipped].map((offset) => lineAt(starts, offset)))].sort(
-      (a, b) => a - b,
-    ),
-    changes: result.ordered.map((edit) => ({ ...edit.change, line: lineAt(starts, edit.offset) })),
+    skipped: [...new Set([...skipped].map(lineAt))].sort((a, b) => a - b),
+    changes: result.ordered.map((edit) => ({ ...edit.change, line: lineAt(edit.offset) })),
   };
 }
