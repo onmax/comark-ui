@@ -577,7 +577,7 @@ Use the scheme name in a spec, for example `color.scale.scheme: "brand"`. The op
 
 ### Copy
 
-Hover or tab to a chart for the Copy button in its top corner. It copies a PNG at twice the chart's size, in the page's colors. Its arrow opens a menu that copies the **Data** table, as a table that Google Sheets, Excel, Notion, and Docs paste as cells, or as Markdown that renders on GitHub. A chart with [notes](/charts/notes) copies its data, since the PNG would leave the notes out. The button needs the script.
+Hover or tab to a chart for the Copy button in its top corner. It copies a PNG at twice the chart's size, in the page's colors, with the chart's title and description above it. Its arrow opens a menu that copies the **Data** table, as a table that Google Sheets, Excel, Notion, and Docs paste as cells, or as Markdown that renders on GitHub. A chart with [notes](/charts/notes) copies its data, since the PNG would leave the notes out. The button needs the script.
 
 ## Examples
 
