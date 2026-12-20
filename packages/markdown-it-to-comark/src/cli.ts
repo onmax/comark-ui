@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseArgs } from "node:util";
-import { glob } from "tinyglobby";
-import { check, contentSetups, IGNORE, migrateScoped, nodeReader, scanProject } from "./check.ts";
-import { formatFindings } from "./report.ts";
-import { rewriteSource } from "./rewrite.ts";
-import { mentions, scan } from "./scan.ts";
-import { resolveProfile } from "readerly/profile";
+import { migrationArgs } from "../../../shared/migration-args.ts";
 
 const USAGE = `Usage:
   markdown-it-to-comark check [dir] [--json] [--verbose]  everything below, as diagnostics with fixes and docs links
@@ -15,23 +9,17 @@ const USAGE = `Usage:
   markdown-it-to-comark rewrite [dir] [--write]        replace markdown-it setups with Comark's renderHtml
   markdown-it-to-comark content <glob...> [--write]    rewrite Markdown so Comark reads it like markdown-it`;
 
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: {
-    write: { type: "boolean", default: false },
-    json: { type: "boolean", default: false },
-    verbose: { type: "boolean", default: false },
-    syntax: { type: "string", default: "comark" },
-  },
-});
-const profile = resolveProfile({
-  tool: "markdown-it-to-comark",
-  argv: values.json ? ["--json"] : [],
-});
-const [command, ...rest] = positionals;
+const { command, rest, values } = migrationArgs(USAGE);
 
 if (command === "check") {
   const root = directory(rest[0] ?? ".");
+  const { check, nodeReader } = await import("./check.ts");
+  const { formatFindings } = await import("./report.ts");
+  const { resolveProfile } = await import("readerly/profile");
+  const profile = resolveProfile({
+    tool: "markdown-it-to-comark",
+    argv: values.json ? ["--json"] : [],
+  });
   const findings = await check(root, nodeReader(root), { display: root });
   console.log(
     formatFindings(findings, {
@@ -43,6 +31,7 @@ if (command === "check") {
   );
 } else if (command === "scan") {
   const root = directory(rest[0] ?? ".");
+  const { scan } = await import("./scan.ts");
   for (const setup of await scan(root)) {
     const preset = setup.preset ? ` ${setup.preset}` : "";
     const options = Object.entries(setup.options)
@@ -62,6 +51,10 @@ if (command === "check") {
   }
 } else if (command === "rewrite") {
   const root = directory(rest[0] ?? ".");
+  const { glob } = await import("tinyglobby");
+  const { IGNORE, nodeReader, scanProject } = await import("./check.ts");
+  const { rewriteSource } = await import("./rewrite.ts");
+  const { mentions } = await import("./scan.ts");
   let rewritten = 0;
   let left = 0;
   const files = await glob(["**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue,svelte}"], {
@@ -92,6 +85,9 @@ if (command === "check") {
     `\n${rewritten} markdown-it ${rewritten === 1 ? "setup" : "setups"} ${values.write ? "rewritten" : "can be rewritten (add --write)"}, ${left} left as ${left === 1 ? "it is" : "they are"}${owned ? `; ${owned} framework or caller-owned ${owned === 1 ? "setup" : "setups"} not rewritten. Run \`markdown-it-to-comark check ${root} --verbose\` for what each needs` : ""}.`,
   );
 } else if (command === "content") {
+  const { glob } = await import("tinyglobby");
+  const { contentSetups, IGNORE, migrateScoped, nodeReader, scanProject } =
+    await import("./check.ts");
   const matched = (
     await glob(rest.length ? rest : ["**/*.{md,markdown}"], {
       ignore: IGNORE,

@@ -40,6 +40,15 @@ function terminal(tool: string, root: string, env: Record<string, string>) {
   return result.stdout;
 }
 
+it.each(migrators)("%s prints help without running a command", (tool) => {
+  for (const args of [[], ["--help"], ["-h"], ["help"], ["check", "--help"]]) {
+    const result = spawnSync(process.execPath, [cliPath(tool), ...args], { encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`${tool} check [dir]`);
+    expect(result.stderr).toBe("");
+  }
+});
+
 it.each(migrators)("%s rejects unsupported --format through its argument parser", (tool) => {
   const result = spawnSync(process.execPath, [cliPath(tool), "--format", "invalid"], {
     encoding: "utf8",
@@ -47,6 +56,8 @@ it.each(migrators)("%s rejects unsupported --format through its argument parser"
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toMatch(/unknown option ['"]--format['"]/i);
+  expect(result.stderr).toContain("Usage:");
+  expect(result.stderr).not.toContain("ERR_PARSE_ARGS");
   expect(result.stderr).not.toContain("FailureError");
 });
 

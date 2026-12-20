@@ -1,15 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseArgs } from "node:util";
-import { glob } from "tinyglobby";
-import { check, contentSetups, nodeReader, scanProject, splitMdx } from "./check.ts";
-import { migrateContent } from "./content.ts";
-import { formatFindings } from "./report.ts";
-import { rewriteSource } from "./rewrite.ts";
-import { scan } from "./scan.ts";
-import { resolveProfile } from "readerly/profile";
+import { migrationArgs } from "../../../shared/migration-args.ts";
 
 const USAGE = `Usage:
   remark-to-comark migrate [dir] [--force]          escape the Markdown, rewrite the unified chains, then check what's left
@@ -20,34 +13,12 @@ const USAGE = `Usage:
 
 dir defaults to the current directory.`;
 
-let parsed;
-try {
-  parsed = parseArgs({
-    allowPositionals: true,
-    options: {
-      write: { type: "boolean", default: false },
-      force: { type: "boolean", default: false },
-      json: { type: "boolean", default: false },
-      verbose: { type: "boolean", default: false },
-      syntax: { type: "string", default: "comark" },
-      help: { type: "boolean", short: "h", default: false },
-    },
-  });
-} catch (error) {
-  writeSync(
-    process.stderr.fd,
-    `${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`,
-  );
-  process.exit(1);
-}
-const { positionals, values } = parsed;
+const { command, rest, values } = migrationArgs(USAGE, { allowForce: true });
+const { resolveProfile } = await import("readerly/profile");
 const profile = resolveProfile({ tool: "remark-to-comark", argv: values.json ? ["--json"] : [] });
-const [command, ...rest] = positionals;
 const syntax = values.syntax === "plain" ? "plain" : "comark";
 
-if (values.help || command === undefined || command === "help") {
-  console.log(USAGE);
-} else if (command === "migrate") {
+if (command === "migrate") {
   const root = directory(rest[0] ?? ".");
   const dirty = uncommitted(root);
   if (dirty && !values.force) {
@@ -56,6 +27,8 @@ if (values.help || command === undefined || command === "help") {
     );
     process.exit(1);
   }
+  const { check, nodeReader } = await import("./check.ts");
+  const { formatFindings } = await import("./report.ts");
   const content = await escapeContent(["**/*.{md,mdx}"], root, true);
   if (!content.safe) {
     console.error(
@@ -70,6 +43,8 @@ if (values.help || command === undefined || command === "help") {
   );
 } else if (command === "check") {
   const root = directory(rest[0] ?? ".");
+  const { check, nodeReader } = await import("./check.ts");
+  const { formatFindings } = await import("./report.ts");
   const findings = await check(root, nodeReader(root), { display: root });
   console.log(
     formatFindings(findings, {
@@ -81,6 +56,7 @@ if (values.help || command === undefined || command === "help") {
   );
 } else if (command === "scan") {
   const root = directory(rest[0] ?? ".");
+  const { scan } = await import("./scan.ts");
   for (const setup of await scan(root)) {
     console.log(`${setup.file}:${setup.line} (${setup.host})`);
     for (const plugin of setup.plugins) {
@@ -92,6 +68,7 @@ if (values.help || command === undefined || command === "help") {
   }
 } else if (command === "rewrite") {
   const root = directory(rest[0] ?? ".");
+  const { nodeReader, scanProject } = await import("./check.ts");
   const { rewritten, left } = await rewriteChains(root, values.write);
   // Framework configs and component props are never rewritten; say so, so an empty run doesn't read as "nothing to do".
   const owned = (await scanProject(nodeReader(root)))
@@ -116,6 +93,8 @@ if (values.help || command === undefined || command === "help") {
 
 /** Replaces the unified chains under `root` it can prove render the same, printing each one it finds. */
 async function rewriteChains(root: string, write: boolean) {
+  const { glob } = await import("tinyglobby");
+  const { rewriteSource } = await import("./rewrite.ts");
   let rewritten = 0;
   let left = 0;
   const files = await glob(["**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue,svelte,astro}"], {
@@ -141,6 +120,10 @@ async function rewriteChains(root: string, write: boolean) {
 
 /** Escapes the Markdown files `patterns` match under `cwd` so Comark reads them like remark, printing each change. */
 async function escapeContent(patterns: string[], cwd: string, write: boolean) {
+  const { glob } = await import("tinyglobby");
+  const { contentSetups, nodeReader, scanProject, splitMdx } = await import("./check.ts");
+  const { migrateContent } = await import("./content.ts");
+  const { formatFindings } = await import("./report.ts");
   const matched = (
     await glob(patterns, { cwd, ignore: ["**/node_modules/**"], absolute: true })
   ).sort();
