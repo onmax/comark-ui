@@ -170,6 +170,14 @@ ${Array.from({ length: count }, () => image).join("\n\n")}
     expect(await fold(report)).toBeGreaterThan(await fold(prs));
   });
 
+  it("counts spaces between formatted labels at the short column limit", async () => {
+    const output = await createHtmlRenderer(html(offline))(
+      "| Fits | Wraps |\n|---|---|\n| **1234567890** 1234567890123 | **1234567890** 12345678901234 |",
+    );
+    expect(output).toContain('<td data-short=""><strong>1234567890</strong> 1234567890123</td>');
+    expect(output).toContain("<td><strong>1234567890</strong> 12345678901234</td>");
+  });
+
   it("lets a cell of two chips break between them, and keeps a one-chip cell whole", async () => {
     const [wrapper] = await nodes(report);
     const json = JSON.stringify(wrapper);
