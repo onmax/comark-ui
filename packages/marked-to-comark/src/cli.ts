@@ -1,23 +1,8 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseArgs } from "node:util";
-import { glob } from "tinyglobby";
-import {
-  check,
-  contentSetups,
-  type ContentSetup,
-  declaredVersions,
-  nodeReader,
-  scanProject,
-  sharedElsewhere,
-  versionOf,
-} from "./check.ts";
-import { migrateContent } from "./content.ts";
-import { formatFindings } from "./report.ts";
-import { rewriteSource } from "./rewrite.ts";
-import { scan } from "./scan.ts";
-import { resolveProfile } from "readerly/profile";
+import type { ContentSetup } from "./check.ts";
+import { migrationArgs } from "../../../shared/migration-args.ts";
 
 const USAGE = `Usage:
   marked-to-comark check [dir] [--json] [--verbose]  everything below, as diagnostics with fixes and docs links
@@ -25,21 +10,15 @@ const USAGE = `Usage:
   marked-to-comark rewrite [dir] [--write]        replace marked calls with Comark's renderHtml
   marked-to-comark content <glob...> [--write]    rewrite Markdown so Comark reads it like marked`;
 
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: {
-    write: { type: "boolean", default: false },
-    json: { type: "boolean", default: false },
-    verbose: { type: "boolean", default: false },
-    syntax: { type: "string", default: "comark" },
-  },
-});
-const profile = resolveProfile({ tool: "marked-to-comark", argv: values.json ? ["--json"] : [] });
-const [command, ...rest] = positionals;
+const { command, rest, values } = migrationArgs(USAGE);
 const syntax = values.syntax === "plain" ? "plain" : "comark";
 
 if (command === "check") {
   const root = directory(rest[0] ?? ".");
+  const { check, nodeReader } = await import("./check.ts");
+  const { formatFindings } = await import("./report.ts");
+  const { resolveProfile } = await import("readerly/profile");
+  const profile = resolveProfile({ tool: "marked-to-comark", argv: values.json ? ["--json"] : [] });
   const findings = await check(root, nodeReader(root), { display: root });
   console.log(
     formatFindings(findings, {
@@ -51,6 +30,7 @@ if (command === "check") {
   );
 } else if (command === "scan") {
   const root = directory(rest[0] ?? ".");
+  const { scan } = await import("./scan.ts");
   for (const setup of await scan(root)) {
     console.log(
       `${setup.file}:${setup.line} (${setup.host === "instance" ? `new Marked()${setup.binding ? ` as ${setup.binding}` : ""}` : "shared marked"}, ${setup.calls.length} ${setup.calls.length === 1 ? "call" : "calls"})`,
@@ -68,6 +48,9 @@ if (command === "check") {
   }
 } else if (command === "rewrite") {
   const root = directory(rest[0] ?? ".");
+  const { declaredVersions, nodeReader, scanProject, sharedElsewhere, versionOf } =
+    await import("./check.ts");
+  const { rewriteSource } = await import("./rewrite.ts");
   let rewritten = 0;
   let left = 0;
   const reader = nodeReader(root);
@@ -91,6 +74,9 @@ if (command === "check") {
     `\n${rewritten} marked ${rewritten === 1 ? "call" : "calls"} ${values.write ? "rewritten" : "can be rewritten (add --write)"}, ${left} left as ${left === 1 ? "it is" : "they are"}${left ? `. Run \`marked-to-comark check ${root} --verbose\` for what each needs` : ""}.`,
   );
 } else if (command === "content") {
+  const { glob } = await import("tinyglobby");
+  const { contentSetups, nodeReader, scanProject } = await import("./check.ts");
+  const { migrateContent } = await import("./content.ts");
   // Only Markdown, whatever the patterns match: `content .` must not escape a package.json.
   const matched = (
     await glob(rest.length ? rest : ["**/*.{md,markdown}"], {
