@@ -1,17 +1,13 @@
 import { defineDiagnostics } from "nostics";
+import {
+  contentDiagnostic,
+  SKILL,
+  type Plugin,
+  type Where,
+} from "../../../shared/migration-diagnostics.ts";
 import { uiDocs } from "./map.ts";
 
-const SKILL =
-  "Agents: the comark-ui skill (`npx skills add onmax/comark-ui`) covers Comark's blocks and plugins.";
 const DOCS = "https://comark-ui.onmax.me/remark-to-comark/diagnostics";
-
-interface Where {
-  /** `file:line`, for the sentence. */
-  at: string;
-}
-interface Plugin extends Where {
-  plugin: string;
-}
 
 /**
  * Every finding the migration reports, as nostics codes: one sentence on what was found, one on what to do, and a
@@ -114,16 +110,7 @@ export const catalog = {
     fix: (p: Where & { count: number; docusaurus?: number }) =>
       `${p.docusaurus ? 'For the Docusaurus .md files, set `markdown: { format: "detect" }` if they hold no JSX, check the site still builds, and run the check again. ' : ""}To convert a file by hand, rename it to .md, run \`remark-to-comark content\` on it while it still holds only prose, then turn JSX that only passes props into Comark components (\`::name{prop="x"}\`); content escapes Comark syntax, so don't run it after adding components. Keep MDX for pages that run code. ${SKILL}`,
   },
-  RTC0302: {
-    ruleId: "remark-to-comark/content",
-    severity: "warn",
-    why: (p: Where & { count: number; lines: string }) =>
-      `${p.at} has ${p.count} ${p.count === 1 ? "spot" : "spots"} Comark would read differently from remark, on lines ${p.lines}.`,
-    fix: (p: Where & { missing?: string }) =>
-      p.missing
-        ? `Install the project's dependencies first: ${p.missing} couldn't be loaded, and without it the rewrite would escape the syntax it adds. Then run \`remark-to-comark content "${p.at.replace(/:\d+$/, "")}" --write\`.`
-        : `Run \`remark-to-comark content "${p.at.replace(/:\d+$/, "")}" --write\`; remark renders the rewritten file exactly as before.`,
-  },
+  RTC0302: contentDiagnostic("remark"),
   RTC0303: {
     ruleId: "remark-to-comark/content",
     severity: "warn",
