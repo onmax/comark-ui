@@ -168,10 +168,23 @@ export const rowsOf = (chart: Drawn, columns = namedOf(chart)) =>
     values: columns.map((column) => readNumber(rest[column] ?? "")),
     blank: columns.map((column) => !rest[column]),
   }));
-const missingX = (chart: Drawn) =>
-  rowsOf(chart).flatMap((row, index) =>
-    row.x ? [] : `row ${index + 1} has no ${code(xOf(chart))}. Fill it in, or remove the row.`,
+function missingX(chart: Drawn) {
+  const x = xOf(chart);
+  return chart.data.rows.flatMap(({ rest }, index) =>
+    rest[x] ? [] : `row ${index + 1} has no ${code(x)}. Fill it in, or remove the row.`,
   );
+}
+
+function duplicate<T>(rows: T[], keyOf: (row: T) => string) {
+  const firstOf = new Map<string, number>();
+  for (const [again, row] of rows.entries()) {
+    const key = keyOf(row);
+    if (!key) continue;
+    const first = firstOf.get(key);
+    if (first !== undefined) return { first, again, row, key };
+    firstOf.set(key, again);
+  }
+}
 
 const points = (chart: Drawn) => rowsOf(chart).filter((row) => row.x);
 
@@ -243,11 +256,13 @@ function sumDecimals(values: number[]): number {
  * change between them, as a reader checks it.
  */
 function total(chart: Drawn) {
+  if (chart.type !== "waterfall") return;
   const rows = points(chart);
+  if (rows.length < 2) return;
   const values = rows.map((row) => row.values[0] ?? 0);
   const sum = sumDecimals(values.slice(0, -1));
   const end = values.at(-1) ?? 0;
-  if (chart.type !== "waterfall" || values.length < 2 || end === sum) return;
+  if (end === sum) return;
   const round = (value: number) =>
     value.toLocaleString("en-US", { maximumFractionDigits: 12, useGrouping: false });
   return `a waterfall's last row is its end total, and ${code(rows.at(-1)!.x)} is ${round(end)} while ${code(rows[0]!.x)} and the changes after it add up to ${round(sum)}. Fix the total, add the missing change, or end the table with a total row of ${round(sum)}.`;
@@ -420,14 +435,14 @@ function ganttTold(chart: Drawn): Told[] {
       ]);
   }
   // A task may repeat in another group, such as the same step in two runs, but not within its own.
-  const keys = rows.map((row) => row.x && JSON.stringify([row.x, row.group]));
-  const again = keys.findIndex((key, index) => key && keys.indexOf(key) < index);
-  const row = rows[again];
-  if (row)
+  const repeated = duplicate(rows, (row) => row.x && JSON.stringify([row.x, row.group]));
+  if (repeated) {
+    const { first, again, row } = repeated;
     told.push([
       "duplicate-x",
-      `rows ${keys.indexOf(keys[again]!) + 1} and ${again + 1} both have ${code(row.x)} in ${x}${group === undefined ? "" : ` and ${code(row.group ?? "")} in ${code(group)}`}. Give each row its own ${x}${group === undefined ? "" : ` within a ${code(group)}`}.`,
+      `rows ${first + 1} and ${again + 1} both have ${code(row.x)} in ${x}${group === undefined ? "" : ` and ${code(row.group ?? "")} in ${code(group)}`}. Give each row its own ${x}${group === undefined ? "" : ` within a ${code(group)}`}.`,
     ]);
+  }
   return told;
 }
 
@@ -792,14 +807,13 @@ export const ChartBlock = m.block(
       ),
       // A scatter plot may repeat an x; elsewhere a repeat is a copy-paste slip that bars would quietly add up.
       plain("duplicate-x", (chart) => {
-        const xs = rowsOf(chart).map((row) => row.x);
-        const again = xs.findIndex((x, index) => x && xs.indexOf(x) < index);
-        const x = code(xOf(chart));
-        return (
-          chart.type !== "scatter" &&
-          again !== -1 &&
-          `rows ${xs.indexOf(xs[again]!) + 1} and ${again + 1} both have ${code(xs[again]!)} in ${x}. Give each row its own ${x}, or add the rows up into one.`
-        );
+        if (chart.type === "scatter") return;
+        const column = xOf(chart);
+        const repeated = duplicate(chart.data.rows, ({ rest }) => rest[column] ?? "");
+        if (!repeated) return;
+        const { first, again, key } = repeated;
+        const x = code(column);
+        return `rows ${first + 1} and ${again + 1} both have ${code(key)} in ${x}. Give each row its own ${x}, or add the rows up into one.`;
       }),
       plain(
         "too-many-series",

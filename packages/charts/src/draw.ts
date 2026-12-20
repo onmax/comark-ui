@@ -506,8 +506,8 @@ export function boxes(
   return found;
 }
 
-export const format = (value: number) =>
-  value.toLocaleString("en-US", { maximumFractionDigits: 12 });
+const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 12 });
+export const format = (value: number) => numberFormat.format(value);
 
 // A currency sign reads before its number, a percent or a times sign right after it, and a word after a space.
 function affixes(unit = ""): [string, string] {
