@@ -2,7 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { resolveAttributes } from "comark/render";
 import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, walk } from "../../../shared/nodes.ts";
 import { type Data } from "../../../shared/props.ts";
 
 /** How a suggestion draws: a red strike and a green insert, or a hand-drawn strike with the new words written above. */
@@ -53,14 +53,38 @@ const HEADING = /^h[1-6]$/;
 
 const later = (path: unknown) => /^(?:data|props)(?:\.|$)/.test(text(path));
 const pending = (raw: Record<string, unknown>, key: string) => later(raw[`:${key}`]);
-export const hasRenderBindings = (nodes: Node[]): boolean =>
-  nodes.some(
-    (node) =>
-      isElement(node) &&
-      (((node[0] === "comment" || node[0] === "suggestion") &&
-        Object.entries(node[1]).some(([key, value]) => key.startsWith(":") && later(value))) ||
-        hasRenderBindings(childrenOf(node))),
-  );
+// A later chunk can add a reply or its target. Rebuild only the paths that collect() rewrites.
+const originals = new WeakMap<ElementNode, ElementNode>();
+
+export function prepare(nodes: Node[]) {
+  let found = false;
+  let deferred = false;
+  function copy(node: ElementNode, streaming = false): ElementNode {
+    const source = originals.get(node) ?? node;
+    streaming ||= !!source[1].$?.line;
+    let next: ElementNode | undefined;
+    if (source[0] === "comment" || source[0] === "suggestion") {
+      found = true;
+      deferred ||= Object.entries(source[1]).some(
+        ([key, value]) => key.startsWith(":") && later(value),
+      );
+      if (streaming) next = [...source];
+    }
+    for (let i = 2; i < source.length; i++) {
+      const child = source[i];
+      if (!isElement(child)) continue;
+      const result = copy(child, streaming);
+      if (result === child) continue;
+      next ??= [...source];
+      next[i] = result;
+    }
+    if (next) originals.set(next, source);
+    return next ?? source;
+  }
+  walk(nodes, copy);
+  return { found, deferred };
+}
+
 const isMark = (value: string): value is Mark => MARKS.includes(value);
 const words = (nodes: Node[]) =>
   nodes
@@ -122,6 +146,25 @@ function nameOf(node: ElementNode): string {
   return note ? `comment with the note ${quote(note)}` : "comment with no text";
 }
 
+// Keep a removed top-level reply in the reusable prefix so it can still find a later target.
+function replaceReply(
+  parent: Node[] | ElementNode,
+  start: number,
+  index: number,
+  node: ElementNode,
+  children: Node[],
+) {
+  const source = originals.get(node);
+  if (start === 0 && source) {
+    const anchor: ElementNode = ["comment", { plain: true }, ...children];
+    originals.set(anchor, source);
+    parent[index] = anchor;
+    return 0;
+  }
+  parent.splice(index, 1, ...children);
+  return children.length - 1;
+}
+
 // Moves every reply out of the text, leaving the words in its brackets, and drops a paragraph it leaves empty.
 function collect(
   parent: Node[] | ElementNode,
@@ -148,8 +191,7 @@ function collect(
     if (tag === "comment" && (Object.hasOwn(raw, "reply") || Object.hasOwn(raw, ":reply"))) {
       const children = childrenOf(node);
       found.replies.push({ node, raw, text: words(children) });
-      parent.splice(index, 1, ...children);
-      index += children.length - 1;
+      index += replaceReply(parent, start, index, node, children);
       moved = true;
       continue;
     }
@@ -181,8 +223,7 @@ function collect(
       rendered,
     );
     if (inner && tag === "p" && !words(childrenOf(node)) && !childrenOf(node).some(isElement)) {
-      parent.splice(index, 1);
-      index--;
+      index += replaceReply(parent, start, index, node, []);
     }
   }
   return moved;

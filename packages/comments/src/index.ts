@@ -1,5 +1,5 @@
 import { defineComarkPlugin } from "comark";
-import { defer, hasRenderBindings, type Mark, transform } from "./read.ts";
+import { defer, prepare, type Mark, transform } from "./read.ts";
 import { hash } from "../../../shared/text.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf } from "../../../shared/props.ts";
@@ -45,6 +45,8 @@ export default defineComarkPlugin<CommentsOptions, CommentsMeta>((options = {}) 
     name: "comark-comments",
     post(state) {
       const { tree } = state;
+      const { found, deferred } = prepare(tree.nodes);
+      if (!found) return;
       const settings = {
         mark,
         avatars,
@@ -53,11 +55,9 @@ export default defineComarkPlugin<CommentsOptions, CommentsMeta>((options = {}) 
         parsing: true,
       };
       // Diagnose static authoring errors now, but keep the authored tree for render-time bindings.
-      const deferred = hasRenderBindings(tree.nodes);
-      const found = transform(deferred ? structuredClone(tree.nodes) : tree.nodes, settings);
+      const issues = transform(deferred ? structuredClone(tree.nodes) : tree.nodes, settings);
       if (deferred) tree.nodes = [defer(tree.nodes, settings)];
-      if (!found.length) return;
-      report(tree.meta, found);
+      if (issues.length) report(tree.meta, issues);
     },
   };
 });
