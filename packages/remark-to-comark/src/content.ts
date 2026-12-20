@@ -7,6 +7,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified, type Data, type PluggableList, type Processor } from "unified";
 import { visitParents } from "unist-util-visit-parents";
+import { ALERT, escapeOffsets, lineLookup, orderEdits } from "../../../shared/migration-content.ts";
 
 export interface ContentOptions {
   /** Whether the Comark side keeps component and attribute syntax; see `comarkSetup`. */
@@ -75,96 +76,7 @@ const render = (markdown: string, plugins: PluggableList = [], gfm = true) =>
       .processSync(markdown),
   );
 
-const ALERT = /^\[!(?:note|tip|important|warning|caution)\]/i;
-
-interface Context {
-  /** Offset of an alert marker to leave alone. */
-  alertAt: number;
-  /** Inside a link's text, where `]` must stay balanced with an escaped `[`. */
-  inLabel: boolean;
-  /** Inside `~a~` being widened to `~~a~~`, where a literal `~` would close it early. */
-  inStrike: boolean;
-  /** Leave `:shortcode:` emoji as written. */
-  emoji: boolean;
-}
-
-/**
- * Characters Comark reads as syntax where remark reads text: `{` opens attributes, `[` a span, and `:` before a
- * letter a component (`:smile:`, `::note`). Escaping them is a no-op for remark, since a backslash before ASCII
- * punctuation is plain CommonMark.
- */
-function escapes(source: string, start: number, end: number, context: Context): Edit[] {
-  const edits: Edit[] = [];
-  let open = 0;
-  for (let offset = start; offset < end; offset++) {
-    if (offset === context.alertAt) continue;
-    const char = source[offset]!;
-    // An odd run of backslashes already escapes this character; an even run is literal backslashes.
-    let slashes = 0;
-    while (source[offset - 1 - slashes] === "\\") slashes++;
-    if (slashes % 2) continue;
-    const before = source[offset - 1] ?? "\n";
-    let escape = false;
-    if (char === "{") escape = before !== "{" && source[offset + 1] !== "{";
-    else if (char === "[") {
-      // Comark reads `[` as a span even with no `]`: the span then runs to the end of the paragraph.
-      escape = true;
-      open++;
-    } else if (char === "]") {
-      escape = open > 0 || context.inLabel;
-      if (open > 0) open--;
-    } else if (char === ":") {
-      escape = /[A-Za-z$]/.test(source[offset + 1] ?? "") && !/[A-Za-z0-9]/.test(before);
-      // `::: info` at the start of a line: Comark reads a block component even with a space before the name.
-      let run = offset;
-      while (source[run - 1] === ":") run--;
-      if (
-        (run === start || source[run - 1] === "\n") &&
-        /^:{2,}[ \t]+[A-Za-z$]/.test(source.slice(run, run + 80))
-      )
-        escape = true;
-      // A shortcode's opening colon, or its closing one, when the project renders them as emoji.
-      if (
-        escape &&
-        context.emoji &&
-        (/^:[\w+-]+:/.test(source.slice(offset, end)) ||
-          /:[\w+-]+$/.test(source.slice(start, offset)))
-      )
-        escape = false;
-    } else if (char === "~") escape = context.inStrike;
-    if (!escape) continue;
-    edits.push({
-      offset,
-      remove: 0,
-      insert: "\\",
-      change: { line: lineAt(source, offset), kind: "escape", text: char },
-    });
-  }
-  return edits;
-}
-
 const BLOCKS = new Set(["paragraph", "heading", "tableCell"]);
-
-// The 1-based line of an offset, by binary search over line starts computed once per document.
-const lineAt = (source: string, offset: number) => {
-  let starts = cachedStarts.source === source ? cachedStarts.starts : undefined;
-  if (!starts) {
-    starts = [0];
-    for (let index = source.indexOf("\n"); index !== -1; index = source.indexOf("\n", index + 1))
-      starts.push(index + 1);
-    cachedStarts.source = source;
-    cachedStarts.starts = starts;
-  }
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >> 1;
-    if (starts[middle]! <= offset) low = middle;
-    else high = middle - 1;
-  }
-  return low + 1;
-};
-const cachedStarts: { source?: string; starts?: number[] } = {};
 
 /**
  * Rewrites Markdown written for remark so Comark reads it the same way, and lists every change by line. Only text
@@ -208,6 +120,13 @@ export function migrateContent(source: string, options: ContentOptions = {}): Co
   // Frontmatter with a language (`---js`) isn't Markdown, though remark-frontmatter doesn't know it.
   const frontmatterEnd =
     /^---[a-z]+[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(source)?.[0].length ?? 0;
+  const lineAt = lineLookup(source);
+  const escape = (offset: number): Edit => ({
+    offset,
+    remove: 0,
+    insert: "\\",
+    change: { line: lineAt(offset), kind: "escape", text: source[offset]! },
+  });
   // A URL remark left as text (after an unclosed `[`) would be linked once that `[` is escaped, and Comark's linkify
   // links it either way. An escaped slash keeps it plain text for both.
   const unlinkedUrls = (node: Text, ancestors: Nodes[]): Edit[] => {
@@ -223,15 +142,7 @@ export function migrateContent(source: string, options: ContentOptions = {}): Co
       return [];
     return [
       ...source.slice(start, end).matchAll(/\b(?:https?:\/(?=\/)|www(?=\.[a-z0-9-]+\.[a-z]))/gi),
-    ].map((match) => {
-      const offset = start + match.index + match[0].length;
-      return {
-        offset,
-        remove: 0,
-        insert: "\\",
-        change: { line: lineAt(source, offset), kind: "escape", text: source[offset]! },
-      };
-    });
+    ].map((match) => escape(start + match.index + match[0].length));
   };
   const textEdits = (node: Text, ancestors: Nodes[]): Edit[] => {
     const start = node.position?.start.offset;
@@ -253,14 +164,15 @@ export function migrateContent(source: string, options: ContentOptions = {}): Co
       paragraph?.type === "paragraph" &&
       paragraph.children[0] === node &&
       ALERT.test(node.value);
-    return unlinkedUrls(node, ancestors).concat(
-      escapes(source, start, end, {
-        alertAt: isAlert ? start : -1,
-        inLabel: Boolean(link) || ancestors.some((ancestor) => ancestor.type === "imageReference"),
-        inStrike: Boolean(strike && source[strike.position!.start.offset! + 1] !== "~"),
-        emoji: Boolean(options.emoji),
-      }),
-    );
+    const edits = unlinkedUrls(node, ancestors);
+    for (const offset of escapeOffsets(source, start, end, {
+      alertAt: isAlert ? start : -1,
+      inLabel: Boolean(link) || ancestors.some((ancestor) => ancestor.type === "imageReference"),
+      inStrike: Boolean(strike && source[strike.position!.start.offset! + 1] !== "~"),
+      emoji: Boolean(options.emoji),
+    }))
+      edits.push(escape(offset));
+    return edits;
   };
 
   // A block that transform touched is edited on its own, parsed without it, and the edits are kept only if remark
@@ -410,14 +322,10 @@ export function migrateContent(source: string, options: ContentOptions = {}): Co
     if (node.type === "definition" || node.type === "footnoteReference") return "skip";
     if (node.type === "text") edits.push(...textEdits(node, ancestors));
   });
-  // In source order, later edits at the same offset first, as applying them back to front would. One pass: slicing
-  // the whole document per edit is quadratic, and a changelog can need tens of thousands of escapes.
-  const ordered = edits
-    .map((edit, index) => ({ edit, index }))
-    .sort((a, b) => a.edit.offset - b.edit.offset || b.index - a.index);
+  const ordered = orderEdits(edits);
   const parts: string[] = [];
   let cursor = 0;
-  for (const { edit } of ordered) {
+  for (const edit of ordered) {
     parts.push(source.slice(cursor, edit.offset), edit.insert);
     cursor = Math.max(cursor, edit.offset + edit.remove);
   }
@@ -425,7 +333,7 @@ export function migrateContent(source: string, options: ContentOptions = {}): Co
   return {
     markdown: parts.join(""),
     skipped: skipped.sort((a, b) => a - b),
-    changes: ordered.flatMap(({ edit }) =>
+    changes: ordered.flatMap((edit) =>
       blockChanges.get(edit.offset) && edit.remove ? blockChanges.get(edit.offset)! : [edit.change],
     ),
   };
