@@ -167,7 +167,7 @@ const sanitizeLabel = (label: string) =>
 const labelAfter = (marker: string, [tag]: ElementNode) =>
   tag.startsWith(marker) ? tag.slice(marker.length) : undefined;
 
-type Footnote = { label: string; id: string; content: Node[]; refs: number };
+type Footnote = { number: number; id: string; content: Node[]; refs: string[] };
 // A streaming parse reuses finished blocks from the last parse as they are, references already numbered and their
 // inline notes gone from the tree. This keeps what each reference stood for, so the notes are rebuilt.
 const built = new WeakMap<ElementNode, { label: string; content: Node[] }>();
@@ -221,32 +221,36 @@ export default defineComarkPlugin<FootnotesOptions, FootnotesMeta>((options) => 
       const notes = new Map<string, Footnote>();
       const missing = new Set<string>();
       const ids = new Set([...definitions.keys()].map(sanitizeLabel));
+      // Escaped labels can coincide, and a repeat of [^x] must not take [^x-2]'s id.
+      const counts = new Map<string, number>();
+      const nextId = (base: string) => {
+        let count = counts.get(base) ?? 0;
+        let id: string;
+        do id = ++count === 1 ? base : `${base}-${count}`;
+        while (count > 1 && ids.has(id));
+        counts.set(base, count);
+        ids.add(id);
+        return id;
+      };
       let inline = 0;
       const autoLabel = () => {
         let next: string;
         do next = `note-${++inline}`;
         while (definitions.has(next) || notes.has(next) || ids.has(sanitizeLabel(next)));
-        ids.add(sanitizeLabel(next));
         return next;
       };
       const refTo = (key: string, content: () => Node[]): ElementNode => {
+        const id = nextId(sanitizeLabel(key));
         let note = notes.get(key);
         if (!note) {
-          note = { label: key, id: sanitizeLabel(key), content: content(), refs: 0 };
+          note = { number: notes.size + 1, id, content: content(), refs: [] };
           notes.set(key, note);
         }
-        const count = ++note.refs;
+        note.refs.push(id);
         const sup: ElementNode = [
           "sup",
           { class: "footnote-ref" },
-          [
-            "a",
-            {
-              href: `#fn-${note.id}`,
-              id: count === 1 ? `fnref-${note.id}` : `fnref-${note.id}-${count}`,
-            },
-            `[${[...notes.keys()].indexOf(key) + 1}]`,
-          ],
+          ["a", { href: `#fn-${note.id}`, id: `fnref-${id}` }, `[${note.number}]`],
         ];
         built.set(sup, { label: key, content: note.content });
         return sup;
@@ -315,17 +319,10 @@ export default defineComarkPlugin<FootnotesOptions, FootnotesMeta>((options) => 
       if (!notes.size) return;
 
       const items = [...notes.values()].map((note): ElementNode => {
-        const backrefs = Array.from({ length: note.refs }, (_, index): Node[] => [
+        const backrefs = note.refs.flatMap((id): Node[] => [
           " ",
-          [
-            "a",
-            {
-              href: index ? `#fnref-${note.id}-${index + 1}` : `#fnref-${note.id}`,
-              class: "footnote-backref",
-            },
-            backRef,
-          ],
-        ]).flat();
+          ["a", { href: `#fnref-${id}`, class: "footnote-backref" }, backRef],
+        ]);
         const content = [...note.content];
         const last = content.at(-1);
         // A note of several blocks takes its links back inside its last paragraph, as markdown-it-footnote's do.

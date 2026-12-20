@@ -107,6 +107,24 @@ describe("comark-footnotes", () => {
     );
   });
 
+  it("keeps a repeated reference distinct from a label with the same suffix", async () => {
+    expect(await render("A[^x] B[^x] C[^x-2]\n\n[^x]: Alpha.\n[^x-2]: Beta.")).toBe(
+      `<p>A${ref("x", 1)} B${ref("x", 1, "x-3")} C${ref("x-2", 2)}</p>` +
+        section(
+          `<li id="fn-x">Alpha. ${back("x")} ${back("x-3")}</li><li id="fn-x-2">Beta. ${back("x-2")}</li>`,
+        ),
+    );
+  });
+
+  it("links each note to its own reference when two labels escape to the same id", async () => {
+    expect(await render("A[^a.b] B[^a-2e-b]\n\n[^a.b]: Alpha.\n[^a-2e-b]: Beta.")).toBe(
+      `<p>A${ref("a-2e-b", 1)} B${ref("a-2e-b-2", 2)}</p>` +
+        section(
+          `<li id="fn-a-2e-b">Alpha. ${back("a-2e-b")}</li><li id="fn-a-2e-b-2">Beta. ${back("a-2e-b-2")}</li>`,
+        ),
+    );
+  });
+
   it("reports a reference with no definition and a definition with no reference", async () => {
     expect(await render("Missing [^gone] and a link [^t](https://example.com).")).toBe(
       '<p>Missing [^gone] and a link <a href="https://example.com">^t</a>.</p>',
