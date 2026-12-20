@@ -1,17 +1,13 @@
 import { defineDiagnostics } from "nostics";
+import {
+  contentDiagnostic,
+  SKILL,
+  type Plugin,
+  type Where,
+} from "../../../shared/migration-diagnostics.ts";
 import { uiDocs } from "./map.ts";
 
-const SKILL =
-  "Agents: the comark-ui skill (`npx skills add onmax/comark-ui`) covers Comark's blocks and plugins.";
 const DOCS = "https://comark-ui.onmax.me/markdown-it-to-comark/diagnostics";
-
-interface Where {
-  /** `file:line`, for the sentence. */
-  at: string;
-}
-interface Plugin extends Where {
-  plugin: string;
-}
 
 /**
  * Every finding the migration reports, as nostics codes: one sentence on what was found, one on what to do, and a
@@ -105,16 +101,7 @@ export const catalog = {
     fix: () =>
       "Run `markdown-it-to-comark rewrite <dir> --write`, then install @comark/html, comark, and markdown-it-to-comark as dependencies; the plugins stay as they are.",
   },
-  MIC0302: {
-    ruleId: "markdown-it-to-comark/content",
-    severity: "warn",
-    why: (p: Where & { count: number; lines: string }) =>
-      `${p.at} has ${p.count} ${p.count === 1 ? "spot" : "spots"} Comark would read differently from markdown-it, on lines ${p.lines}.`,
-    fix: (p: Where & { missing?: string }) =>
-      p.missing
-        ? `Install the project's dependencies first: ${p.missing} couldn't be loaded, and without it the rewrite would escape the syntax it adds. Then run \`markdown-it-to-comark content "${p.at.replace(/:\d+$/, "")}" --write\`.`
-        : `Run \`markdown-it-to-comark content "${p.at.replace(/:\d+$/, "")}" --write\`; markdown-it renders the rewritten file exactly as before.`,
-  },
+  MIC0302: contentDiagnostic("markdown-it"),
   MIC0303: {
     ruleId: "markdown-it-to-comark/content",
     severity: "warn",
