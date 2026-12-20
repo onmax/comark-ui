@@ -810,7 +810,7 @@ export function script(config: ScriptConfig): void {
       if (answer && signature(answer) !== model.sent) {
         restore(model, answer);
         instant = true;
-      } else if (first && model.local) {
+      } else if (first && model.local && !answer) {
         reset(model);
         instant = true;
       }
