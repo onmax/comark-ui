@@ -1,10 +1,4 @@
-import {
-  createHighlighterCore,
-  type HighlighterCore,
-  type LanguageRegistration,
-  type ThemeRegistrationAny,
-} from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import type { HighlighterCore, LanguageRegistration, ThemeRegistrationAny } from "shiki/core";
 
 /** A dynamic import, such as `() => import("shiki/langs/typescript.mjs")`. */
 export type Loader<T extends object> = () => Promise<T | { default: T }>;
@@ -44,7 +38,7 @@ export function createLazyHighlighter(options: LazyHighlighterOptions): LazyHigh
   // Each theme loads under its role's name, so `themes` is known before any theme has loaded.
   const themes = options.themes.dark ? { light: "light", dark: "dark" } : { light: "light" };
   let core: Promise<HighlighterCore> | undefined;
-  const loading = new Map<string, Promise<void>>();
+  const loading = new Map<string, Promise<HighlighterCore>>();
 
   const language = (info: string | null | undefined) => {
     const name = info?.trim().split(/\s/, 1)[0]?.toLowerCase();
@@ -54,12 +48,13 @@ export function createLazyHighlighter(options: LazyHighlighterOptions): LazyHigh
   };
 
   const load = () =>
-    (core ??= Promise.all(
-      Object.entries(options.themes).flatMap(([role, theme]) =>
+    (core ??= Promise.all([
+      import("./shiki-engine.ts"),
+      ...Object.entries(options.themes).flatMap(([role, theme]) =>
         theme ? [unwrap(theme).then((loaded) => ({ ...loaded, name: role }))] : [],
       ),
-    )
-      .then((loaded) =>
+    ])
+      .then(([{ createHighlighterCore, createJavaScriptRegexEngine }, ...loaded]) =>
         createHighlighterCore({
           themes: loaded,
           langs: [],
@@ -90,15 +85,16 @@ export function createLazyHighlighter(options: LazyHighlighterOptions): LazyHigh
       const name = language(info);
       const loader = name && languages[name];
       if (!name || !loader) return undefined;
-      const shiki = await load();
       let grammar = loading.get(name);
       if (!grammar) {
-        grammar = unwrap(loader).then((grammars) => shiki.loadLanguage(...grammars));
+        grammar = Promise.all([load(), unwrap(loader)]).then(async ([shiki, grammars]) => {
+          await shiki.loadLanguage(...grammars);
+          return shiki;
+        });
         loading.set(name, grammar);
         grammar.catch(() => loading.delete(name));
       }
-      await grammar;
-      return shiki;
+      return grammar;
     },
   };
 }
