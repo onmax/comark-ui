@@ -1,4 +1,4 @@
-import { createHtmlRenderer } from "@comark/html";
+import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { describeTime } from "comark-time/client";
 import { describe, expect, it } from "vite-plus/test";
@@ -187,6 +187,32 @@ describe("comark-properties", () => {
     expect(await issues("---\ntags: []\n---\n\n::properties\n::")).toEqual([
       "`::properties` 1 has nothing to show: the frontmatter has none of `status`, `pr`, `author`, `date`, `tags`. Add one, or remove the block.",
     ]);
+  });
+
+  it("reports dictionaries without a prototype and still renders the other properties", async () => {
+    const dictionary = { __proto__: null, name: "Maxi" };
+    const earlier = {
+      name: "earlier",
+      post(state: { tree: { frontmatter: Record<string, unknown> } }) {
+        Object.assign(state.tree.frontmatter, {
+          author: dictionary,
+          tags: ["docs", dictionary],
+          stage: Symbol("draft"),
+        });
+      },
+    };
+    const document = await parseMarkdown("---\nstatus: Ready\n---\n\n::properties\n::", {
+      plugins: [earlier, properties({ keys: ["status", "author", "tags", "stage"] })],
+    });
+    expect(Object.values(document.meta.issueRules)).toEqual([
+      "comark/properties/invalid-value",
+      "comark/properties/invalid-value",
+    ]);
+    const html = await renderHtmlFromDocument(document, { components });
+    expect(html).toContain("Ready");
+    expect(html).toContain("Symbol(draft)");
+    expect(html).not.toContain('data-key="author"');
+    expect(html).not.toContain('data-key="tags"');
   });
 
   it("reports each problem, naming the key or block and the fix", async () => {
