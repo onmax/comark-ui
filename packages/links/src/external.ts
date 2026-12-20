@@ -61,6 +61,8 @@ export const external = defineComarkPlugin<ExternalOptions>((options = {}) => {
   const test = options.test ?? hostTest(options.hosts ?? []);
   const icon = options.icon ?? true;
   const label = options.label ?? "(opens in a new tab)";
+  // Streaming parses reuse finished links, including the warning added on the first pass.
+  const warnedLinks = new WeakSet<object>();
   const warning: Node[] = [];
   if (icon) warning.push(["span", { class: "cl-icon", "aria-hidden": "true" }, "↗"]);
   if (label) warning.push(["span", { class: "cl-sr" }, label]);
@@ -83,7 +85,10 @@ export const external = defineComarkPlugin<ExternalOptions>((options = {}) => {
         ]);
         if (words.size) attrs.rel = [...words].join(" ");
         if (!SAME_TAB.has(opens) && warning.length) {
-          node.push(...structuredClone(warning));
+          if (!warnedLinks.has(node)) {
+            node.push(...structuredClone(warning));
+            warnedLinks.add(node);
+          }
           warned = true;
         }
         continue;
