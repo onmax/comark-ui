@@ -1,7 +1,6 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import * as m from "markshape";
-import { sourceOf } from "markshape/comark";
 import { fileOf, parse } from "./schema.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { text } from "../../../shared/text.ts";
@@ -209,7 +208,7 @@ export function readDiff(node: ElementNode, data: Data): Diff {
   const { output: diff } = parse(node, data);
   // The Comark `pre` of each code block, which holds Shiki's lines.
   const [first, second] = (["before", "after"] as const).map((side) =>
-    m.nodesOf(diff, side).map(sourceOf).find(isElement),
+    m.nodesOf(diff, side).find(isElement),
   );
   const old = first ? lines(first) : [];
   const next = second ? lines(second) : [];

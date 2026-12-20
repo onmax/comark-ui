@@ -1,7 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { textContent } from "comark/utils";
 import * as m from "markshape";
-import { comark, sourceOf, sourcesOf } from "markshape/comark";
+import { comark } from "markshape/comark";
 import type { Mark } from "./marks.ts";
 import { pixels, place } from "./place.ts";
 import {
@@ -209,7 +209,7 @@ function screenshot(
       side,
       at,
       to: point(to),
-      note: sourcesOf(m.nodesOf(item, "note")),
+      note: [...m.nodesOf(item, "note")],
     };
   });
   // Where notes and numbers land is a matter of drawing, so no schema says it.
@@ -241,7 +241,7 @@ function screenshot(
     aspect,
     viewport,
     annotations,
-    caption: sourcesOf(m.nodesOf(output, "caption")),
+    caption: [...m.nodesOf(output, "caption")],
   };
 }
 
@@ -317,7 +317,7 @@ export function readMark(
   });
   problems.push(...report("annotation", MarkBlock, issues));
   const { mark = "box", color, side } = output;
-  return { mark, color, side, note: sourcesOf(m.nodesOf(output, "note")) };
+  return { mark, color, side, note: [...m.nodesOf(output, "note")] };
 }
 
 /** Reads a `::compare` node: two screenshots numbered as one sequence, titled Before and After unless they say otherwise. */
@@ -338,7 +338,7 @@ export function readCompare(
   // A note beside one screenshot of a pair would sit against the other one and narrow its own image, and in a slider
   // its arrow would cross the divider. Those notes join the numbered list; notes above and below stay in their column.
   const sides = mode === "slider" ? [] : (["top", "bottom"] as const);
-  const nodes = m.nodesOf(output, "shots").map(sourceOf).filter(isElement);
+  const nodes = m.nodesOf(output, "shots").filter(isElement);
   const shots: Screenshot[] = [];
   for (const [index, item] of (output.shots ?? []).entries()) {
     const all = shots.flatMap((shot) => shot.annotations);
