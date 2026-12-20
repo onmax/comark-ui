@@ -268,7 +268,7 @@ async function include(source: string, folder: string, chain: string[], run: Run
       "comark/include/open-block-in-partial",
       `${name}: ${path} leaves ${open.map((block) => `${block.colons}${block.name}`).join(", ")} open, so it was closed at the end of the include. Close it in the partial.`,
     );
-    pasted.push(...open.reverse().map((block) => block.colons));
+    for (const block of open.reverse()) pasted.push(block.colons);
   }
   return trimBlankLines(pasted.join("\n"));
 }
@@ -285,7 +285,9 @@ async function expand(markdown: string, folder: string, chain: string[], run: Ru
     }
     const [, indent = "", source = ""] = match;
     const pasted = await include(source, folder, chain, run);
-    if (pasted) out.push(...pasted.split("\n").map((part) => part && indent + part));
+    if (!pasted) continue;
+    if (!indent) out.push(pasted);
+    else for (const part of pasted.split("\n")) out.push(part && indent + part);
   }
   return out.join("\n");
 }

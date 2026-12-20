@@ -88,6 +88,14 @@ describe("comark-include", () => {
     );
   });
 
+  it("pastes a file with more lines than a function can take as arguments", async () => {
+    const log = "x\n".repeat(150_000) + "end";
+    const html = await render(':include{src="output.log"}\n\nAfter.', { read: () => log });
+    expect(html).toBe(
+      `<pre data-language="log"><code class="language-log">${log}</code></pre>\n<p>After.</p>`,
+    );
+  });
+
   it("fences a Markdown file with `code`, one backtick longer than its longest run", async () => {
     const read = files({ "example.md": "# Title\n\n````ts\nconst a = `b`\n````" });
     const document = await parse(':include{src="example.md" code}', { read });
