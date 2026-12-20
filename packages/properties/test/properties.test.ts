@@ -1,5 +1,5 @@
 import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
-import { parseMarkdown } from "comark";
+import { createMarkdownParser, parseMarkdown } from "comark";
 import { describeTime } from "comark-time/client";
 import { describe, expect, it } from "vite-plus/test";
 import properties, { components, scripts } from "../src/html.ts";
@@ -106,6 +106,39 @@ describe("comark-properties", () => {
       date("2026-10-23", "23\\. Okt\\. 2026", "Fr\\., 23\\. Okt\\. 2026", ' lang="de-DE"'),
     );
   });
+
+  it("moves the automatic box when an explicit one arrives later in a stream", async () => {
+    const plugins = [properties()];
+    const parse = createMarkdownParser({ plugins });
+    const first = "---\nstatus: Draft\n---\n\nFirst.\n\nSecond.\n\nThird.";
+    const before = await parse(first, { streaming: true });
+    const original = await renderHtmlFromDocument(before, { components });
+    const markdown = first + "\n\n::properties\n::";
+    const after = await parse(markdown, { streaming: true });
+    expect(await renderHtmlFromDocument(after, { components })).toBe(
+      await renderHtmlFromDocument(await parseMarkdown(markdown, { plugins }), { components }),
+    );
+    expect(after.meta.issues).toEqual([]);
+    expect(await renderHtmlFromDocument(before, { components })).toBe(original);
+  });
+
+  it.each(["::properties\n::", "> ::properties{extra=foo}\n> Text\n> ::"])(
+    "reports only authored problems when reusing %s",
+    async (block) => {
+      const plugins = [properties()];
+      const parse = createMarkdownParser({ plugins });
+      const first = "---\ndate: 2026-12-20\n---\n\n" + block + "\n\nOne.\n\nTwo.";
+      const before = await parse(first, { streaming: true });
+      const original = await renderHtmlFromDocument(before, { components });
+      const markdown = first + "\n\nThree.";
+      const after = await parse(markdown, { streaming: true });
+      const full = await parseMarkdown(markdown, { plugins });
+      expect(before.meta.issues).toEqual(full.meta.issues);
+      expect(after.meta.issues).toEqual(full.meta.issues);
+      expect(after.meta.issueRules).toEqual(full.meta.issueRules);
+      expect(await renderHtmlFromDocument(before, { components })).toBe(original);
+    },
+  );
 
   it("goes where ::properties sits instead", async () => {
     const html = await render(review.replace("Body", "# Palette\n\n::properties\n::\n\nBody"));

@@ -183,6 +183,9 @@ export function rowsOf(
   return { rows, issues };
 }
 
+// Streaming reuses finished boxes. Keep each block's diagnostics, or null for a box added automatically.
+const boxes = new WeakMap<ElementNode, Issue[] | null>();
+
 /**
  * Shows chosen frontmatter keys, such as a review document's status, pull request, author, date, and tags, as a box of
  * properties where `::properties` sits, or at the top of the document. Problems are added to `meta.issues`.
@@ -194,15 +197,27 @@ export default defineComarkPlugin<PropertiesOptions, PropertiesMeta>((options = 
     const keys = options.keys ?? KEYS;
     const { rows, issues } = rowsOf(tree.frontmatter, options);
     let placed = 0;
+    let automatic: ElementNode | undefined;
     walk(tree.nodes, (node) => {
       if (node[0] !== "properties") return;
+      const previous = boxes.get(node);
+      if (previous === null) {
+        automatic = node;
+        return false;
+      }
       const name = `\`::properties\` ${++placed}`;
+      if (previous) {
+        issues.push(...previous);
+        return false;
+      }
+      const start = issues.length;
       if (childrenOf(node).some(isContent))
         issues.push({
           rule: "comark/properties/content-dropped",
           message: `${name} drops the content inside it. Close the block with \`::\` on the line after it, and write text outside it.`,
         });
       for (const key of Object.keys(node[1])) {
+        if (key === "$") continue;
         const prop = key.replace(/^:/, "");
         if (prop !== "id" && prop !== "class")
           issues.push({
@@ -215,10 +230,20 @@ export default defineComarkPlugin<PropertiesOptions, PropertiesMeta>((options = 
           rule: "comark/properties/nothing-to-show",
           message: `${name} has nothing to show: the frontmatter has none of ${keys.map((key) => `\`${key}\``).join(", ")}. Add one, or remove the block.`,
         });
-      return ["properties", {}, ...rowsOf(tree.frontmatter, options).rows];
+      const box: ElementNode = [
+        "properties",
+        {},
+        ...(placed === 1 ? rows : rowsOf(tree.frontmatter, options).rows),
+      ];
+      boxes.set(box, issues.slice(start));
+      return box;
     });
-    if (!placed && rows.length && options.top !== false)
-      tree.nodes.unshift(["properties", {}, ...rows]);
+    if (automatic && placed) tree.nodes = tree.nodes.filter((node) => node !== automatic);
+    if (!automatic && !placed && rows.length && options.top !== false) {
+      const box: ElementNode = ["properties", {}, ...rows];
+      boxes.set(box, null);
+      tree.nodes.unshift(box);
+    }
     report(tree.meta, issues);
   },
 }));
