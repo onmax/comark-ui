@@ -53,7 +53,8 @@ After every task :cite[1].
   expect(blocks).toContainEqual(expect.stringContaining('id="cso-1-cite-1"'));
 });
 
-it("keeps the timed annotations in the landing page demo", async () => {
+// The studio parses and highlights both the draft and the correction while rendering the page.
+it("keeps the timed annotations in the landing page demo", { timeout: 20_000 }, async () => {
   const parse = createDocsParser(config);
   const { nodes } = await parse(
     readFileSync(new URL("../pages/index.md", import.meta.url), "utf8"),

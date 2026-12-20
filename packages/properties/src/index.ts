@@ -2,6 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { describeTime } from "comark-time";
 import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
+import { scalar } from "../../../shared/text.ts";
 import { report } from "../../../shared/issues.ts";
 
 export interface PropertiesOptions {
@@ -63,7 +64,7 @@ function kindOf(key: string, value: unknown): string {
   const own = KINDS.get(key);
   if (own) return own;
   if (Array.isArray(value)) return "tags";
-  if (Number(value) === value) return "number";
+  if (Number.isFinite(value)) return "number";
   if (value === true || value === false) return "boolean";
   const text = String(value);
   if (DATE.test(text)) return "date";
@@ -117,9 +118,8 @@ function valueOf(value: unknown, nested = false): Node[] | undefined {
         : ["span", { class: "cfm-tag" }, ...(item ?? [])],
     );
   }
-  if (value === undefined || value === null || value instanceof Object) return;
-  // SAFETY: undefined, null, objects, and arrays returned above, so only a string, number, or boolean is left.
-  const text = String(value as string | number | boolean);
+  const text = scalar(value);
+  if (text === undefined) return;
   return /^https?:\/\/\S+$/.test(text) && URL.canParse(text) ? [link(text)] : [text];
 }
 
@@ -166,7 +166,7 @@ export function rowsOf(
       continue;
     }
     const kind = kindOf(key, value);
-    const text = Array.isArray(value) ? undefined : String(value);
+    const text = scalar(value);
     const shown: Node[] =
       kind === "status" && text !== undefined
         ? [["span", { class: "cfm-status" }, ...nodes]]
