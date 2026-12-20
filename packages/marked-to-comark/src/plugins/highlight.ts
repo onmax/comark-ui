@@ -1,5 +1,6 @@
 import type { ComarkPlugin, ElementNode, Node } from "comark";
 import { decodeHTML } from "entities";
+import { isElement, walk } from "../../../../shared/nodes.ts";
 
 export interface MarkedHighlightOptions {
   /** The project's highlighter: code, the fence's first word, and the whole fence info. Returns HTML, or the code as it is. */
@@ -14,10 +15,7 @@ export interface MarkedHighlightOptions {
 
 const isString = (value: unknown): value is string => value === String(value);
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
-// The fence's info as written, carried through Comark's parse in `meta`, since Comark splits it into language,
-// highlights, and filename.
-const INFO = "marked-to-comark-info=";
-const childrenOf = ([, , ...children]: ElementNode): Node[] => children;
+const INFO = "data-marked-highlight-info";
 
 /** The highlighter's HTML as Comark nodes: its tags (spans, mostly) with their attributes, and decoded text. */
 function toNodes(html: string): Node[] {
@@ -67,33 +65,25 @@ export const markedHighlight = (
   return {
     name: "marked-to-comark:marked-highlight",
     markdownItPost(state) {
+      // Keep the whole info apart from the author's metadata. A leading space keeps Comark from reading `[1]` as JSON.
       for (const token of state.tokens)
-        if (token.type === "fence" && token.info.trim())
-          token.info = `${token.info} ${INFO}${encodeURIComponent(token.info.trim())}`;
+        if (token.type === "fence" || token.type === "code_block")
+          token.attrSet(INFO, ` ${token.info}`);
     },
     async post(state) {
-      const blocks: { pre: ElementNode; code: ElementNode }[] = [];
-      const visit = (nodes: Node[]) => {
-        for (const node of nodes) {
-          if (!Array.isArray(node) || node[0] === null) continue;
-          const code = node[2];
-          if (node[0] === "pre" && !node[1].$?.html && Array.isArray(code) && code[0] === "code")
-            blocks.push({ pre: node, code });
-          else visit(childrenOf(node));
-        }
-      };
-      visit(state.tree.nodes);
-      for (const { pre, code } of blocks) {
-        const attributes = pre[1];
+      const blocks: { code: ElementNode; info: string }[] = [];
+      walk(state.tree.nodes, (node) => {
+        if (node[0] !== "pre" || node[1].$?.html) return;
+        const info = node[1][INFO];
+        // Completed blocks can come back in a stream with the highlighter's HTML already in place.
+        delete node[1][INFO];
+        const code = node[2];
+        if (isString(info) && isElement(code) && code[0] === "code")
+          blocks.push({ code, info: info.trim() });
+        return false;
+      });
+      for (const { code, info } of blocks) {
         const text = code.slice(2).filter(isString).join("");
-        const meta = isString(attributes.meta) ? attributes.meta : "";
-        const carried = new RegExp(`(?:^|\\s)${INFO}(\\S*)`).exec(meta);
-        const info = carried ? decodeURIComponent(carried[1]!) : "";
-        if (carried) {
-          const rest = meta.replace(carried[0], "").trim();
-          if (rest) attributes.meta = rest;
-          else delete attributes.meta;
-        }
         const lang = /\S*/.exec(info)![0];
         const html = await settings.highlight(text, lang, info);
         const classes = lang ? `${prefix}${lang}` : empty;

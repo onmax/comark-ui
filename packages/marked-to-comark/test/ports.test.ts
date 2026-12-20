@@ -1,4 +1,5 @@
-import { renderHtml } from "@comark/html";
+import { renderHtml, renderHtmlFromDocument } from "@comark/html";
+import { createMarkdownParser } from "comark";
 import { markedHighlight as original } from "marked-highlight";
 import { describe, expect, it } from "vite-plus/test";
 import { markedHighlight } from "../src/plugins/index.ts";
@@ -58,7 +59,12 @@ describe("markedHighlight", () => {
       highlight: (code: string, lang: string, info: string) =>
         `<span title="a>b">x</span><br>y ${info}`,
     };
-    for (const markdown of ["```js {1} [a.ts] title=x\ncode\n```\n", "```\nz\n```\n"]) {
+    for (const markdown of [
+      "```js {1} [a.ts] title=x\ncode\n```\n",
+      "```js marked-to-comark-info=100%\ncode\n```\n",
+      "```[1]\ncode\n```\n",
+      "```\nz\n```\n",
+    ]) {
       const expected = await new (await import("marked")).Marked(original(options)).parse(markdown);
       expect(
         compare(
@@ -66,6 +72,19 @@ describe("markedHighlight", () => {
           await comarkHtml(markdown, comarkSetup({ plugins: [markedHighlight(options)] })),
         ).differences,
       ).toEqual([]);
+    }
+  });
+
+  it("keeps highlighted code when a stream reuses completed blocks", async () => {
+    const plugins = [markedHighlight((code) => `<span>${code}</span>`)];
+    const parse = createMarkdownParser({ plugins });
+    let markdown = "```js\nfirst\n```\n\n    second\n";
+    for (const chunk of ["", "\nMore.\n", "\nDone.\n"]) {
+      markdown += chunk;
+      const document = await parse(markdown, { streaming: true });
+      const html = await renderHtmlFromDocument(document);
+      expect(html).toContain("<span>first</span>");
+      expect(html).toContain("<span>second</span>");
     }
   });
 
