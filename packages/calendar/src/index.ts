@@ -12,6 +12,9 @@ const date = (value: string) =>
 
 export type CalendarMeta = { issues: string[]; issueRules: Record<string, string> };
 
+// Streaming reuses finished calendars after their bindings and named slots have been resolved.
+const originals = new WeakMap<ElementNode, ElementNode>();
+
 /** Read local civil dates, leaving each event's Markdown in place for the other plugins. */
 export default defineComarkPlugin<void, CalendarMeta>(() => ({
   name: "comark-calendar",
@@ -20,10 +23,30 @@ export default defineComarkPlugin<void, CalendarMeta>(() => ({
     const issues: Issue[] = [];
     const ids = new Set<string>();
     const calendars: ElementNode[] = [];
-    walk(tree.nodes, (node) => {
-      if (node[0] === "calendar") calendars.push(node);
-      else if (node[0] !== "event" && node[1].id) ids.add(text(node[1].id));
-    });
+    const prepare = (node: ElementNode, inCalendar = false): ElementNode => {
+      const calendar = node[0] === "calendar";
+      const source = calendar ? (originals.get(node) ?? node) : node;
+      let copy: ElementNode | undefined;
+      if (calendar) {
+        copy = [...source];
+        calendars.push(copy);
+        originals.set(copy, source);
+      } else if (source[0] === "event") {
+        if (inCalendar) copy = [...source];
+      } else if (source[1].id) ids.add(text(source[1].id));
+
+      // Copy the path as well, since the previous document still owns the original parent.
+      for (let index = 2; index < source.length; index++) {
+        const child = source[index];
+        if (!isElement(child)) continue;
+        const next = prepare(child, calendar);
+        if (next === child) continue;
+        copy ??= [...source];
+        copy[index] = next;
+      }
+      return copy ?? source;
+    };
+    walk(tree.nodes, prepare);
     for (const node of calendars) {
       const props = propsOf(node, data);
       const tz = text(props.tz) || "UTC";

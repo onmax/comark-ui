@@ -1,5 +1,5 @@
 import { renderHtmlFromDocument } from "@comark/html";
-import { parseMarkdown } from "comark";
+import { createMarkdownParser, parseMarkdown } from "comark";
 import { expect, it } from "vite-plus/test";
 import calendar, { components, scripts } from "../src/html.ts";
 
@@ -82,3 +82,36 @@ Text.
   expect(issues).toEqual([]);
   expect(html).toContain("&lt;b&gt;Title&lt;/b&gt;");
 });
+
+it.each(["", "> "])(
+  "keeps summaries and issues when the stream reuses a calendar (%j)",
+  async (prefix) => {
+    const parse = createMarkdownParser({ plugins: [calendar()] });
+    const block = [
+      '::calendar{tz="nowhere"}',
+      ':::event{#demo title="Demo" at="2026-12-20"}',
+      "#summary",
+      "Short summary",
+      "",
+      "#footer",
+      "[Join](/call)",
+      ":::",
+      "::",
+    ]
+      .map((line) => prefix + line)
+      .join("\n");
+    let markdown = block;
+    let previous;
+    for (const tail of ["", "Space.", "More.", "# Later {#demo}", "More text.", "Last."]) {
+      if (tail) markdown += "\n\n" + tail;
+      const doc = await parse(markdown, { streaming: true });
+      const html = await renderHtmlFromDocument(doc, { components });
+      if (previous)
+        expect(await renderHtmlFromDocument(previous.doc, { components })).toBe(previous.html);
+      expect({ html, issues: doc.meta.issues, rules: doc.meta.issueRules }).toEqual(
+        await render(markdown),
+      );
+      previous = { doc, html };
+    }
+  },
+);
