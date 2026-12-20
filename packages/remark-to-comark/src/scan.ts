@@ -1,16 +1,12 @@
 import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import {
-  parseSync,
-  visitorKeys,
-  type MemberExpression,
-  type Node,
-  type PropertyKey,
-  type StringLiteral,
-} from "oxc-parser";
+import { parseSync, type MemberExpression, type Node } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapPlugin, type Mapping } from "./map.ts";
+import { isString, importsOf, keyName, walk } from "../../../shared/migration-scan.ts";
+
+export { importsOf, keyName, walk };
 
 /** Where a remark setup lives: a unified chain the project owns, or a framework's plugin lists. */
 export type Host =
@@ -67,34 +63,6 @@ const PLUGIN_LISTS = new Set([
 ]);
 const PLUGIN_PACKAGE = /^(?:remark|rehype|@[\w.-]+\/(?:remark|rehype)|gatsby-remark)(?:-|$|\/)/;
 const PROCESSOR_ROOTS = new Set(["unified", "remark", "rehype"]);
-
-const NODE_TYPES = new Set<unknown>(Object.keys(visitorKeys));
-const isNode = (value: unknown): value is Node =>
-  value instanceof Object && "type" in value && NODE_TYPES.has(value.type);
-
-export function walk(node: unknown, visit: (node: Node, parent?: Node) => void, parent?: Node) {
-  if (Array.isArray(node)) {
-    for (const child of node) walk(child, visit, parent);
-    return;
-  }
-  if (!isNode(node)) return;
-  visit(node, parent);
-  for (const [key, value] of Object.entries(node)) {
-    if (key !== "type") walk(value, visit, node);
-  }
-}
-
-// A string literal is the only one written in quotes.
-const isString = (node: Extract<Node, { type: "Literal" }>): node is StringLiteral =>
-  /^["']/.test(node.raw ?? "");
-
-// `resolve` and `"resolve"` both name a property.
-export const keyName = (key: PropertyKey): string | undefined =>
-  key.type === "Identifier"
-    ? key.name
-    : key.type === "Literal" && isString(key)
-      ? key.value
-      : undefined;
 
 // The name a member call's method is written as: `use` in `x.use()`, `x[use]()`, or `x.#use()`.
 const propertyName = (property: Node): string | undefined =>
@@ -174,18 +142,6 @@ function scanMarkup(
     }
   }
   return setups;
-}
-
-/** The module each imported name comes from, in one script. */
-export function importsOf(source: string, file: string): Map<string, string> {
-  const imports = new Map<string, string>();
-  try {
-    for (const node of parseSync(file, source).program.body) {
-      if (node.type !== "ImportDeclaration") continue;
-      for (const specifier of node.specifiers) imports.set(specifier.local.name, node.source.value);
-    }
-  } catch {}
-  return imports;
 }
 
 function scanScript(source: string, file: string, shared?: Map<string, string>): Setup[] {

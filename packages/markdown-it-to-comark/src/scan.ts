@@ -1,15 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  parseSync,
-  visitorKeys,
-  type Node,
-  type PropertyKey,
-  type StringLiteral,
-} from "oxc-parser";
+import { parseSync, type Node } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapPlugin, type Mapping } from "./map.ts";
 import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
+import { isString, keyName, walk } from "../../../shared/migration-scan.ts";
+
+export { keyName, walk };
 
 /**
  * Who owns a markdown-it setup: code the project owns (`markdown-it`), a framework that hands the project its instance
@@ -87,30 +84,6 @@ export interface Setup {
     reads: number[];
   };
 }
-
-const NODE_TYPES = new Set<unknown>(Object.keys(visitorKeys));
-const isNode = (value: unknown): value is Node =>
-  value instanceof Object && "type" in value && NODE_TYPES.has(value.type);
-
-export function walk(node: unknown, visit: (node: Node, parent?: Node) => void, parent?: Node) {
-  if (Array.isArray(node)) {
-    for (const child of node) walk(child, visit, parent);
-    return;
-  }
-  if (!isNode(node)) return;
-  visit(node, parent);
-  for (const [key, value] of Object.entries(node)) if (key !== "type") walk(value, visit, node);
-}
-
-const isString = (node: Extract<Node, { type: "Literal" }>): node is StringLiteral =>
-  /^["']/.test(node.raw ?? "");
-
-export const keyName = (key: PropertyKey): string | undefined =>
-  key.type === "Identifier"
-    ? key.name
-    : key.type === "Literal" && isString(key)
-      ? key.value
-      : undefined;
 
 const MARKDOWN_IT = /^markdown-it(?:\/(?:index|dist\/.*|lib\/index)(?:\.[cm]?js)?)?$/;
 const CONFIG = ["use", "set", "enable", "disable", "configure"] as const;

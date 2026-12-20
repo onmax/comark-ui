@@ -1,15 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import {
-  parseSync,
-  visitorKeys,
-  type Node,
-  type PropertyKey,
-  type StringLiteral,
-} from "oxc-parser";
+import { parseSync, type Node } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapExtension, mapOption, mapOverride, type Mapping } from "./map.ts";
 import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
+import { isString, importsOf, keyName, walk } from "../../../shared/migration-scan.ts";
+
+export { importsOf, keyName, walk };
 
 /**
  * Where a marked setup lives: the module's shared `marked` (its `use` and `setOptions` reach every call in the
@@ -66,33 +63,6 @@ export interface Setup {
   binding?: string;
 }
 
-const NODE_TYPES = new Set<unknown>(Object.keys(visitorKeys));
-const isNode = (value: unknown): value is Node =>
-  value instanceof Object && "type" in value && NODE_TYPES.has(value.type);
-
-export function walk(node: unknown, visit: (node: Node, parent?: Node) => void, parent?: Node) {
-  if (Array.isArray(node)) {
-    for (const child of node) walk(child, visit, parent);
-    return;
-  }
-  if (!isNode(node)) return;
-  visit(node, parent);
-  for (const [key, value] of Object.entries(node)) {
-    if (key !== "type") walk(value, visit, node);
-  }
-}
-
-// A string literal is the only one written in quotes.
-const isString = (node: Extract<Node, { type: "Literal" }>): node is StringLiteral =>
-  /^["']/.test(node.raw ?? "");
-
-export const keyName = (key: PropertyKey): string | undefined =>
-  key.type === "Identifier"
-    ? key.name
-    : key.type === "Literal" && isString(key)
-      ? key.value
-      : undefined;
-
 const MARKED = /^marked(?:\/lib\/marked(?:\.esm|\.cjs|\.umd)?(?:\.js)?)?$/;
 // Keys of `marked.use({ … })` that hand marked the project's own code rather than settings.
 const OVERRIDES = new Set(["renderer", "tokenizer", "walkTokens", "hooks", "extensions"]);
@@ -118,18 +88,6 @@ export function scanSource(source: string, file: string): Setup[] {
       calls: setup.calls.map((call) => ({ ...call, line: call.line + offset })),
     }));
   });
-}
-
-/** The module each imported name comes from, in one script. */
-export function importsOf(source: string, file: string): Map<string, string> {
-  const imports = new Map<string, string>();
-  try {
-    for (const node of parseSync(file, source).program.body) {
-      if (node.type !== "ImportDeclaration") continue;
-      for (const specifier of node.specifiers) imports.set(specifier.local.name, node.source.value);
-    }
-  } catch {}
-  return imports;
 }
 
 /** A script's AST; a `.js` file that only parses as JSX, as React projects write them, is read as JSX. */
