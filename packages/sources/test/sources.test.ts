@@ -1,5 +1,5 @@
-import { createHtmlRenderer } from "@comark/html";
-import { parseMarkdown } from "comark";
+import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
+import { createMarkdownParser, parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import sources, { components } from "../src/html.ts";
 
@@ -46,6 +46,32 @@ describe("comark-sources", () => {
     );
     expect(html).toContain('href="#cso-3" id="cso-3-cite-1"');
   });
+
+  it.each([true, false])(
+    "rebuilds links and issues as text arrives (list first: %s)",
+    async (first) => {
+      const plugins = [sources()];
+      const parse = createMarkdownParser({ plugins });
+      const references = list.replace("::sources", '::sources{title="References"}');
+      const citations = "By **smell :cite[2,3]**. Invalid :cite[x].";
+      const parts = first ? [references, citations] : [citations, references];
+      let markdown = "";
+      let previous;
+      for (const part of [parts[0], "More.", "Next.", parts[1], "Again :cite[2].", "End."]) {
+        markdown += (markdown ? "\n\n" : "") + part;
+        const stream = await parse(markdown, { streaming: true });
+        if (previous) {
+          expect(await renderHtmlFromDocument(previous.doc, { components })).toBe(previous.html);
+        }
+        const full = await parseMarkdown(markdown, { plugins });
+        expect(stream.meta.issues).toEqual(full.meta.issues);
+        expect(stream.meta.issueRules).toEqual(full.meta.issueRules);
+        const html = await renderHtmlFromDocument(stream, { components });
+        expect(html).toBe(await renderHtmlFromDocument(full, { components }));
+        previous = { doc: stream, html };
+      }
+    },
+  );
 
   it("inlines the styles and the card's script once", async () => {
     const html = await createHtmlRenderer({ plugins: [sources()], components })(
