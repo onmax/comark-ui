@@ -1,55 +1,15 @@
+import { copyBar } from "../../../shared/copy-bar.ts";
 declare global {
   interface Window {
     __comarkTable?: { users: number; stop: () => void };
   }
 }
 
-const icon = (body: string) =>
-  `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-// Lucide's copy, check, chevron-down, table, and file-text (ISC); the Markdown mark is drawn on the same grid.
-const copyIcon = icon(
-  '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
-);
-const doneIcon = icon('<path d="M20 6 9 17l-5-5"/>');
-const formats = [
-  [
-    "table",
-    "Table",
-    "Pastes as cells in a spreadsheet",
-    '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
-  ],
-  [
-    "markdown",
-    "Markdown",
-    "A table that renders on GitHub",
-    '<path d="M4 7v10M4 7l4 5 4-5v10M17 7v10M14 14l3 3 3-3"/>',
-  ],
-  [
-    "csv",
-    "CSV",
-    "Comma-separated text",
-    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h6M16 13H8M16 17H8M10 9H8"/>',
-  ],
-] as const;
-
-/**
- * The bar above a table: a status line for screen readers, then one Copy button for the table and a menu of the other
- * formats. Every renderer inlines this string.
- */
 export function bar(): string {
-  const items = formats
-    .filter(([format]) => format !== "table")
-    .map(
-      ([format, name, hint, path]) =>
-        `<button type="button" role="menuitem" tabindex="-1" data-table-copy="${format}">${icon(path)}<span><b>${name}</b><small>${hint}</small></span></button>`,
-    )
-    .join("");
-  return (
-    `<span class="ctb-status" role="status"></span><div class="ctb-copy">` +
-    `<button type="button" class="ctb-copy-main" data-table-copy="table" aria-label="Copy table" title="Copy table">${copyIcon}${doneIcon}</button>` +
-    `<button type="button" class="ctb-copy-more" aria-label="More ways to copy" title="More ways to copy" aria-haspopup="menu" aria-expanded="false">${icon('<path d="m6 9 6 6 6-6"/>')}</button>` +
-    `<div class="ctb-menu" role="menu" aria-label="Copy as" hidden>${items}</div></div>`
-  );
+  return copyBar("ctb", "data-table-copy", "table", "Copy table", [
+    ["markdown", "Markdown", "A table that renders on GitHub"],
+    ["csv", "CSV", "Comma-separated text"],
+  ]);
 }
 
 /**
