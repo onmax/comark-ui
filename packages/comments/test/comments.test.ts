@@ -109,6 +109,25 @@ describe("comark-comments", () => {
     expect(stylesheet).not.toContain("comark-caveat;src");
   });
 
+  it("keeps whole graphemes in initials and at the pen limit on both sides", async () => {
+    const name = "👩🏽‍💻";
+    const limit = "e\u0301".repeat(24);
+    const html = await render(
+      [
+        `:suggestion[${limit}]{from="${limit.toUpperCase()}" by="${name} Ada" note="Why?"}`,
+        `:suggestion[${limit}x]{from="old"}`,
+        `:suggestion[new]{from="${limit}x"}`,
+      ].join(" "),
+      { mark: "pen" },
+    );
+    expect(html).toContain(`aria-hidden="true">${name}</span><b>${name} Ada</b>`);
+    expect([...html.matchAll(/data-mark="(\w+)"/g)].map((m) => m[1])).toEqual([
+      "pen",
+      "track",
+      "track",
+    ]);
+  });
+
   it("draws pen for short plain changes, and track for the rest", async () => {
     const html = await render(
       [

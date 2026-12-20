@@ -97,7 +97,17 @@ const clip = (value: string) => (value.length > 40 ? `${value.slice(0, 39)}…` 
 const quote = (value: string) => JSON.stringify(clip(value));
 const list = (names: readonly string[]) =>
   names.map((name) => (name === "id" ? "`#id`" : `\`${name}\``)).join(", ");
-const graphemes = (value: string) => [...new Intl.Segmenter().segment(value)].length;
+
+let segmenter: Intl.Segmenter | undefined;
+export const graphemes = (value: string) => (segmenter ??= new Intl.Segmenter()).segment(value);
+
+function fitsPen(value: string) {
+  if (value.includes("\n")) return false;
+  if (value.length <= PEN_MAX) return true;
+  let count = 0;
+  for (const _ of graphemes(value)) if (++count > PEN_MAX) return false;
+  return true;
+}
 
 function distance(a: string, b: string) {
   const row = Array.from({ length: b.length + 1 }, (_, index) => index);
@@ -437,11 +447,10 @@ export function transform(nodes: Node[], settings: Settings): Issue[] {
       const body = words(childrenOf(node));
       const written = text(attrs.mark);
       const asked = isMark(written) ? written : settings.mark;
-      const plain = (value: string) => !value.includes("\n") && graphemes(value) <= PEN_MAX;
       const pen =
         asked === "pen" &&
-        plain(from) &&
-        plain(body) &&
+        fitsPen(from) &&
+        fitsPen(body) &&
         !childrenOf(node).some(
           (child) => Array.isArray(child) || textContent(child).includes("\n"),
         );

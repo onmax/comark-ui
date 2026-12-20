@@ -4,6 +4,7 @@ import {
   DEFERRED,
   type DeferredMetadata,
   type Entry,
+  graphemes,
   nativeAttributes,
   ROOT,
   transform,
@@ -74,7 +75,7 @@ function who(by: string, avatar?: string) {
   if (!name) return "";
   if (avatar)
     return `<img class="cr-av" src="${attr(avatar)}" alt="" width="18" height="18"><b>${escapeHtml(name)}</b>`;
-  const initial = [...new Intl.Segmenter().segment(name)][0]?.segment.toUpperCase() ?? "";
+  const initial = graphemes(name).containing(0)?.segment.toUpperCase() ?? "";
   const hue = HUES[Number.parseInt(hash(name.toLowerCase()), 36) % HUES.length];
   return `<span class="cr-av" style="--cr-hue:${hue}" aria-hidden="true">${escapeHtml(initial)}</span><b>${escapeHtml(name)}</b>`;
 }
