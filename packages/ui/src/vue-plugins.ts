@@ -36,7 +36,8 @@ import tabs from "comark-tabs";
 import tests from "comark-tests";
 import time from "comark-time";
 import zoom from "comark-zoom";
-import { type AnyPlugin, type PresetOptions, preset } from "./index.ts";
+import type { AnyPlugin, PresetOptions } from "./index.ts";
+import { register } from "./plugins.ts";
 
 export type { PresetOptions } from "./index.ts";
 
@@ -48,7 +49,7 @@ const part = <P>(plugin: P) => ({ default: plugin, components });
  * `comark-ui/vue/lazy`. A test checks that both entries give the same plugins.
  */
 export const plugins = (options?: PresetOptions): AnyPlugin[] =>
-  preset<undefined>(
+  register<undefined>(
     {
       badge: part(badge),
       cards: part(cards),

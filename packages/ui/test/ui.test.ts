@@ -631,7 +631,7 @@ describe("comark-ui", () => {
     expect(chunks.some((chunk) => chunk.moduleIds.some((id) => blockPackage.test(id)))).toBe(true);
   });
 
-  it("parses in comark-ui/vue/plugins as comark-ui/vue does, without loading a Vue renderer", async () => {
+  it("parses in comark-ui/vue/plugins as comark-ui/vue does, without loading renderers or editor metadata", async () => {
     expect(vuePlugins(offline).map((plugin) => plugin.name)).toEqual(
       vue(offline).plugins.map((plugin) => plugin.name),
     );
@@ -656,6 +656,11 @@ describe("comark-ui", () => {
     const [{ output }] = result as Rolldown.RolldownOutput[];
     const chunks = output.filter((file) => file.type === "chunk");
     expect(chunks.flatMap((chunk) => chunk.imports)).not.toContain("vue");
+    expect(
+      chunks.flatMap((chunk) =>
+        chunk.moduleIds.filter((id) => /\/packages\/[\w-]+\/(?:dist|src)\/info[.-]/.test(id)),
+      ),
+    ).toEqual([]);
     expect(
       chunks.flatMap((chunk) =>
         chunk.moduleIds.filter((id) =>
