@@ -1,17 +1,15 @@
+import {
+  bindingNames,
+  children,
+  facts,
+  isFunction,
+  unwrap,
+  type Facts,
+} from "../../../shared/migration-bindings.ts";
 import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import MagicString from "magic-string";
-import type {
-  BindingIdentifier,
-  BindingPattern,
-  BindingRestElement,
-  Expression,
-  ImportDeclaration,
-  Node,
-  ParamPattern,
-  Program,
-  PropertyKey,
-} from "oxc-parser";
-import { parseSync, visitorKeys } from "oxc-parser";
+import type { BindingIdentifier, Expression, Node, Program, PropertyKey } from "oxc-parser";
+import { parseSync } from "oxc-parser";
 import type { FoundPlugin, Setup } from "./scan.ts";
 import { scanSource } from "./scan.ts";
 
@@ -85,144 +83,6 @@ export function keepsHtml(setup: Setup): boolean | null {
     (setup.plugins.some((plugin) => plugin.name === "rehype-raw") || stringify === true)
   );
 }
-
-/** What the rewrite needs to know about a script's bindings, from one parse: no regexes over source. */
-interface Facts {
-  /** Every identifier name in the file, bound or not (`Math`, a parameter), so a new import never shadows one. */
-  names: Set<string>;
-  /** Names bound by something other than an import: parameters, variables, functions, classes. */
-  shadowed: Set<string>;
-  imports: {
-    node: ImportDeclaration;
-    source: string;
-    specifiers: { local: string; imported: string; typeOnly: boolean }[];
-  }[];
-  /** Where each name is read, by offset. */
-  references: Map<string, Node[]>;
-  parent: WeakMap<Node, Node>;
-}
-
-/** Each child of `node` with the property that holds it. */
-function children(node: Node): [string, Node][] {
-  const found: [string, Node][] = [];
-  for (const key of visitorKeys[node.type] ?? []) {
-    // SAFETY: visitorKeys names, for each node type, exactly the properties that hold a child node, null, or a list of them.
-    const value = Reflect.get(node, key) as Node | null | (Node | null)[];
-    for (const child of Array.isArray(value) ? value : [value]) if (child) found.push([key, child]);
-  }
-  return found;
-}
-
-const FUNCTIONS = new Set([
-  "FunctionDeclaration",
-  "FunctionExpression",
-  "TSDeclareFunction",
-  "TSEmptyBodyFunctionExpression",
-  "ArrowFunctionExpression",
-  "TSFunctionType",
-]);
-const isFunction = (node: Node): node is Extract<Node, { params: ParamPattern[] }> =>
-  FUNCTIONS.has(node.type);
-
-function bindingNames(
-  pattern: BindingPattern | ParamPattern | BindingRestElement | null | undefined,
-  into: BindingIdentifier[],
-) {
-  if (!pattern) return;
-  if (pattern.type === "Identifier") into.push(pattern);
-  else if (pattern.type === "ObjectPattern")
-    for (const property of pattern.properties)
-      bindingNames(property.type === "RestElement" ? property.argument : property.value, into);
-  else if (pattern.type === "ArrayPattern")
-    for (const element of pattern.elements) bindingNames(element, into);
-  else if (pattern.type === "AssignmentPattern") bindingNames(pattern.left, into);
-  else if (pattern.type === "RestElement") bindingNames(pattern.argument, into);
-  else if (pattern.type === "TSParameterProperty") bindingNames(pattern.parameter, into);
-}
-
-function facts(program: Program): Facts {
-  const result: Facts = {
-    names: new Set(),
-    shadowed: new Set(),
-    imports: [],
-    references: new Map(),
-    parent: new WeakMap(),
-  };
-  const bindings = new WeakSet<Node>();
-  const visit = (node: Node, parent?: Node, key?: string) => {
-    if (parent) result.parent.set(node, parent);
-    if (node.type === "ImportDeclaration") {
-      const typeOnly = node.importKind === "type";
-      result.imports.push({
-        node,
-        source: node.source.value,
-        specifiers: node.specifiers.map((specifier) => ({
-          local: specifier.local.name,
-          imported:
-            specifier.type === "ImportSpecifier"
-              ? specifier.imported.type === "Literal"
-                ? specifier.imported.value
-                : specifier.imported.name
-              : specifier.type === "ImportDefaultSpecifier"
-                ? "default"
-                : "*",
-          typeOnly:
-            typeOnly || (specifier.type === "ImportSpecifier" && specifier.importKind === "type"),
-        })),
-      });
-      for (const specifier of node.specifiers) result.names.add(specifier.local.name);
-      return;
-    }
-    const declared: BindingIdentifier[] = [];
-    if (node.type === "VariableDeclarator") bindingNames(node.id, declared);
-    if (isFunction(node)) {
-      if ("id" in node && node.id) declared.push(node.id);
-      for (const param of node.params) bindingNames(param, declared);
-    }
-    if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && node.id)
-      declared.push(node.id);
-    if (node.type === "CatchClause") bindingNames(node.param, declared);
-    for (const binding of declared) {
-      bindings.add(binding);
-      result.shadowed.add(binding.name);
-    }
-    if (node.type === "Identifier" || node.type === "JSXIdentifier") {
-      const name = node.name;
-      result.names.add(name);
-      const isKey =
-        (parent?.type === "MemberExpression" && key === "property" && !parent.computed) ||
-        ((parent?.type === "Property" ||
-          parent?.type === "PropertyDefinition" ||
-          parent?.type === "MethodDefinition") &&
-          key === "key" &&
-          !parent.computed &&
-          !("shorthand" in parent && parent.shorthand));
-      if (!isKey && !bindings.has(node))
-        result.references.set(name, [...(result.references.get(name) ?? []), node]);
-    }
-    for (const [childKey, child] of children(node)) visit(child, node, childKey);
-  };
-  for (const node of program.body) visit(node, program);
-  return result;
-}
-
-const unwrap = (
-  node: Node | undefined,
-  parent: WeakMap<Node, Node>,
-): [Node | undefined, Node | undefined] => {
-  let child = node;
-  let up = node && parent.get(node);
-  while (
-    up &&
-    (up.type === "ParenthesizedExpression" ||
-      up.type === "TSAsExpression" ||
-      up.type === "TSNonNullExpression")
-  ) {
-    child = up;
-    up = parent.get(up);
-  }
-  return [child, up];
-};
 
 /** Whether `node` (a VFile) is only ever turned into its string: `String(x)`, `x.toString()`, `${x}`. */
 function usedAsString(node: Node, parent: WeakMap<Node, Node>): boolean {
@@ -450,7 +310,7 @@ function blocker(
   if (repeated) return `registers ${repeated} more than once; which options win can't be read`;
   // A local binding with the same name as an import (a parameter `gfm`) may not be the imported plugin at all.
   const ambiguous = [chain.rootLocal, ...setup.plugins.map((plugin) => plugin.local)].find(
-    (name) => name && info.shadowed.has(name),
+    (name) => name && info.declared.has(name),
   );
   if (ambiguous)
     return `\`${ambiguous}\` is also bound locally (a parameter or variable), so which plugin it is can't be known`;
@@ -558,7 +418,7 @@ function rewriteScript(source: string, file: string, outside = ""): RewriteResul
     const key = `${from}:${name}`;
     // The file's own import, unless a parameter or variable somewhere shadows its name.
     const own = bound.get(key);
-    const existing = (own && !info.shadowed.has(own) ? own : undefined) ?? allocated.get(key);
+    const existing = (own && !info.declared.has(own) ? own : undefined) ?? allocated.get(key);
     if (existing) return existing;
     let candidate = name;
     for (let suffix = 1; taken.has(candidate); suffix++)
