@@ -50,7 +50,7 @@ export function describeTime(
     mo: MONTH,
     y: YEAR,
   };
-  const { threshold = "3w", locale = "en-US", style = "long" } = options;
+  const { threshold = "3w", locale = "en-US", style = "long", timeZone } = options;
   const [, amount, unit] = /^(\d+(?:\.\d+)?)\s*(s|m|h|d|w|mo|y)$/i.exec(threshold) ?? [];
   const limit = /^(none|never)$/i.test(threshold)
     ? Number.POSITIVE_INFINITY
@@ -67,23 +67,21 @@ export function describeTime(
     throw new RangeError(
       "comark-time: now isn't a valid date. Use a date, an ISO string, or milliseconds.",
     );
-  const zone = options.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style });
-
+  // A bad zone throws here, before any date is read.
+  const calendar = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  });
   const parts = (moment: number) => {
     const found = Object.fromEntries(
-      new Intl.DateTimeFormat("en-US", {
-        timeZone: zone,
-        hourCycle: "h23",
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        second: "numeric",
-      })
-        .formatToParts(moment)
-        .map((part) => [part.type, Number(part.value)]),
+      calendar.formatToParts(moment).map((part) => [part.type, Number(part.value)]),
     );
     // SAFETY: the formatter above asks for exactly these six numeric fields, so each is present.
     return found as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>;
@@ -150,8 +148,6 @@ export function describeTime(
     return found === undefined ? undefined : { at: found, wall: false };
   };
 
-  // A bad zone throws here, before any date is read.
-  const today = Math.floor((now + offsetAt(now)) / DAY);
   const instant = typeof at === "string" ? Number.NaN : new Date(at).getTime();
   const when =
     typeof at === "string"
@@ -162,7 +158,9 @@ export function describeTime(
   if (!when) return undefined;
 
   // A date alone counts whole days from today, whatever the time of day.
-  const distance = when.wall ? (when.at / DAY - today) * DAY : when.at - now;
+  const distance = when.wall
+    ? when.at - Math.floor((now + offsetAt(now)) / DAY) * DAY
+    : when.at - now;
   // A date alone is never closer than today, so it reads "today", not "now". The number is cut toward now.
   const size = when.wall ? Math.max(Math.abs(distance), DAY) : Math.abs(distance);
   const [name, per]: [Intl.RelativeTimeFormatUnit, number] =
@@ -182,20 +180,20 @@ export function describeTime(
   const words = relative.format(Math.trunc(distance / per) || 0, name);
   // A date alone is formatted in UTC, so no zone moves its day.
   const format = (extra: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(locale, { timeZone: when.wall ? "UTC" : zone, ...extra }).format(
+    new Intl.DateTimeFormat(locale, { timeZone: when.wall ? "UTC" : timeZone, ...extra }).format(
       when.at,
     );
   const short = { day: "numeric", month: "short" } as const;
   const clock = { hour: "numeric", minute: "2-digit", timeZoneName: "short" } as const;
   const absolute = Math.abs(distance) >= limit;
-  const year = when.wall ? new Date(when.at).getUTCFullYear() : parts(when.at).year;
+  const year = () => (when.wall ? new Date(when.at).getUTCFullYear() : parts(when.at).year);
   return {
     datetime: when.wall
       ? new Date(when.at).toISOString().slice(0, 10)
       : new Date(when.at).toISOString().replace(/\.000Z$/, "Z"),
     mode: absolute ? "absolute" : "relative",
     label: absolute
-      ? format(year === parts(now).year ? short : { ...short, year: "numeric" })
+      ? format(year() === parts(now).year ? short : { ...short, year: "numeric" })
       : words,
     tip: !absolute
       ? format({ weekday: "short", ...short, year: "numeric", ...(when.wall ? {} : clock) })
