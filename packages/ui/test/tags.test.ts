@@ -67,6 +67,7 @@ describe("tags", () => {
   });
 
   it.each([
+    ["calendar", "::calendar\n:::event{title=Demo at=2026-12-20}\n#footer\nJoin online.\n:::\n::"],
     ["carousel", ":::slide\nPlain content.\n:::"],
     ["tabs", ':::tabs-item{label="A"}\nPlain content.\n:::'],
     ["quiz", "::recall{#r}\nWhy?\n\n#answer\n:::poll{#p}\nPick.\n\n- [ ] A\n- [ ] B\n:::\n::"],
@@ -76,6 +77,7 @@ describe("tags", () => {
       const isolated: PresetOptions = {
         ...offline,
         github: { html: false },
+        calendar: false,
         carousel: false,
         tabs: false,
         quiz: false,
