@@ -26,6 +26,9 @@ interface Source {
   cited: string[];
 }
 
+// Streaming reuses finished blocks. Keep their unnumbered citations and lists so later chunks can link them.
+const originals = new WeakMap<ElementNode, ElementNode>();
+
 const sourceId = (number: number) => `cso-${number}`;
 
 /** The source numbers in a marker, such as `2` or `1, 3`, or undefined when it holds anything else. */
@@ -48,10 +51,11 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
     const data = dataOf(tree);
     let title = "";
     let lists = 0;
-    walk(tree.nodes, (node) => {
-      if (node[0] !== "sources") return;
+    let first: ElementNode | undefined;
+    const readList = (node: ElementNode): ElementNode => {
       const name = `\`::sources\` ${++lists}`;
       for (const key of Object.keys(node[1])) {
+        if (key === "$") continue;
         const prop = key.replace(/^:/, "");
         if (prop !== "title" && prop !== "id" && prop !== "class")
           issues.push({
@@ -90,7 +94,32 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
           sources.set(number, { number, item, title: textContent(item).trim(), cited: [] });
         }
       }
-      return ["sources", {}];
+      const placeholder: ElementNode = ["sources", {}];
+      first ??= placeholder;
+      return placeholder;
+    };
+
+    // Copy only the paths we change. Reused blocks still belong to the previous document.
+    const prepare = (node: ElementNode): ElementNode => {
+      if (node[0] === "sources") return readList(node);
+      let copy: ElementNode | undefined;
+      // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
+      const nodes = node as Node[];
+      for (let index = 2; index < nodes.length; index++) {
+        const child = nodes[index];
+        if (!isElement(child)) continue;
+        const next = prepare(child);
+        if (next === child && child[0] !== "cite") continue;
+        copy ??= [...node];
+        copy[index] = next;
+      }
+      return copy ?? node;
+    };
+    walk(tree.nodes, (block) => {
+      const original = originals.get(block) ?? block;
+      const next = prepare(original);
+      if (next !== original) originals.set(next, original);
+      return next;
     });
 
     let markers = 0;
@@ -157,22 +186,10 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
         ],
       ]),
     ]);
-    const fill = (nodes: Node[], start: number) => {
-      for (let index = start; index < nodes.length; index++) {
-        const node = nodes[index];
-        if (!node || !isElement(node)) continue;
-        if (node[0] === "sources" && !childrenOf(node).length) {
-          nodes[index] = items.length
-            ? ["sources", title ? { title } : {}, ["ol", {}, ...items]]
-            : ["sources", {}];
-          return true;
-        }
-        // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-        if (fill(node as Node[], 2)) return true;
-      }
-      return false;
-    };
-    fill(tree.nodes, 0);
+    if (first && items.length) {
+      if (title) first[1] = { title };
+      first.push(["ol", {}, ...items]);
+    }
     report(tree.meta, issues);
   },
 }));
