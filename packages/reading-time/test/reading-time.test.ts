@@ -25,6 +25,8 @@ describe("comark-reading-time", () => {
       minutes: 1,
     });
     expect(countWords("漢字 and 한국어")).toBe(6);
+    expect(countWords("…𠮷don't-stop猫42.5한字！")).toBe(6);
+    expect(countWords("... 𠮷 … 🙂")).toBe(1);
   });
 
   it("leaves raw HTML code blocks out", async () => {
