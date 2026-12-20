@@ -57,6 +57,25 @@ describe("createLazyHighlighter", () => {
     expect(grammars.calls).toEqual(["typescript"]);
   });
 
+  it("loads the first grammar alongside the themes and shares it across aliases", async () => {
+    const grammars = counted({ json: () => import("shiki/langs/json.mjs") });
+    const theme = counted({ light: themes.light });
+    const shiki = createLazyHighlighter({
+      languages: grammars.loaders,
+      aliases: { jsonc: "json" },
+      themes: { light: theme.loaders.light! },
+    });
+    expect(await shiki.highlighter("unknown")).toBeUndefined();
+    expect(grammars.calls).toEqual([]);
+    expect(theme.calls).toEqual([]);
+
+    const first = shiki.highlighter("json");
+    const alias = shiki.highlighter("jsonc");
+    expect(grammars.calls).toEqual(["json"]);
+    expect(theme.calls).toEqual(["light"]);
+    expect(await first).toBe(await alias);
+  });
+
   it("highlights with an explicitly absent optional dark theme", async () => {
     const shiki = createLazyHighlighter({
       languages: { typescript: () => import("shiki/langs/typescript.mjs") },
