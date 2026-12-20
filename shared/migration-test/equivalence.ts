@@ -86,7 +86,7 @@ const rules: Rule[] = [
 
 export function canonicalize(tree: Root | Element): void {
   if (tree.type === "element" && tree.tagName === "template" && tree.content)
-    canonicalize(tree.content as unknown as Root);
+    canonicalize(tree.content);
   tree.children = tree.children.map((child) => {
     if (child.type !== "element") return child;
     for (const rule of rules) {

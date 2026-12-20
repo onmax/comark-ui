@@ -1,6 +1,7 @@
-import type { Node } from "comark";
+import { parseMarkdown, type ComarkPlugin, type Node, type ParserOptions } from "comark";
+import { VOID } from "./normalize.ts";
 
-const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
+export type Parser = "marked" | "markdown-it" | "remark";
 
 const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -29,12 +30,13 @@ function parseJson(value: unknown): unknown {
 
 /**
  * Comark's tree as plain HTML. The harness compares the tree every renderer starts from, so a formatting bug in one
- * renderer (see UPSTREAM.md) doesn't hide or fake a parser difference.
+ * renderer doesn't hide or fake a parser difference.
  */
-export function toHtml(nodes: Node[], raw = false): string {
+export function toHtml(nodes: Node[], parser: Parser, parent?: string): string {
+  // The remark fixture escapes all text. The other renderers leave script and style bodies alone.
+  const raw = parser !== "remark" && (parent === "script" || parent === "style");
   return nodes
     .map((node) => {
-      // A script's or style's text is raw in HTML: escaping it would change the code.
       if (typeof node === "string") return raw ? node : escapeText(node);
       if (node[0] === null) return `<!--${node[2]}-->`;
       const [tag, attributes, ...children] = node;
@@ -48,7 +50,25 @@ export function toHtml(nodes: Node[], raw = false): string {
         )
         .join("")}>`;
       if (VOID.has(tag)) return open;
-      return `${open}${toHtml(children as Node[], tag === "script" || tag === "style")}</${tag}>`;
+      return `${open}${toHtml(children as Node[], parser, tag)}</${tag}>`;
     })
     .join("");
+}
+
+export interface ComarkSetup {
+  plugins?: ComarkPlugin[];
+  options?: Omit<ParserOptions, "plugins">;
+}
+
+/** Comark's parse tree as HTML: what every Comark renderer draws from. */
+export async function comarkHtml(
+  parser: Parser,
+  markdown: string,
+  setup: ComarkSetup = {},
+): Promise<string> {
+  const document = await parseMarkdown(markdown, {
+    ...setup.options,
+    plugins: setup.plugins ?? [],
+  });
+  return toHtml(document.nodes, parser);
 }
