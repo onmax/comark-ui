@@ -4,7 +4,7 @@ import { textContent } from "comark/utils";
 import { text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent, walk } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
-import { propsOf, dataOf } from "../../../shared/props.ts";
+import { dataOf, later, propsOf } from "../../../shared/props.ts";
 
 export type SourcesMeta = {
   /** One readable sentence per problem with a citation or `::sources`. Empty when there are none. Other plugins add theirs too. */
@@ -49,6 +49,12 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
     const issues: Issue[] = [];
     const sources = new Map<number, Source>();
     const data = dataOf(tree);
+    const hasLink = (node: Node): boolean => {
+      if (!isElement(node)) return false;
+      if (node[0] === "a" || node[0] === "chip")
+        return later(text(node[1][":href"])) || !!text(propsOf(node, data).href);
+      return childrenOf(node).some(hasLink);
+    };
     let title = "";
     let lists = 0;
     let first: ElementNode | undefined;
@@ -86,7 +92,7 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
           });
         for (const [position, item] of childrenOf(list).filter(isElement).entries()) {
           const number = position + 1;
-          if (!JSON.stringify(item).includes('"href"'))
+          if (!hasLink(item))
             issues.push({
               rule: "comark/sources/missing-link",
               message: `${name}: source ${number} has no link. Write it as \`[Title](https://...)\`.`,
