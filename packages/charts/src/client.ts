@@ -110,6 +110,7 @@ export function start(css: string): () => void {
     const tops: number[] = [];
     for (const line of figure.querySelectorAll(":scope>figcaption,:scope>.cch-description")) {
       const style = getComputedStyle(line);
+      if (!line.getClientRects().length) continue;
       tops.push(line.getBoundingClientRect().top);
       const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       for (const node of line.childNodes) {
@@ -117,8 +118,33 @@ export function start(css: string): () => void {
         for (const match of node.data.matchAll(/\S+/g)) {
           range.setStart(node, match.index);
           range.setEnd(node, match.index + match[0].length);
-          const rect = range.getClientRects()[0];
-          if (rect?.width) words.push({ text: match[0], rect, font, color: style.color });
+          const rects = range.getClientRects();
+          if (rects.length <= 1) {
+            const rect = rects[0];
+            if (rect?.width) words.push({ text: match[0], rect, font, color: style.color });
+            continue;
+          }
+          // CJK text and long identifiers can wrap without spaces. Keep each line together for shaping.
+          let start = match.index;
+          let top = rects[0]!.top;
+          const addLine = (end: number) => {
+            range.setStart(node, start);
+            range.setEnd(node, end);
+            const rect = range.getBoundingClientRect();
+            if (rect.width)
+              words.push({ text: node.data.slice(start, end), rect, font, color: style.color });
+          };
+          for (const { index, segment } of new Intl.Segmenter().segment(match[0])) {
+            const offset = match.index + index;
+            range.setStart(node, offset);
+            range.setEnd(node, offset + segment.length);
+            const next = range.getBoundingClientRect();
+            if (next.top === top) continue;
+            addLine(offset);
+            start = offset;
+            top = next.top;
+          }
+          addLine(match.index + match[0].length);
         }
       }
     }
@@ -135,6 +161,7 @@ export function start(css: string): () => void {
     if (marked) {
       const capture = window.__comarkAnnotate?.capture;
       if (!capture) throw new Error("no marks");
+      if (!words.length) return capture(marked);
       image = await createImageBitmap(await capture(marked));
       scale = image.width / (box.width + 2 * pad);
       background =

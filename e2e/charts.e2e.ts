@@ -402,13 +402,13 @@ test("a chart copies as an image in the page's colors, and its data as a table o
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const render = createHtmlRenderer({ plugins: [charts()], components });
   const body = await render(
-    '::chart{title="Pigeons" description="Counted on the roof."}\n| day | pigeons |\n| --- | --: |\n| Monday | 3 |\n| Friday | 14 |\n::',
+    '::chart{title="Pigeons" description="RooftopPigeonCountByWeekday"}\n| day | pigeons |\n| --- | --: |\n| Monday | 3 |\n| Friday | 14 |\n::',
   );
   // A theme color only the page's rules give the bars, so a copy that missed them would draw Flint's own.
   await page.route("**/fixture/", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><meta charset="utf-8"><style>:root{--comark-chart-1:rgb(255,0,0)}.cch>figcaption{color:rgb(0,0,255)!important}.cch-description{color:rgb(0,255,0)!important}</style><main>${body}</main>`,
+      body: `<!doctype html><meta charset="utf-8"><style>:root{--comark-chart-1:rgb(255,0,0)}.cch>figcaption{color:rgb(0,0,255)!important}.cch-description{color:rgb(0,255,0)!important;width:6em;overflow-wrap:anywhere}</style><main>${body}</main>`,
     }),
   );
   await page.goto("/fixture/", { waitUntil: "domcontentloaded" });
@@ -428,14 +428,25 @@ test("a chart copies as an image in the page's colors, and its data as a table o
     const context = canvas.getContext("2d")!;
     context.drawImage(bitmap, 0, 0);
     const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    const rows = new Set<number>();
     let [red, title, description] = [0, 0, 0];
     for (let index = 0; index < data.length; index += 4) {
       const [r, g, b] = [data[index]!, data[index + 1]!, data[index + 2]!];
       if (r > 240 && g < 20 && b < 20) red++;
       if (r < 20 && g < 20 && b > 240) title++;
-      if (r < 20 && g > 240 && b < 20) description++;
+      if (r < 20 && g > 240 && b < 20) {
+        description++;
+        rows.add(Math.floor(index / 4 / bitmap.width));
+      }
     }
-    return { width: bitmap.width, height: bitmap.height, red, title, description };
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      red,
+      title,
+      description,
+      rows: Math.max(...rows) - Math.min(...rows),
+    };
   });
   const plot = await page.locator(".cch-plot>svg").boundingBox();
   const caption = await page.locator(".cch>figcaption").boundingBox();
@@ -445,6 +456,8 @@ test("a chart copies as an image in the page's colors, and its data as a table o
   expect(image.height).toBe(Math.round((plot!.y + plot!.height - caption!.y + 32) * 2));
   expect(image.title).toBeGreaterThan(50);
   expect(image.description).toBeGreaterThan(50);
+  // A single word wraps across lines. Its green ink must span more than one 20px line at 2x.
+  expect(image.rows).toBeGreaterThan(40);
 
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   const more = page.getByRole("button", { name: "More ways to copy" });
