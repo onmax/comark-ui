@@ -32,7 +32,13 @@ export const FOLD = 5;
 export const WALK = 5;
 
 /** Reads a written `::thread` and its `:::post` blocks. */
-export function readThread(node: ElementNode, name: string, data: Data, issues: Issue[]): Thread {
+export function readThread(
+  node: ElementNode,
+  name: string,
+  data: Data,
+  look: Look,
+  issues: Issue[],
+): Thread {
   const attrs = props(node, name, "::thread", THREAD_PROPS, data, issues);
   const url = text(attrs.url);
   const address = url ? webUrl(url) : undefined;
@@ -48,7 +54,7 @@ export function readThread(node: ElementNode, name: string, data: Data, issues: 
     if (isElement(child) && child[0] === "post") {
       const own = `${name}, post ${posts.length + 1}`;
       const nameOf = (post: ElementNode) => (post === child ? own : `${own}'s quoted post`);
-      posts.push(readPost(child, nameOf, data, issues, undefined, context));
+      posts.push(readPost(child, nameOf, data, look, issues, undefined, context));
     } else if (isElement(child)) stray.push(child[0]);
     else if (typeof child === "string" && child.trim()) stray.push("text");
   }
