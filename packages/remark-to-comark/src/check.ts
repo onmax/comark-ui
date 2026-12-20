@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { glob as globFiles } from "tinyglobby";
+import { addContentFindings, addRewriteFindings } from "../../../shared/migration-check.ts";
 import type { Pluggable } from "unified";
 import { migrateContent } from "./content.ts";
 import type { Code } from "./diagnostics.ts";
@@ -25,25 +26,6 @@ export interface Edit {
   start: number;
   end: number;
   text: string;
-}
-
-/** The one span where `after` differs from `before`, so an editor replaces only what changed. */
-function edit(before: string, after: string): Edit {
-  let start = 0;
-  while (start < before.length && before[start] === after[start]) start++;
-  let tail = 0;
-  while (
-    tail < before.length - start &&
-    tail < after.length - start &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  )
-    tail++;
-  return {
-    source: before,
-    start,
-    end: before.length - tail,
-    text: after.slice(start, after.length - tail),
-  };
 }
 
 /** How a check reads the project: the CLI uses the file system, the Vite Doctor extension its own `ctx.fs`. */
@@ -407,20 +389,7 @@ export async function check(
       }
     }
     const result = rewriteSource(source, path);
-    const rewritten = result.code === source ? undefined : edit(source, result.code);
-    for (const rewrite of result.rewrites) {
-      const at = `${file}:${rewrite.line}`;
-      findings.push(
-        rewrite.rewritten
-          ? { code: "RTC0202", params: { at }, file, line: rewrite.line, edit: rewritten }
-          : {
-              code: "RTC0201",
-              params: { at, reason: rewrite.reason ?? "" },
-              file,
-              line: rewrite.line,
-            },
-      );
-    }
+    addRewriteFindings(findings, file, source, result, { rewritten: "RTC0202", left: "RTC0201" });
   }
 
   const setupFor = await contentSetups(root, reader, scanned);
@@ -441,32 +410,10 @@ export async function check(
       });
       continue;
     }
-    const { markdown, changes, skipped } = migrateContent(source, setup);
-    if (skipped.length)
-      findings.push({
-        code: "RTC0303",
-        params: {
-          at: `${file}:${skipped[0]}`,
-          count: skipped.length,
-          lines: `${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? ", …" : ""}`,
-        },
-        file,
-        line: skipped[0]!,
-      });
-    if (!changes.length) continue;
-    const lines = [...new Set(changes.map((change) => change.line))];
-    findings.push({
-      code: "RTC0302",
-      params: {
-        at: `${file}:${lines[0]}`,
-        count: changes.length,
-        lines: `${lines.slice(0, 8).join(", ")}${lines.length > 8 ? ", …" : ""}`,
-        missing: setup.missing.join(", "),
-      },
-      file,
-      line: lines[0]!,
-      // `content --write` refuses while a syntax plugin is missing, since the escapes would break its syntax.
-      edit: setup.missing.length ? undefined : edit(source, markdown),
+    const result = migrateContent(source, setup);
+    addContentFindings(findings, file, source, result, setup.missing, {
+      content: "RTC0302",
+      skipped: "RTC0303",
     });
   }
   const mdx = [...split.mdx].sort().map(shown);
