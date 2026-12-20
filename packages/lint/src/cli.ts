@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
-import { lintFiles, resolveConfig, type Config, type Diagnostic } from "./index.ts";
+import type { Config, Diagnostic } from "./index.ts";
 import { errorText } from "../../../shared/text.ts";
 
 const USAGE = `Usage: comark-lint <file or glob>... [--format text|json] [--config comark-lint.config.ts] [--check-urls]
@@ -71,13 +71,11 @@ if (configFile) {
     process.exit(2);
   }
 }
-const options = await resolveConfig(config);
-if (values["check-urls"]) options.links = { ...options.links, urls: options.links?.urls || true };
 
-const files: string[] = [];
+const files = new Set<string>();
 for (const input of positionals) {
   if (!/[*?[\]{}]/.test(input)) {
-    files.push(input);
+    files.add(input);
     continue;
   }
   const matches: string[] = [];
@@ -86,15 +84,20 @@ for (const input of positionals) {
   }))
     matches.push(match);
   if (!matches.length) fail(`${input} matches no files`);
-  files.push(...matches.sort());
+  for (const match of matches.sort()) files.add(match);
 }
 
 const results: (Omit<Diagnostic, "cause"> & { file: string })[] = [];
-for (const { file, text, diagnostics } of await lintFiles([...new Set(files)], options)) {
-  if (text === undefined) fail(`can't read ${file}`);
-  // Exceptions can contain cycles; the CLI keeps its results serializable.
-  for (const { rule, severity, line, column, message, fix } of diagnostics)
-    results.push({ file, rule, severity, line, column, message, fix });
+if (files.size) {
+  const { lintFiles, resolveConfig } = await import("./index.ts");
+  const options = await resolveConfig(config);
+  if (values["check-urls"]) options.links = { ...options.links, urls: options.links?.urls || true };
+  for (const { file, text, diagnostics } of await lintFiles([...files], options)) {
+    if (text === undefined) fail(`can't read ${file}`);
+    // Exceptions can contain cycles; the CLI keeps its results serializable.
+    for (const { rule, severity, line, column, message, fix } of diagnostics)
+      results.push({ file, rule, severity, line, column, message, fix });
+  }
 }
 
 if (values.format === "json") console.log(JSON.stringify(results, null, 2));

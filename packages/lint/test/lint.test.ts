@@ -700,8 +700,31 @@ describe("lint-comark CLI", () => {
     });
   });
 
+  it("reports an empty glob and still checks other matches just once", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "lint-comark-"));
+    const empty = join(dir, "*.mdx");
+    const stderr = `comark-lint: ${empty} matches no files\n`;
+    await expect(cli(empty, "--format", "json")).rejects.toMatchObject({
+      code: 2,
+      stdout: "[]\n",
+      stderr,
+    });
+
+    const bad = join(dir, "bad.md");
+    await writeFile(bad, "::compare\n");
+    const result = await cli(empty, join(dir, "*.md"), bad, "--format", "json").catch(
+      (error: { stdout: string }) => error,
+    );
+    expect(result).toMatchObject({ code: 2, stderr });
+    expect(JSON.parse(result.stdout)).toEqual([
+      expect.objectContaining({ file: bad, rule: "comark/unclosed-block" }),
+      expect.objectContaining({ file: bad, rule: "comark/annotate/compare-screenshot-count" }),
+    ]);
+  });
+
   it("prints its version, and the usage for an option it doesn't know", async () => {
     const { version } = (await import("../package.json", { with: { type: "json" } })).default;
+    expect((await cli("--help")).stdout).toMatch(/^Usage: comark-lint /);
     for (const flag of ["--version", "-v"])
       expect(await cli(flag)).toMatchObject({ stdout: `${version}\n`, stderr: "" });
     const error = await cli("--bogus", "page.md").catch(
