@@ -170,6 +170,16 @@ describe("::diff", () => {
     expect(html).not.toMatch(/<(?:del|ins)>/);
   });
 
+  it("renders a change with more rows than a function can take as arguments", async () => {
+    const count = 66_000;
+    const { html, issues } = await run(
+      diff("a\n".repeat(count).trimEnd(), "b\n".repeat(count).trimEnd()),
+    );
+    expect(issues).toHaveLength(2);
+    expect(html).toContain(`<span class="cd-removed">−${count}</span>`);
+    expect(html).toContain(`<span class="cd-added">+${count}</span>`);
+  });
+
   it("keeps repeated context and insertions at either end in order", async () => {
     for (const [before, after, expected] of [
       ["repeat\nrepeat", "new\nrepeat\nrepeat", ["add new", "same repeat", "same repeat"]],
