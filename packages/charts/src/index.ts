@@ -64,7 +64,9 @@ function eachChart(nodes: Node[], visit: (node: ElementNode, number: number) => 
 }
 
 // Streaming reuses finished nodes whose original props and annotations have already been replaced.
-const processed = new WeakMap<ElementNode, Issue[]>();
+// Bound charts need the source again because an earlier plugin can change the document's metadata.
+const processed = new WeakMap<ElementNode, { issues: Issue[] } | { source: ElementNode }>();
+const bound = (node: ElementNode) => Object.keys(node[1]).some((key) => key.startsWith(":"));
 
 /**
  * Checks and draws every `::chart`: its props, and the Markdown table it draws. Problems are added to `meta.issues`.
@@ -80,9 +82,13 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
     eachChart(tree.nodes, (node, number) => found.push({ node, number }));
     for (const { node, number } of found) {
       const previous = processed.get(node);
-      const issues: Issue[] = previous ?? [];
+      if (previous && "issues" in previous) {
+        problems.push(previous.issues);
+        continue;
+      }
+      if (previous) node.splice(0, node.length, ...previous.source);
+      const issues: Issue[] = [];
       problems.push(issues);
-      if (previous) continue;
       const chart = readChart(node, number, issues, dataOf(tree));
       const table = childrenOf(node).find(
         (child): child is ElementNode => isElement(child) && child[0] === "table",
@@ -93,7 +99,14 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
         delete node[1].marks;
         continue;
       }
-      processed.set(node, issues);
+      if (!previous) {
+        const dynamic =
+          bound(node) ||
+          childrenOf(node).some(
+            (child) => isElement(child) && child[0] === "annotation" && bound(child),
+          );
+        processed.set(node, dynamic ? { source: [...node] } : { issues });
+      }
       if (!chart || !table) {
         // Nothing to draw: the renderers show the content as it is.
         node[1] = {};
