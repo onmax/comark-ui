@@ -629,6 +629,11 @@ describe("comark-ui", () => {
       );
     expect(eager).toEqual([]);
     expect(chunks.some((chunk) => chunk.moduleIds.some((id) => blockPackage.test(id)))).toBe(true);
+    // A lazy document is already parsed. Loading a block should leave its default export (the parser) out.
+    const parsers = chunks
+      .filter((chunk) => chunk.exports.includes("default"))
+      .flatMap((chunk) => chunk.moduleIds.filter((id) => blockPackage.test(id)));
+    expect(parsers).toEqual([]);
   });
 
   it("parses in comark-ui/vue/plugins as comark-ui/vue does, without loading renderers or editor metadata", async () => {
