@@ -121,8 +121,10 @@ describe.each(inPreset)("packages/%s", (folder) => {
   // comark-chat renders AI SDK messages, not documents, and the migrations are tools, so the preset leaves them out.
   it("comes with the preset", () => {
     expect(manifest("ui").dependencies?.[pkg.name]).toBe("workspace:^");
-    if (!withRenderer.includes(folder))
-      expect(read("packages/ui/src/index.ts")).toContain(`from "${pkg.name}"`);
+    if (!withRenderer.includes(folder)) {
+      const entry = folder === "blocks" ? "index" : "plugins";
+      expect(read(`packages/ui/src/${entry}.ts`)).toContain(`from "${pkg.name}"`);
+    }
   });
 });
 
