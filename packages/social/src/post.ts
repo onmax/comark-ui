@@ -150,6 +150,7 @@ export function readPost(
   node: ElementNode,
   nameOf: (node: ElementNode) => string,
   data: Data,
+  look: Look,
   issues: Issue[],
   /** The post that quotes this one, whose platform it shares unless it names its own. */
   quoting?: { platform: Platform; host: string },
@@ -198,7 +199,7 @@ export function readPost(
     else counts[count] = parsed;
   }
   const time = text(attrs.time);
-  if (time && !describeTime(time))
+  if (time && !timeOf(time, look))
     issues.push({
       rule: "comark/social/invalid-time",
       message: `${name}: \`time\` is "${time}", which isn't a date, so it shows as written. Write an ISO date such as 2026-11-28 or 2026-11-28T09:30:00Z.`,
@@ -221,7 +222,7 @@ export function readPost(
   );
   const quote =
     !quoted && quotes[0]
-      ? readPost(quotes[0], nameOf, data, issues, { platform, host })
+      ? readPost(quotes[0], nameOf, data, look, issues, { platform, host })
       : undefined;
   return {
     name,
@@ -301,6 +302,8 @@ export function merge(post: Post, fetched: FetchedPost, includeQuote: boolean): 
 }
 
 export type Look = TimeOptions & {
+  /** Validation and rendering share one reading of each timestamp per document. */
+  times: Map<string, ReturnType<typeof formatTime>>;
   /** Whether comark-chips runs, which leaves the card's links and handles as they are. */
   chips?: boolean;
   /** Whether comark-github's references run, which leave the card's handles as they are. */
@@ -331,7 +334,7 @@ const formatNumber = (value: number, locale: string | undefined, compact: boolea
 };
 
 /** A post's time as the card shows it: a short date, and the full date and time for its tooltip or a focal post. */
-function timeOf(value: string, look: Look) {
+function formatTime(value: string, look: TimeOptions) {
   let described: ReturnType<typeof describeTime>;
   try {
     described = describeTime(value, {
@@ -351,6 +354,11 @@ function timeOf(value: string, look: Look) {
     ...(dateOnly ? { timeZone: "UTC" } : { timeStyle: "short", timeZone: look.timeZone }),
   }).format(at);
   return { datetime: described.datetime, label: described.label, long };
+}
+
+function timeOf(value: string, look: Look) {
+  if (!look.times.has(value)) look.times.set(value, formatTime(value, look));
+  return look.times.get(value);
 }
 
 /** The time of a post: a short date on the card, and the full date and time in its tooltip. */

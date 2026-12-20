@@ -50,6 +50,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("::post", () => {
+  it("checks posts, quotes, and thread entries in the zone used to display them", async () => {
+    const child = ':::post{author="Grace" time="2026-03-08T02:30"}\nHi\n:::';
+    const markdown = [
+      `::post{author="Ada" time="2026-03-08T02:30"}\nOne\n\n${child}\n::`,
+      `::thread\n${child}\n::`,
+    ].join("\n\n");
+    const gap = await render(markdown, { timeZone: "America/New_York" });
+    expect(gap.html.match(/<span class="csl-time">2026-03-08T02:30<\/span>/g)).toHaveLength(3);
+    expect(Object.values(gap.meta.issueRules ?? {})).toEqual([
+      "comark/social/invalid-time",
+      "comark/social/invalid-time",
+      "comark/social/invalid-time",
+    ]);
+    const utc = await render(markdown, { timeZone: "UTC" });
+    expect(utc.html.match(/datetime="2026-03-08T02:30:00Z"/g)).toHaveLength(3);
+    expect(utc.meta.issues).toEqual([]);
+  });
+
   it("draws the header, the text with its line breaks, and the counts in X's order", async () => {
     const { html, meta } = await render(
       '::post{url="https://x.com/jack/status/20" author="jack" handle="jack" time="2006-03-21T20:50:14Z" likes="324.6K" :replies="19263" views="1,234" reposts="3M"}\njust setting up my twttr\nsecond line\n::',

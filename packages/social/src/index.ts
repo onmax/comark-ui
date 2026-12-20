@@ -7,7 +7,7 @@ import type { SocialRequest } from "./request.ts";
 import { completeThread, drawThread, readThread } from "./thread.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
-import { dataOf, type Data } from "../../../shared/props.ts";
+import { dataOf } from "../../../shared/props.ts";
 
 export { fetchPost, FetchPostError } from "./fetch.ts";
 export type { FetchedMedia, FetchedPost, FetchPostOptions } from "./fetch.ts";
@@ -95,6 +95,7 @@ export default defineComarkPlugin<SocialOptions | void, SocialMeta>((options) =>
         locale: settings.locale,
         timeZone: settings.timeZone,
         now: settings.now,
+        times: new Map(),
       };
       // Each block keeps its own issues, so they stay in the order of the blocks however the fetches finish.
       const blocks: {
@@ -122,7 +123,7 @@ export default defineComarkPlugin<SocialOptions | void, SocialMeta>((options) =>
           if (tag === "thread") {
             const name = `\`::thread\` ${++threads}`;
             if (!insideSocial) {
-              const thread = readThread(node, name, data, issues);
+              const thread = readThread(node, name, data, look, issues);
               blocks.push({
                 nodes,
                 index,
@@ -140,7 +141,7 @@ export default defineComarkPlugin<SocialOptions | void, SocialMeta>((options) =>
                 index,
                 issues,
                 draw: async () => {
-                  const written = readPost(node, (post) => names.get(post)!, data, issues);
+                  const written = readPost(node, (post) => names.get(post)!, data, look, issues);
                   return drawPost(await complete(written, settings, issues), look);
                 },
               });
