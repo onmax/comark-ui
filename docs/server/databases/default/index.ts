@@ -1,4 +1,4 @@
-// Better Auth's tables. Comments and the editor's sessions add their own to this database (see wrangler.jsonc).
+// Better Auth's tables. Comments and the editor's sessions add their own to this database (see `vitehub.database` in nuxt.config.ts).
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { authSqliteSchema } from "vite-hub/auth/schema";
