@@ -83,6 +83,53 @@ describe("comark-sources", () => {
     expect(html.match(/<script>/g)).toHaveLength(1);
   });
 
+  it("checks source links by their destination, including nested and bound links", async () => {
+    const doc = await parseMarkdown(
+      [
+        "---",
+        "url: /guide",
+        "---",
+        "::sources",
+        "1. href",
+        '2. :span[Text]{href="/ignored"}',
+        "3. [Empty]()",
+        "4. **[Nested](#here)**",
+        '5. :a[Guide]{:href="frontmatter.url"}',
+        '6. :a[Later]{:href="data.url"}',
+        '7. :chip[Site]{href="https://example.com"}',
+        "::",
+      ].join("\n"),
+      { plugins: [sources()] },
+    );
+    expect(doc.meta.issues).toEqual(
+      [1, 2, 3].map(
+        (n) => `\`::sources\` 1: source ${n} has no link. Write it as \`[Title](https://...)\`.`,
+      ),
+    );
+    const html = await renderHtmlFromDocument(doc, { components, data: { url: "/later" } });
+    expect(html).toContain('<a href="/guide">Guide</a>');
+    expect(html).toContain('<a href="/later">Later</a>');
+  });
+
+  it("finds links inside chips without their own destination", async () => {
+    const doc = await parseMarkdown(
+      [
+        "::sources",
+        "1. :chip[https://example.com]",
+        "2. :chip[See [Guide](/path)]",
+        "3. :chip[Plain]",
+        "::",
+      ].join("\n"),
+      { plugins: [sources()] },
+    );
+    expect(doc.meta.issues).toEqual([
+      "`::sources` 1: source 3 has no link. Write it as `[Title](https://...)`.",
+    ]);
+    const html = await renderHtmlFromDocument(doc, { components });
+    expect(html).toContain('href="https://example.com"');
+    expect(html).toContain('<a href="/path">Guide</a>');
+  });
+
   it("reports each problem, naming the block and the fix", async () => {
     expect(
       await issues(
