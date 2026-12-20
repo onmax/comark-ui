@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, normalize, resolve } from "node:path";
 import type { MarkedExtension, MarkedOptions } from "marked";
 import { glob as globFiles } from "tinyglobby";
+import { addContentFindings, addRewriteFindings } from "../../../shared/migration-check.ts";
 import { migrateContent } from "./content.ts";
 import type { Code } from "./diagnostics.ts";
 import { rewriteSource } from "./rewrite.ts";
@@ -24,25 +25,6 @@ export interface Edit {
   start: number;
   end: number;
   text: string;
-}
-
-/** The one span where `after` differs from `before`, so an editor replaces only what changed. */
-function edit(before: string, after: string): Edit {
-  let start = 0;
-  while (start < before.length && before[start] === after[start]) start++;
-  let tail = 0;
-  while (
-    tail < before.length - start &&
-    tail < after.length - start &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  )
-    tail++;
-  return {
-    source: before,
-    start,
-    end: before.length - tail,
-    text: after.slice(start, after.length - tail),
-  };
 }
 
 /** How a check reads the project: the CLI uses the file system, the Vite Doctor extension its own `ctx.fs`. */
@@ -510,20 +492,7 @@ export async function check(
       version: versionOf(versions, path),
       ...sharedElsewhere(scanned, path),
     });
-    const rewritten = result.code === source ? undefined : edit(source, result.code);
-    for (const rewrite of result.rewrites) {
-      const at = `${file}:${rewrite.line}`;
-      findings.push(
-        rewrite.rewritten
-          ? { code: "MKC0202", params: { at }, file, line: rewrite.line, edit: rewritten }
-          : {
-              code: "MKC0201",
-              params: { at, reason: rewrite.reason ?? "" },
-              file,
-              line: rewrite.line,
-            },
-      );
-    }
+    addRewriteFindings(findings, file, source, result, { rewritten: "MKC0202", left: "MKC0201" });
   }
 
   const documents = (await reader.glob(MARKDOWN)).sort();
@@ -546,32 +515,10 @@ export async function check(
       });
       continue;
     }
-    const { markdown, changes, skipped } = migrateContent(source, setup);
-    if (skipped.length)
-      findings.push({
-        code: "MKC0303",
-        params: {
-          at: `${file}:${skipped[0]}`,
-          count: skipped.length,
-          lines: `${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? ", …" : ""}`,
-        },
-        file,
-        line: skipped[0]!,
-      });
-    if (!changes.length) continue;
-    const lines = [...new Set(changes.map((change) => change.line))];
-    findings.push({
-      code: "MKC0302",
-      params: {
-        at: `${file}:${lines[0]}`,
-        count: changes.length,
-        lines: `${lines.slice(0, 8).join(", ")}${lines.length > 8 ? ", …" : ""}`,
-        missing: setup.missing.join(", "),
-      },
-      file,
-      line: lines[0]!,
-      // `content --write` refuses while a syntax extension is missing, since the escapes would break its syntax.
-      edit: setup.missing.length ? undefined : edit(source, markdown),
+    const result = migrateContent(source, setup);
+    addContentFindings(findings, file, source, result, setup.missing, {
+      content: "MKC0302",
+      skipped: "MKC0303",
     });
   }
   const unread = documents.filter((path) => !read.includes(path)).map(shown);
