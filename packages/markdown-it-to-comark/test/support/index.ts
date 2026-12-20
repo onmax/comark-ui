@@ -1,12 +1,27 @@
 // What the tests compare with: markdown-it's HTML, Comark's tree as HTML, and the normalized diff between them.
-import { parseMarkdown } from "comark";
 import MarkdownIt from "markdown-it";
-import { comarkSetup, type SetupOptions } from "../../src/setup.ts";
+import {
+  createHtmlComparer,
+  type Comparison,
+  type Difference,
+} from "../../../../shared/migration-test/compare.ts";
 import { markdownItPlugin } from "../../src/plugins/bridge.ts";
-import { toHtml } from "./serialize.ts";
+import { comarkSetup, type SetupOptions } from "../../src/setup.ts";
 
-export { compare, type Comparison, type Difference } from "./compare.ts";
-export { normalize, BENIGN } from "./normalize.ts";
+// A self-closing component, such as a Vue component's `<Badge />` or `<my-widget />`. A browser reads it as open;
+// Vue, which compiles these sites' Markdown, and Comark read it as closed. An HTML element (`<div/>`) stays as a
+// browser reads it.
+const SELF_CLOSING =
+  /<([A-Z][\w-]*|[a-z]\w*-[\w-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/>/g;
+
+const { BENIGN, compare, normalize, comarkHtml } = createHtmlComparer("markdown-it", (source) =>
+  source.replace(
+    SELF_CLOSING,
+    (_, name: string, attributes: string) => `<${name}${attributes}></${name}>`,
+  ),
+);
+
+export { BENIGN, compare, normalize, type Comparison, type Difference };
 
 /** markdown-it with a preset, options, and plugins, and Comark set up the same way with each plugin bridged. */
 export function both(
@@ -29,7 +44,6 @@ export function both(
   });
   return {
     markdownIt: (markdown: string) => md.render(markdown),
-    comark: async (markdown: string) =>
-      toHtml((await parseMarkdown(markdown, { ...setup.options, plugins: setup.plugins })).nodes),
+    comark: (markdown: string) => comarkHtml(markdown, setup),
   };
 }
