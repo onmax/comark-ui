@@ -36,12 +36,13 @@ export default defineComarkPlugin<void, CalendarMeta>(() => ({
       } else if (source[1].id) ids.add(text(source[1].id));
 
       // Copy the path as well, since the previous document still owns the original parent.
-      for (const [index, child] of childrenOf(source).entries()) {
+      for (let index = 2; index < source.length; index++) {
+        const child = source[index];
         if (!isElement(child)) continue;
         const next = prepare(child, calendar);
         if (next === child) continue;
         copy ??= [...source];
-        copy[index + 2] = next;
+        copy[index] = next;
       }
       return copy ?? source;
     };
