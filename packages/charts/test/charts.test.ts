@@ -49,6 +49,22 @@ The largest package.
     expect(html).toContain("The largest package.");
   });
 
+  it("keeps a finished chart and its warnings as more paragraphs stream in", async () => {
+    const plot = chart(months, '{type="dumbbell" unit="ms" titlle="Work"}');
+    const source = `${plot}\n\n${chart("Text", '{type="nope"}')}`;
+    const parse = createMarkdownParser({ plugins: [charts()] });
+    const expected = await parseMarkdown(source, { plugins: [charts()] });
+    const html = await renderHtmlFromDocument(expected, { components });
+    let input = source;
+    for (const paragraph of ["One.", "Two.", "Three.", "Four.", "Five."]) {
+      input += `\n\n${paragraph}`;
+      const document = await parse(input, { streaming: true });
+      expect(document.meta.issues).toEqual(expected.meta.issues);
+      expect(document.meta.issueRules).toEqual(expected.meta.issueRules);
+      expect((await renderHtmlFromDocument(document, { components })).startsWith(html)).toBe(true);
+    }
+  });
+
   it("accepts Comark's metadata while streaming a Vega-Lite chart", async () => {
     const parse = createMarkdownParser({ plugins: [charts()] });
     const document = await parse(

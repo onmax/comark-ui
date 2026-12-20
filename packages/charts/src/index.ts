@@ -63,6 +63,9 @@ function eachChart(nodes: Node[], visit: (node: ElementNode, number: number) => 
   walk(nodes);
 }
 
+// Streaming reuses finished nodes whose original props and annotations have already been replaced.
+const processed = new WeakMap<ElementNode, Issue[]>();
+
 /**
  * Checks and draws every `::chart`: its props, and the Markdown table it draws. Problems are added to `meta.issues`.
  * A drawn chart keeps only its table as content and carries its SVG in its attributes, so every renderer only places
@@ -72,10 +75,14 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
   name: "comark-charts",
   async post(state) {
     const { tree } = state;
-    const issues: Issue[] = [];
+    const problems: Issue[][] = [];
     const found: { node: ElementNode; number: number }[] = [];
     eachChart(tree.nodes, (node, number) => found.push({ node, number }));
     for (const { node, number } of found) {
+      const previous = processed.get(node);
+      const issues: Issue[] = previous ?? [];
+      problems.push(issues);
+      if (previous) continue;
       const chart = readChart(node, number, issues, dataOf(tree));
       const table = childrenOf(node).find(
         (child): child is ElementNode => isElement(child) && child[0] === "table",
@@ -86,6 +93,7 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
         delete node[1].marks;
         continue;
       }
+      processed.set(node, issues);
       if (!chart || !table) {
         // Nothing to draw: the renderers show the content as it is.
         node[1] = {};
@@ -139,7 +147,7 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
       };
       node.splice(1, node.length - 1, { ...attrs }, table);
     }
-    report(tree.meta, issues);
+    report(tree.meta, problems.flat());
   },
 }));
 
