@@ -140,7 +140,7 @@ describe("scanSource", () => {
 
   it("scans the scripts of a component", () => {
     const code =
-      '<template><div v-html="html" /></template>\n<script setup>\nimport MarkdownIt from "markdown-it";\nconst md = new MarkdownIt();\nconst html = md.render(props.text);\n</script>\n';
+      '<template><div v-html="html" /></template>\n<script setup lang="ts" generic="T extends (n: number) => string">\nimport MarkdownIt from "markdown-it";\nconst md = new MarkdownIt();\nconst html = md.render(props.text);\n</script>\n';
     expect(summary(scanSource(code, "Note.vue"))).toMatchObject([
       { host: "markdown-it", line: 4, renders: ["render"] },
     ]);

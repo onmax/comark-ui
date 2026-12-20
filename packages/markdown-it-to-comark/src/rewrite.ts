@@ -2,7 +2,7 @@ import MagicString from "magic-string";
 import { parseSync, visitorKeys, type Node } from "oxc-parser";
 import { literal } from "./literal.ts";
 import { scanSource, type Setup } from "./scan.ts";
-import { lineOffset, scriptBlocks } from "./sfc.ts";
+import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 
 export interface Rewrite {
   file: string;

@@ -9,7 +9,7 @@ import {
 } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapExtension, mapOption, mapOverride, type Mapping } from "./map.ts";
-import { lineOffset, scriptBlocks } from "./sfc.ts";
+import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 
 /**
  * Where a marked setup lives: the module's shared `marked` (its `use` and `setOptions` reach every call in the

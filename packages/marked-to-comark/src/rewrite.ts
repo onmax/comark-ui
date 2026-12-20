@@ -10,7 +10,7 @@ import type {
 } from "oxc-parser";
 import { parseSync, visitorKeys } from "oxc-parser";
 import { parseScript, scanSource, type Call, type FoundPlugin, type Setup } from "./scan.ts";
-import { lineOffset, scriptBlocks } from "./sfc.ts";
+import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 
 export interface Rewrite {
   file: string;

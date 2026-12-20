@@ -1,4 +1,4 @@
-import { lineOffset, scriptBlocks } from "./sfc.ts";
+import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import {

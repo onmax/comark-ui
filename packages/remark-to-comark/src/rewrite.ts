@@ -1,4 +1,4 @@
-import { lineOffset, scriptBlocks } from "./sfc.ts";
+import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import MagicString from "magic-string";
 import type {
   BindingIdentifier,
