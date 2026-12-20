@@ -20,42 +20,36 @@ const COLUMN = 46;
 /** A column narrower than this, in em, reads a few words a line, so the table stacks its prose before it gets there. */
 const READABLE = 9.5;
 
-// Text is a string, an element an array, and a comment an array with a null tag, which has no text.
-// comark-annotate runs first too, and moves the screenshot a cell names into it. Its notes wait for the zoomed view.
-const screenshot = (node: ElementNode) => node[0] === "screenshot" && "data-thumbnail" in node[1];
-const text = (node: Node): string =>
-  isElement(node)
-    ? screenshot(node)
-      ? ""
-      : childrenOf(node).map(text).join("")
-    : Array.isArray(node)
-      ? ""
-      : node;
-const chipsOf = (node: Node): ElementNode[] =>
-  isElement(node) && !screenshot(node)
-    ? node[0] === "chip"
-      ? [node]
-      : childrenOf(node).flatMap(chipsOf)
-    : [];
-// comark-zoom runs first and marks the images it draws as thumbnails. Any other image, such as an icon, is its own size.
-const imagesOf = (node: Node): ElementNode[] =>
-  isElement(node)
-    ? node[0] === "img"
-      ? "data-zoom-thumb" in node[1]
-        ? [node]
-        : []
-      : screenshot(node)
-        ? [node]
-        : childrenOf(node).flatMap(imagesOf)
-    : [];
 /** What comark-zoom's thumbnail of an image in a cell is worth, in characters: about 6.5em of its 8rem at most. */
 const THUMBNAIL = 12;
-// A chip draws an icon and padding beside its label, worth about three characters. A cell's images sit side by side
-// and may break apart, so the cell is as long as its text and one of them.
-const lengthOf = (cell: ElementNode) =>
-  text(cell).trim().length + 3 * chipsOf(cell).length + (imagesOf(cell).length ? THUMBNAIL : 0);
-// A cell that never wraps would hold its chips, or its images, in one row however many they are.
-const breaks = (cell: ElementNode) => chipsOf(cell).length > 1 || imagesOf(cell).length > 1;
+
+// Measure the whole label and its break points together. Keep the spaces between inline elements.
+function measure(node: ElementNode) {
+  let text = "";
+  let chips = 0;
+  let images = 0;
+  let widest = 0;
+  for (const child of childrenOf(node)) {
+    if (!Array.isArray(child)) text += child;
+    else if (isElement(child)) {
+      // A screenshot's notes wait for the zoomed view.
+      if (child[0] === "screenshot" && "data-thumbnail" in child[1]) {
+        images++;
+        continue;
+      }
+      const inner = measure(child);
+      text += inner.text;
+      chips += inner.chips;
+      images += inner.images;
+      widest = Math.max(widest, inner.widest);
+    }
+  }
+  if (node[0] === "img") images = "data-zoom-thumb" in node[1] ? 1 : 0;
+  if (node[0] === "chip") chips = 1;
+  // A chip's icon and padding take three characters. Images may wrap, so only one counts toward the width.
+  const length = text.trim().length + 3 * chips + (images ? THUMBNAIL : 0);
+  return { text, chips, images, length, widest: node[0] === "chip" ? length : widest };
+}
 
 const rowsOf = (table: ElementNode): ElementNode[] =>
   childrenOf(table)
@@ -89,49 +83,46 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
  */
 function layoutTable(table: ElementNode): ElementNode {
   if (childrenOf(table).some((part) => isElement(part) && part[0] === "caption")) return table;
-  const rows = rowsOf(table);
+  const rows = rowsOf(table).map((row) => ({ row, cells: cellsOf(row) }));
   // Grid placement cannot preserve native occupied slots from spanning cells.
-  if (rows.some((row) => cellsOf(row).some((cell) => "colspan" in cell[1] || "rowspan" in cell[1])))
+  if (rows.some(({ cells }) => cells.some((cell) => "colspan" in cell[1] || "rowspan" in cell[1])))
     return table;
-  const head = rows.find((row) => cellsOf(row).every((cell) => cell[0] === "th"));
-  const body = rows.filter((row) => row !== head).map(cellsOf);
-  const headers = head ? cellsOf(head) : [];
+  const head = rows.find(({ cells }) => cells.every((cell) => cell[0] === "th"));
+  const body = rows.filter((row) => row !== head).map(({ cells }) => cells);
+  const headers = head?.cells ?? [];
   const count = body.reduce((max, cells) => Math.max(max, cells.length), headers.length);
   if (!body.length || count < 2) return table;
 
   const columns = Array.from({ length: count }, (_, index) => {
     const cells = body.map((cells) => cells[index]).filter((cell) => cell !== undefined);
-    const lengths = cells.map(lengthOf);
+    const sizes = cells.map(measure);
     const header = headers[index];
-    const own = header ? lengthOf(header) : 0;
-    const longest = lengths.reduce((max, length) => Math.max(max, length), 0);
-    const total = sum(lengths);
-    const average = total / Math.max(1, lengths.length);
+    const own = header ? measure(header).length : 0;
+    let longest = 0;
+    let tightest = 0;
+    let total = 0;
+    for (const { length, chips, widest } of sizes) {
+      longest = Math.max(longest, length);
+      total += length;
+      // Where a cell's chips may break apart, the column needs only its widest chip.
+      tightest = Math.max(tightest, chips > 1 ? widest : length);
+    }
     const short = longest <= SHORT;
-    // Where a cell's chips may break apart, the column needs only its widest chip.
-    const tightest = short
-      ? cells.reduce((max, cell, at) => {
-          const chips = chipsOf(cell);
-          return Math.max(max, chips.length > 1 ? Math.max(...chips.map(lengthOf)) : lengths[at]!);
-        }, 0)
-      : 0;
+    if (short) {
+      // A header no longer than its cells, or a word or two, keeps to one line beside them.
+      if (header && own <= Math.max(longest, 12)) header[1]["data-short"] = "";
+      sizes.forEach(({ chips, images }, at) => {
+        cells[at]![1]["data-short"] = chips > 1 || images > 1 ? "chips" : "";
+      });
+    }
     return {
       short,
-      prose: !short && average >= PROSE,
+      prose: !short && total / Math.max(1, cells.length) >= PROSE,
       longest: Math.max(longest, own),
       demand: total + own + Math.max(longest, own),
-      // A header no longer than its cells, or a word or two, keeps to one line beside them.
-      headerShort: short && own <= Math.max(longest, 12),
       tight: Math.max(tightest, Math.min(own, 12)),
     };
   });
-  for (const row of rows)
-    cellsOf(row).forEach((cell, index) => {
-      const column = columns[index];
-      if (!column?.short) return;
-      if (row !== head) cell[1]["data-short"] = breaks(cell) ? "chips" : "";
-      else if (column.headerShort) cell[1]["data-short"] = "";
-    });
 
   // About half an em per character, a little more for the short columns' names, numbers, and code, and 2em of padding
   // between columns.
@@ -163,10 +154,10 @@ function layoutTable(table: ElementNode): ElementNode {
   for (const part of childrenOf(table).filter(isElement))
     if (part[0] === "thead" || part[0] === "tbody" || part[0] === "tfoot")
       part[1].role = "rowgroup";
-  for (const row of rows) {
+  for (const { row, cells } of rows) {
     row[1].role = "row";
-    for (const cell of cellsOf(row))
-      cell[1].role = cell[0] === "td" ? "cell" : row === head ? "columnheader" : "rowheader";
+    for (const cell of cells)
+      cell[1].role = cell[0] === "td" ? "cell" : row === head?.row ? "columnheader" : "rowheader";
   }
   if (!grid) return wrapper;
 
@@ -196,8 +187,8 @@ function layoutTable(table: ElementNode): ElementNode {
     long.filter((column) => column > first && column < index).length;
   wrapper[1]["data-stack"] = `${stacked}-${first + 1}`;
   wrapper[1]["data-fold"] = String(threshold);
-  for (const row of rows)
-    cellsOf(row).forEach((cell, index) => {
+  for (const { cells } of rows)
+    cells.forEach((cell, index) => {
       const own = long.indexOf(index);
       cell[1]["data-col"] = String(own > 0 ? first + 1 : index - folded(index) + 1);
       if (own >= 0) cell[1]["data-row"] = String(own + 1);
