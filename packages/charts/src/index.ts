@@ -4,7 +4,7 @@ import type { Annotation } from "comark-annotate";
 import type { draw } from "./draw.ts";
 import type { Issue } from "./read.ts";
 import { readChart } from "./read.ts";
-import { dataOf } from "../../../shared/props.ts";
+import { dataOf, propsOf } from "../../../shared/props.ts";
 import { attr } from "../../../shared/html.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { errorText, hash, text } from "../../../shared/text.ts";
@@ -64,7 +64,9 @@ function eachChart(nodes: Node[], visit: (node: ElementNode, number: number) => 
 }
 
 // Streaming reuses finished nodes whose original props and annotations have already been replaced.
-const processed = new WeakMap<ElementNode, Issue[]>();
+// Bound charts need the source again because an earlier plugin can change the document's metadata.
+const processed = new WeakMap<ElementNode, { issues: Issue[] } | { source: ElementNode }>();
+const bound = (node: ElementNode) => Object.keys(node[1]).some((key) => key.startsWith(":"));
 
 /**
  * Checks and draws every `::chart`: its props, and the Markdown table it draws. Problems are added to `meta.issues`.
@@ -80,10 +82,15 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
     eachChart(tree.nodes, (node, number) => found.push({ node, number }));
     for (const { node, number } of found) {
       const previous = processed.get(node);
-      const issues: Issue[] = previous ?? [];
+      if (previous && "issues" in previous) {
+        problems.push(previous.issues);
+        continue;
+      }
+      if (previous) node.splice(0, node.length, ...previous.source);
+      const issues: Issue[] = [];
       problems.push(issues);
-      if (previous) continue;
-      const chart = readChart(node, number, issues, dataOf(tree));
+      const data = dataOf(tree);
+      const chart = readChart(node, number, issues, data);
       const table = childrenOf(node).find(
         (child): child is ElementNode => isElement(child) && child[0] === "table",
       );
@@ -93,7 +100,14 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
         delete node[1].marks;
         continue;
       }
-      processed.set(node, issues);
+      if (!previous) {
+        const dynamic =
+          bound(node) ||
+          childrenOf(node).some(
+            (child) => isElement(child) && child[0] === "annotation" && bound(child),
+          );
+        processed.set(node, dynamic ? { source: [...node] } : { issues });
+      }
       if (!chart || !table) {
         // Nothing to draw: the renderers show the content as it is.
         node[1] = {};
@@ -136,7 +150,7 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
             const box = drawn.boxes.get(mark.n);
             return box ? [{ ...mark, ...box }] : [];
           });
-      const description = text(node[1].description);
+      const description = text(propsOf(node, data).description);
       const attrs: DrawnChart = {
         type: chart.type,
         title: chart.title,
