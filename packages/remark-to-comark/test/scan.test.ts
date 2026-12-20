@@ -529,7 +529,7 @@ export const C = () => <><Markdown remarkPlugins={[]} /><Markdown remarkPlugins=
     ).toEqual([["component", ["remark-math"]]]);
     expect(
       names(
-        `<template>\n  <Remark :remark-plugins="[gfm]" />\n</template>\n<script setup>\nimport gfm from "remark-gfm";\n</script>\n`,
+        `<template>\n  <Remark :remark-plugins="[gfm]" />\n</template>\n<script setup lang='ts' generic='T extends Record<string, unknown>'>\nimport gfm from "remark-gfm";\n</script>\n`,
         "a.vue",
       ),
     ).toEqual([["component", ["remark-gfm"]]]);

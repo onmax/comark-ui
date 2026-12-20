@@ -20,7 +20,9 @@ export function scriptBlocks(source: string, file: string): ScriptBlock[] | unde
       name: `${file}.ts`,
     });
   const fenceEnd = fence ? fence.index + fence[0].length : 0;
-  for (const match of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/g)) {
+  // A Vue generic can contain ">" inside a quoted attribute.
+  const scripts = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/g;
+  for (const match of source.matchAll(scripts)) {
     // `<script>` inside the Astro frontmatter is part of its code (a string, say), not a block of its own.
     if (match.index < fenceEnd) continue;
     const attributes = match[1]!;
@@ -29,7 +31,7 @@ export function scriptBlocks(source: string, file: string): ScriptBlock[] | unde
     const jsx = /\blang\s*=\s*["'](tsx|jsx)["']/.exec(attributes)?.[1];
     blocks.push({
       code: match[2]!,
-      start: match.index + match[0].indexOf(">") + 1,
+      start: match.index + "<script>".length + attributes.length,
       name: `${file}.${jsx ?? (ts ? "ts" : "js")}`,
     });
   }

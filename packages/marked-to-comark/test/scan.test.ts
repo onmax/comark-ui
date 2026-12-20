@@ -288,6 +288,15 @@ export async function render(md: string) {
     expect(code).toContain("return marked.parse(s);");
   });
 
+  it("preserves the full script tag when a Vue generic contains an angle bracket", () => {
+    const tag = '<script setup lang="ts" generic="T extends Record<string, unknown>">';
+    const source = `${tag}\nimport { marked } from "marked";\nasync function render(text: string) { return marked(text); }\n</script>`;
+    const { code, rewrites } = rewriteSource(source, "Note.vue");
+    expect(rewrites).toMatchObject([{ line: 3, rewritten: true }]);
+    expect(code.startsWith(tag)).toBe(true);
+    expect(code).toContain("return await renderHtml(text, comarkOptions());");
+  });
+
   it("rewrites a Svelte component's script", () => {
     const source = `<script>\n  import { marked } from "marked";\n  export let text;\n  let html = "";\n  async function load() { html = marked(text); }\n</script>\n{@html html}\n`;
     const { code } = rewriteSource(source, "a.svelte");

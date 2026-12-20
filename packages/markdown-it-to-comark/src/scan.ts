@@ -9,7 +9,7 @@ import {
 } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapPlugin, type Mapping } from "./map.ts";
-import { lineOffset, scriptBlocks } from "./sfc.ts";
+import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 
 /**
  * Who owns a markdown-it setup: code the project owns (`markdown-it`), a framework that hands the project its instance
