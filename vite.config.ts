@@ -20,7 +20,8 @@ export default defineConfig({
   run: {
     tasks: {
       "packages:build": {
-        command: 'pnpm -r --filter "./packages/*" run build',
+        // pnpm already visits dependencies first. The standalone comark-ui build would build them all again.
+        command: 'pnpm -r --filter "./packages/*" exec tsdown',
         cache: {
           input: [
             "packages/*/src/**",
