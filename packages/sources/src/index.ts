@@ -51,8 +51,11 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
     const data = dataOf(tree);
     const hasLink = (node: Node): boolean => {
       if (!isElement(node)) return false;
-      if (node[0] === "a" || node[0] === "chip")
-        return later(text(node[1][":href"])) || !!text(propsOf(node, data).href);
+      if (
+        (node[0] === "a" || node[0] === "chip") &&
+        (later(text(node[1][":href"])) || text(propsOf(node, data).href))
+      )
+        return true;
       return childrenOf(node).some(hasLink);
     };
     let title = "";

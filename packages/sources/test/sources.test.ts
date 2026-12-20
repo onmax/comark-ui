@@ -111,6 +111,25 @@ describe("comark-sources", () => {
     expect(html).toContain('<a href="/later">Later</a>');
   });
 
+  it("finds links inside chips without their own destination", async () => {
+    const doc = await parseMarkdown(
+      [
+        "::sources",
+        "1. :chip[https://example.com]",
+        "2. :chip[See [Guide](/path)]",
+        "3. :chip[Plain]",
+        "::",
+      ].join("\n"),
+      { plugins: [sources()] },
+    );
+    expect(doc.meta.issues).toEqual([
+      "`::sources` 1: source 3 has no link. Write it as `[Title](https://...)`.",
+    ]);
+    const html = await renderHtmlFromDocument(doc, { components });
+    expect(html).toContain('href="https://example.com"');
+    expect(html).toContain('<a href="/path">Guide</a>');
+  });
+
   it("reports each problem, naming the block and the fix", async () => {
     expect(
       await issues(
