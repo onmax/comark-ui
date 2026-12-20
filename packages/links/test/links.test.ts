@@ -1,5 +1,5 @@
-import { createHtmlRenderer } from "@comark/html";
-import { parseMarkdown } from "comark";
+import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
+import { createMarkdownParser, parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import {
   anchors,
@@ -31,6 +31,18 @@ describe("external", () => {
       `<a href="https://example.com" target="_blank" rel="noopener">Docs${warning}</a>`,
     );
     expect(out).toContain('<a href="/">home</a>');
+  });
+
+  it("warns once per link as a stream reuses finished paragraphs", async () => {
+    const plugins = [external({ target: "_blank" })];
+    const parse = createMarkdownParser({ plugins });
+    const first = "[Docs](https://example.com)\n\nMore.";
+    await parse(first, { streaming: true });
+    const markdown = first + "\n\n[Next](/next)";
+    const document = await parse(markdown, { streaming: true });
+    expect(await renderHtmlFromDocument(document, { components })).toBe(
+      await createHtmlRenderer({ plugins, components })(markdown),
+    );
   });
 
   it("counts your own hosts as internal", async () => {
