@@ -132,6 +132,10 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
           cite(node as Node[], 2);
           continue;
         }
+        const replace = (output: ElementNode) => {
+          if (nodes === tree.nodes) originals.set(output, node);
+          nodes[index] = output;
+        };
         const name = `\`:cite\` ${++markers}`;
         const numbers = numbersOf(node);
         if (!numbers) {
@@ -139,7 +143,9 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
             rule: "comark/sources/invalid-cite",
             message: `${name} needs source numbers inside it, such as \`:cite[2]\` or \`:cite[1,3]\`.`,
           });
-          nodes[index] = "";
+          // An empty sources block renders nothing but can remember a standalone invalid marker.
+          if (nodes === tree.nodes) replace(["sources", {}]);
+          else nodes[index] = "";
           continue;
         }
         const links: Node[] = [];
@@ -164,7 +170,7 @@ export default defineComarkPlugin<void, SourcesMeta>(() => ({
             String(number),
           ]);
         }
-        nodes[index] = ["sup", { class: "cso-cite" }, "[", ...links, "]"];
+        replace(["sup", { class: "cso-cite" }, "[", ...links, "]"]);
         // A marker sits against the word it follows, though `:cite` needs a space before it to be read.
         const before = nodes[index - 1];
         if (index > 2 && before !== undefined && !Array.isArray(before))
