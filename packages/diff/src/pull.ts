@@ -1,5 +1,5 @@
 import type { ElementNode, Node } from "comark";
-import { lines, pair, MAX_CELLS, type DiffRow } from "./read.ts";
+import { appendChanges, lines, MAX_CELLS, type DiffRow } from "./read.ts";
 import type { Issue } from "./schema.ts";
 import { isGenerated, languageOf, readUnified, type FileStatus } from "./unified.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
@@ -210,15 +210,8 @@ function readFile(
     rows.push({ kind: "hunk", old, new: next, context });
     let oldLine = old;
     let newLine = next;
-    let dels: PullLine[] = [];
-    let adds: PullLine[] = [];
-    const flush = () => {
-      for (let k = 0; k < Math.min(dels.length, adds.length); k++) pair(dels[k]!, adds[k]!, budget);
-      // One push per row: spreading a lockfile's thousands of lines passes more arguments than the engine allows.
-      for (const row of [dels, adds].flat()) rows.push(row);
-      dels = [];
-      adds = [];
-    };
+    const dels: PullLine[] = [];
+    const adds: PullLine[] = [];
     for (const letter of kinds) {
       const kind = letter.toLowerCase();
       const eof = letter !== kind;
@@ -232,11 +225,11 @@ function readFile(
         adds.push({ kind: "add", new: newLine++, nodes, highlight: false, eof });
         added++;
       } else {
-        flush();
+        appendChanges(rows, dels, adds, budget);
         rows.push({ kind: "same", old: oldLine++, new: newLine++, nodes, highlight: false, eof });
       }
     }
-    flush();
+    appendChanges(rows, dels, adds, budget);
   }
   return {
     path: encoded.path,

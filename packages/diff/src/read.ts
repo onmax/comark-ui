@@ -57,7 +57,8 @@ function lcs(a: readonly string[], b: readonly string[], budget: Budget): Step[]
   } else {
     budget.cells -= cells;
     const width = countB + 1;
-    const table = new Uint32Array((countA + 1) * width);
+    // A match is at most min(countA, countB), bounded by sqrt(MAX_CELLS) = 2,000.
+    const table = new Uint16Array((countA + 1) * width);
     for (let i = countA - 1; i >= 0; i--)
       for (let j = countB - 1; j >= 0; j--)
         table[i * width + j] =
@@ -188,7 +189,7 @@ function cut(nodes: Node[], ranges: [number, number][], tag: "del" | "ins", star
 
 // Marks the words that changed between a removed line and the added line paired with it, unless they share too
 // little for the marks to help: then the whole line is the change.
-export function pair(before: DiffRow, after: DiffRow, budget: Budget) {
+function pair(before: DiffRow, after: DiffRow, budget: Budget) {
   if (!budget.cells) return;
   const a = words(lineText(before.nodes));
   const b = words(lineText(after.nodes));
@@ -203,6 +204,21 @@ export function pair(before: DiffRow, after: DiffRow, budget: Budget) {
   if (removed.length) before.nodes = cut(before.nodes, removed, "del");
   if (added.length) after.nodes = cut(after.nodes, added, "ins");
 }
+
+export function appendChanges<Row, Line extends Row & DiffRow>(
+  rows: Row[],
+  removed: Line[],
+  added: Line[],
+  budget: Budget,
+) {
+  for (let k = 0; k < Math.min(removed.length, added.length); k++)
+    pair(removed[k]!, added[k]!, budget);
+  // A large change can have more lines than the engine allows arguments to push().
+  for (const row of removed) rows.push(row);
+  for (const row of added) rows.push(row);
+  removed.length = added.length = 0;
+}
+
 /** Reads a `::diff` node: two fenced code blocks, before and after, as the rows of a suggested change. */
 export function readDiff(node: ElementNode, data: Data): Diff {
   const { output: diff } = parse(node, data);
@@ -219,15 +235,8 @@ export function readDiff(node: ElementNode, data: Data): Diff {
   const at = (n: number) => (line === undefined ? undefined : line + n);
   const litBefore = new Set(diff.before?.highlights);
   const litAfter = new Set(diff.after?.highlights);
-  let removed: DiffRow[] = [];
-  let added: DiffRow[] = [];
-  const flush = () => {
-    for (let k = 0; k < Math.min(removed.length, added.length); k++)
-      pair(removed[k]!, added[k]!, budget);
-    rows.push(...removed, ...added);
-    removed = [];
-    added = [];
-  };
+  const removed: DiffRow[] = [];
+  const added: DiffRow[] = [];
   for (const step of steps) {
     if (step[0] === "del")
       removed.push({
@@ -244,7 +253,7 @@ export function readDiff(node: ElementNode, data: Data): Diff {
         highlight: litAfter.has(step[1] + 1),
       });
     else {
-      flush();
+      appendChanges(rows, removed, added, budget);
       rows.push({
         kind: "same",
         old: at(step[1]),
@@ -254,7 +263,7 @@ export function readDiff(node: ElementNode, data: Data): Diff {
       });
     }
   }
-  flush();
+  appendChanges(rows, removed, added, budget);
   const code = first?.[1] ?? {};
   return {
     file: fileOf(diff),
