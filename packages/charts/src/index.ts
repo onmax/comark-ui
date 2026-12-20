@@ -4,7 +4,7 @@ import type { Annotation } from "comark-annotate";
 import type { draw } from "./draw.ts";
 import type { Issue } from "./read.ts";
 import { readChart } from "./read.ts";
-import { dataOf } from "../../../shared/props.ts";
+import { dataOf, propsOf } from "../../../shared/props.ts";
 import { attr } from "../../../shared/html.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { errorText, hash, text } from "../../../shared/text.ts";
@@ -89,7 +89,8 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
       if (previous) node.splice(0, node.length, ...previous.source);
       const issues: Issue[] = [];
       problems.push(issues);
-      const chart = readChart(node, number, issues, dataOf(tree));
+      const data = dataOf(tree);
+      const chart = readChart(node, number, issues, data);
       const table = childrenOf(node).find(
         (child): child is ElementNode => isElement(child) && child[0] === "table",
       );
@@ -149,7 +150,7 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
             const box = drawn.boxes.get(mark.n);
             return box ? [{ ...mark, ...box }] : [];
           });
-      const description = text(node[1].description);
+      const description = text(propsOf(node, data).description);
       const attrs: DrawnChart = {
         type: chart.type,
         title: chart.title,

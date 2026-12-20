@@ -66,29 +66,41 @@ The largest package.
   });
 
   it.each([
-    ["chart", chart(sizes, '{:title="meta.target"}')],
-    ["annotation", chart(`${sizes}\n\n:::annotation{:at="meta.target" mark="circle"}\nHere.\n:::`)],
-  ])("rechecks bound %s props when later paragraphs change the metadata", async (_, plot) => {
-    const source: ComarkPlugin<{ target?: string }> = {
-      name: "source",
-      post({ tree }) {
-        if (tree.nodes.length >= 4) tree.meta.target = "zoom";
-      },
-    };
-    const plugins = [source, charts()] as const;
-    const parse = createMarkdownParser({ plugins });
-    const first = `${plot}\n\nOne.\n\nTwo.`;
-    const initial = await parse(first, { streaming: true });
-    expect(initial.meta.issues).toHaveLength(1);
-    const input = `${first}\n\nThree.`;
-    const document = await parse(input, { streaming: true });
-    const expected = await parseMarkdown(input, { plugins });
-    expect(document.meta.issues).toEqual([]);
-    expect(document.meta.issueRules).toEqual({});
-    expect(await renderHtmlFromDocument(document, { components })).toBe(
-      await renderHtmlFromDocument(expected, { components }),
-    );
-  });
+    ["title", chart(sizes, '{:title="meta.target"}'), "<figcaption>zoom</figcaption>"],
+    [
+      "description",
+      chart(sizes, '{:description="meta.target"}'),
+      '<p class="cch-description">zoom</p>',
+    ],
+    [
+      "annotation",
+      chart(`${sizes}\n\n:::annotation{:at="meta.target" mark="circle"}\nHere.\n:::`),
+      'class="ca-mark ca-circle"',
+    ],
+  ])(
+    "rechecks bound %s props when later paragraphs change the metadata",
+    async (_, plot, snippet) => {
+      const source: ComarkPlugin<{ target?: string }> = {
+        name: "source",
+        post({ tree }) {
+          if (tree.nodes.length >= 4) tree.meta.target = "zoom";
+        },
+      };
+      const plugins = [source, charts()] as const;
+      const parse = createMarkdownParser({ plugins });
+      const first = `${plot}\n\nOne.\n\nTwo.`;
+      const initial = await parse(first, { streaming: true });
+      expect(initial.meta.issues).toHaveLength(1);
+      const input = `${first}\n\nThree.`;
+      const document = await parse(input, { streaming: true });
+      const expected = await parseMarkdown(input, { plugins });
+      expect(document.meta.issues).toEqual([]);
+      expect(document.meta.issueRules).toEqual({});
+      const html = await renderHtmlFromDocument(document, { components });
+      expect(html).toContain(snippet);
+      expect(html).toBe(await renderHtmlFromDocument(expected, { components }));
+    },
+  );
 
   it("accepts Comark's metadata while streaming a Vega-Lite chart", async () => {
     const parse = createMarkdownParser({ plugins: [charts()] });
