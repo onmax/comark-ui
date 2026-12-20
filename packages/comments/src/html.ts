@@ -128,8 +128,14 @@ const suggestion: NodeHandler = async (node, state) => {
   );
 };
 
-const comment: NodeHandler = async (node, state) => {
+const comment: NodeHandler = async (node, state, parent) => {
   const attrs = node[1];
+  // A standalone reply leaves its children at document level, where the renderer separates blocks.
+  if (attrs.plain && !parent) {
+    let html = "";
+    for (const child of childrenOf(node)) html += await state.one(child, state);
+    return html;
+  }
   if (attrs.plain) return plain(node, state);
   return `${styles(state)}<mark class="${classOf("cr-cm", attrs)}"${attributes(attrs, ["class"])}>${await state.flow(node, state)}</mark>${thread(attrs, state)}`;
 };

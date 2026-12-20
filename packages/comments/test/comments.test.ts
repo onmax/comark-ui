@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
-import { defineComarkPlugin, type NodeHandler, parseMarkdown } from "comark";
+import { createMarkdownParser, defineComarkPlugin, type NodeHandler, parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import comments, { type CommentsOptions, components } from "../src/html.ts";
 
@@ -137,6 +137,32 @@ describe("comark-comments", () => {
       '<span class="cr-keep"><span class="cr-sg" data-mark="pen" data-kind="insert">',
     );
     expect(await render(':suggestion[b]{from="a" mark="pen"}')).toContain('data-mark="pen"');
+  });
+
+  it.each([
+    [":suggestion[added]{#s}", ':comment{reply="s" note="Why?"}'],
+    ['A :suggestion[fix]{from="typo" #s}.', ':comment{reply="s" note="Why?"}'],
+    [':comment{reply="s" note="Why?"}', 'A :suggestion[fix]{from="typo" id="s"}.'],
+  ])("keeps earlier chunks intact when a thread starts with %s", async (start, end) => {
+    const options = { mark: "pen" } as const;
+    const parse = createMarkdownParser({ plugins: [comments(options)] });
+    const first = `${start}\n\nMiddle.\n\nMore.`;
+    const before = await parse(first, { streaming: true });
+    const original = flat(await renderHtmlFromDocument(before, { components }));
+    const markdown = `${first}\n\n${end}`;
+    const after = await parse(markdown, { streaming: true });
+    expect(after.meta.issues ?? []).toEqual([]);
+    expect(flat(await renderHtmlFromDocument(after, { components }))).toBe(
+      await render(markdown, options),
+    );
+    expect(flat(await renderHtmlFromDocument(before, { components }))).toBe(original);
+  });
+
+  it("keeps the spacing of a standalone reply until its target arrives", async () => {
+    const markdown = ':comment[*First* then second]{reply="s" note="Why?"}';
+    const parse = createMarkdownParser({ plugins: [comments()] });
+    const doc = await parse(markdown, { streaming: true });
+    expect(await renderHtmlFromDocument(doc, { components })).toBe(await raw(markdown));
   });
 
   it("counts a suggestion's replies, and opens a card for replies alone", async () => {
