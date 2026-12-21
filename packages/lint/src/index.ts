@@ -856,9 +856,13 @@ function brokenAnchors(elements: readonly ElementNode[], source: Source): Findin
 function idsOf(parsed: Parsed): Set<string> | undefined {
   if (!parsed.elements) return undefined;
   const ids = new Set<string>();
-  for (const [, attributes] of parsed.elements) {
-    const id = rawText(attributes.id);
-    if (id) ids.add(id);
+  try {
+    for (const [, attributes] of parsed.elements) {
+      const id = rawText(attributes.id);
+      if (id) ids.add(id);
+    }
+  } catch {
+    return undefined;
   }
   return ids;
 }

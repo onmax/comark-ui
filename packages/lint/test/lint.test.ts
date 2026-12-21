@@ -631,7 +631,7 @@ describe("lint()", () => {
         state.tree.nodes.push(["a", null]);
       },
     };
-    const found = await lint("::compare\n", { plugins: [broken] });
+    const found = await lint("::compare\n", { file: "broken.md", plugins: [broken] });
     // Each crash names its rule, then the error it threw.
     const crashed = (rule: string) => [
       rule,
