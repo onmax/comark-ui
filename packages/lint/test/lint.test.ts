@@ -959,4 +959,27 @@ describe("lint-comark/doctor", () => {
       error.mockRestore();
     }
   });
+
+  it("computes exact character offsets across CRLF files and isolates concurrent parses", async () => {
+    const result = await runProjectFixture({
+      framework: "vite",
+      extensions: [comark({ components: [] })],
+      files: {
+        "docs/a.md": "# First\r\n\r\n::unknown-a\r\n::\r\n",
+        "docs/b.md": "# Second\n\n[Missing](#nowhere)\n",
+      },
+    });
+    expect(
+      result.diagnostics.map((diagnostic) => [
+        diagnostic.ruleId,
+        diagnostic.file?.replace(/^.*\/docs\//, "docs/"),
+        diagnostic.range?.line,
+        diagnostic.range?.column,
+        diagnostic.range?.start,
+      ]),
+    ).toEqual([
+      ["comark/unknown-component", "docs/a.md", 3, 1, 11],
+      ["comark/broken-anchor", "docs/b.md", 3, 11, 20],
+    ]);
+  });
 });
