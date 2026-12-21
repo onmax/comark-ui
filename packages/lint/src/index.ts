@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { ComarkPlugin, ElementNode, HeadingIdsOption, MarkdownDocument, Node } from "comark";
-import { parseMarkdown } from "comark";
+import { createMarkdownParser } from "comark";
 import { parseFrontmatter } from "comark/plugins/frontmatter";
 import { isHtmlVoidElement } from "comark/utils";
 import { htmlTags } from "../../../shared/html-tags.ts";
@@ -121,7 +121,34 @@ export async function lintFiles(
   return results.map(({ path, text, diagnostics }) => ({ file: path!, text, diagnostics }));
 }
 
-type Parsed = { document: MarkdownDocument; tokens: Token[]; offset: number };
+type Parsed = {
+  document: MarkdownDocument;
+  tokens: Token[];
+  offset: number;
+  elements?: ElementNode[];
+};
+
+type LintParser = (markdown: string) => Promise<{ document: MarkdownDocument; tokens: Token[] }>;
+
+function createLintParser({ plugins = [], headingIds }: LintOptions): LintParser {
+  const tokensByDoc = new WeakMap<MarkdownDocument, Token[]>();
+  const probe: ComarkPlugin = {
+    name: "lint-comark",
+    post(state) {
+      if (!state.tree) return;
+      // SAFETY: Comark parses with markdown-exit, whose tokens have this shape; it types them as unknown.
+      tokensByDoc.set(state.tree, state.tokens as Token[]);
+    },
+  };
+  const parser = createMarkdownParser({
+    plugins: [{ name: "security" }, ...plugins, probe],
+    headingIds,
+  });
+  return async (markdown) => {
+    const document = await parser(markdown);
+    return { document, tokens: tokensByDoc.get(document) ?? [] };
+  };
+}
 
 type Document = { file?: string; source: Source; found: Finding[]; parsed?: Parsed };
 
@@ -137,16 +164,17 @@ async function lintAll(
   inputs: readonly { path?: string; text?: string }[],
   options: LintOptions,
 ): Promise<{ path?: string; text?: string; diagnostics: Diagnostic[] }[]> {
-  const context = createContext(options);
+  const parseDoc = createLintParser(options);
+  const context = createContext(options, parseDoc);
   // Every document is parsed before any link is checked, so a link to another one finds its ids in the index.
   const documents = await Promise.all(
     inputs.map(async ({ path, text }) => {
       const file = path === undefined ? undefined : resolve(context.root, path);
       const markdown = text ?? (file === undefined ? undefined : await context.files.read(file));
       if (markdown === undefined) return undefined;
-      const document = await prepare(markdown, options);
+      const document = await prepare(markdown, parseDoc);
       if (file !== undefined && document.parsed)
-        context.index.set(file, Promise.resolve(idsOf(document.parsed.document.nodes)));
+        context.index.set(file, Promise.resolve(idsOf(document.parsed)));
       return { ...document, file, markdown };
     }),
   );
@@ -155,10 +183,12 @@ async function lintAll(
     if (!document) continue;
     checkDocument(document, options);
     if (!document.parsed) continue;
-    const { nodes } = document.parsed.document;
     try {
       await checkLinks(
-        linksOf(nodes, document.source),
+        linksOf(
+          document.parsed.elements ?? collectElements(document.parsed.document.nodes),
+          document.source,
+        ),
         document.file,
         context,
         document.found,
@@ -185,7 +215,10 @@ async function lintAll(
   });
 }
 
-function createContext(options: LintOptions): Context & {
+function createContext(
+  options: LintOptions,
+  parseDoc: LintParser,
+): Context & {
   index: Map<string, Promise<Set<string> | undefined>>;
 } {
   const root = resolve(options.root ?? process.cwd());
@@ -227,8 +260,8 @@ function createContext(options: LintOptions): Context & {
       if (!ids) {
         ids = files.read(path).then(async (markdown) => {
           if (markdown === undefined) return undefined;
-          const { parsed } = await prepare(markdown, options);
-          return parsed && idsOf(parsed.document.nodes);
+          const { parsed } = await prepare(markdown, parseDoc);
+          return parsed && idsOf(parsed);
         });
         index.set(path, ids);
       }
@@ -237,10 +270,10 @@ function createContext(options: LintOptions): Context & {
   };
 }
 
-async function prepare(markdown: string, options: LintOptions): Promise<Document> {
+async function prepare(markdown: string, parseDoc: LintParser): Promise<Document> {
   const source = read(markdown);
   const found: Finding[] = [];
-  const parsed = await parse(source, options, found);
+  const parsed = await parse(source, parseDoc, found);
   return { source, found, parsed };
 }
 
@@ -257,18 +290,20 @@ function checkDocument({ source, found, parsed }: Document, options: LintOptions
   check("comark/malformed-attributes", () => malformedAttributes(source, raw));
   if (parsed) {
     const { document, tokens, offset } = parsed;
-    const blocks = () => blockComponents(tokens, offset, source);
+    let cachedBlocks: Block[] | undefined;
+    const blocks = () => (cachedBlocks ??= blockComponents(tokens, offset, source));
+    const list = () => parsed.elements ?? collectElements(document.nodes);
     const { components } = options;
     if (components)
       check("comark/unknown-component", () =>
         unknownComponents(tokens, offset, source, blocks(), components),
       );
     check("comark/unclosed-tag", () => unclosedTags(tokens, offset, source));
-    check("comark/broken-anchor", () => brokenAnchors(document.nodes, source));
-    check("comark/unsafe-url", () => unsafeUrls(document.nodes, source));
-    check("comark/duplicate-id", () => duplicateIds(document.nodes, source, options.headingIds));
-    check("comark/missing-alt", () => missingAlts(document.nodes, source, tokens, offset));
-    check("comark/empty-link", () => emptyLinks(document.nodes, source));
+    check("comark/broken-anchor", () => brokenAnchors(list(), source));
+    check("comark/unsafe-url", () => unsafeUrls(list(), source));
+    check("comark/duplicate-id", () => duplicateIds(list(), source, options.headingIds));
+    check("comark/missing-alt", () => missingAlts(list(), source, tokens, offset));
+    check("comark/empty-link", () => emptyLinks(list(), source));
     check("comark/plugin-issue", () =>
       pluginIssues(
         document.meta,
@@ -283,26 +318,21 @@ function checkDocument({ source, found, parsed }: Document, options: LintOptions
 
 async function parse(
   source: Source,
-  { plugins = [], headingIds }: LintOptions,
+  parseDoc: LintParser,
   found: Finding[],
 ): Promise<Parsed | undefined> {
-  let tokens: Token[] = [];
-  const probe: ComarkPlugin = {
-    name: "lint-comark",
-    post(state) {
-      // SAFETY: Comark parses with markdown-exit, whose tokens have this shape; it types them as unknown.
-      tokens = state.tokens as Token[];
-    },
-  };
   // Comark's frontmatter plugin now drops invalid YAML with a console warning, so the linter parses it first to report
   // it. Its security plugin would strip the unsafe URLs this linter reports, so a plugin of the same name replaces it.
-  const run = async (markdown: string, offset: number) => {
+  const run = async (markdown: string, offset: number): Promise<Parsed> => {
     parseFrontmatter(markdown);
-    const document = await parseMarkdown(markdown, {
-      plugins: [{ name: "security" }, ...plugins, probe],
-      headingIds,
-    });
-    return { document, tokens, offset };
+    const { document, tokens } = await parseDoc(markdown);
+    let elements: ElementNode[] | undefined;
+    try {
+      elements = collectElements(document.nodes);
+    } catch {
+      elements = undefined;
+    }
+    return { document, tokens, offset, elements };
   };
   try {
     // Comark strips the frontmatter up to the closing `---`, so token line 0 is that line.
@@ -681,13 +711,21 @@ function unknownComponents(
 
 // Attribute values and meta entries arrive as strings, numbers, or booleans; anything else is no text.
 
-function* elements(nodes: Node[]): Generator<ElementNode> {
-  for (const node of nodes) {
-    if (!isElement(node)) continue;
-    yield node;
-    const [, , ...children] = node;
-    yield* elements(children);
+function collectElement(node: ElementNode, out: ElementNode[]): void {
+  out.push(node);
+  for (let i = 2; i < node.length; i++) {
+    const child = node[i];
+    if (isElement(child)) collectElement(child, out);
   }
+}
+
+function collectElements(nodes: Node[]): ElementNode[] {
+  const out: ElementNode[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (isElement(node)) collectElement(node, out);
+  }
+  return out;
 }
 
 // Repeated values are matched in order, so the second bad link is placed on the second one in the source.
@@ -778,15 +816,16 @@ function locator(source: Source, attribute = false, needles: readonly string[] =
   return locate;
 }
 
-function brokenAnchors(nodes: Node[], source: Source): Finding[] {
+function brokenAnchors(elements: readonly ElementNode[], source: Source): Finding[] {
   const ids = new Set<string>();
   const links: string[] = [];
-  for (const [, attributes] of elements(nodes)) {
+  for (const [, attributes] of elements) {
     const id = rawText(attributes.id);
     if (id) ids.add(id);
     const href = rawText(attributes.href);
     if (href.startsWith("#") && href.length > 1) links.push(href);
   }
+  if (!links.length) return [];
   const locate = locator(
     source,
     true,
@@ -814,25 +853,26 @@ function brokenAnchors(nodes: Node[], source: Source): Finding[] {
 }
 
 // A plugin can leave a tree the walk can't read; then other documents' anchors into this one go unchecked.
-function idsOf(nodes: Node[]): Set<string> | undefined {
+function idsOf(parsed: Parsed): Set<string> | undefined {
+  if (!parsed.elements) return undefined;
+  const ids = new Set<string>();
   try {
-    const ids = new Set<string>();
-    for (const [, attributes] of elements(nodes)) {
+    for (const [, attributes] of parsed.elements) {
       const id = rawText(attributes.id);
       if (id) ids.add(id);
     }
-    return ids;
   } catch {
     return undefined;
   }
+  return ids;
 }
 
 // A plugin can derive a URL the writer never wrote, such as an embed's player or a chip's avatar; those aren't
 // found in the source and aren't checked. A web URL is matched in prose too, since Comark links a bare one.
-function linksOf(nodes: Node[], source: Source): Link[] {
+function linksOf(elements: readonly ElementNode[], source: Source): Link[] {
   const counts = new Map<string, number>();
   const links: Link[] = [];
-  for (const [tag, attributes] of elements(nodes))
+  for (const [tag, attributes] of elements)
     for (const key of ["href", "src"]) {
       const value = rawText(
         key === "src" && tag === "icon" ? (attributes.image ?? attributes.src) : attributes[key],
@@ -868,6 +908,17 @@ const references = (text: string, names: Map<string, string>) =>
 
 // A local copy of the idea behind Comark's internal isUnsafeUrlValue: decode what a browser decodes, then read the scheme.
 function unsafeScheme(value: string): string | undefined {
+  const first = value.charCodeAt(0);
+  if (
+    first > 32 &&
+    first < 127 &&
+    first !== 37 &&
+    first !== 38 &&
+    (first | 32) !== 106 &&
+    (first | 32) !== 118 &&
+    (first | 32) !== 100
+  )
+    return undefined;
   let url = decode(value);
   for (let pass = 0; pass < 5; pass++) {
     const next = references(url, ENTITIES);
@@ -900,10 +951,10 @@ function written(source: Source, value: string): string[] {
   return [...found];
 }
 
-function unsafeUrls(nodes: Node[], source: Source): Finding[] {
+function unsafeUrls(elements: readonly ElementNode[], source: Source): Finding[] {
   const locate = locator(source, true);
   const found: Finding[] = [];
-  for (const [tag, attributes] of elements(nodes)) {
+  for (const [tag, attributes] of elements) {
     for (const key of ["href", "src"]) {
       const value = rawText(attributes[key]);
       if (!value) continue;
@@ -922,11 +973,16 @@ function unsafeUrls(nodes: Node[], source: Source): Finding[] {
   return found;
 }
 
-function duplicateIds(nodes: Node[], source: Source, headingIds?: HeadingIdsOption): Finding[] {
-  const tagged = [...elements(nodes)].flatMap(([tag, attributes]) => {
+function duplicateIds(
+  elements: readonly ElementNode[],
+  source: Source,
+  headingIds?: HeadingIdsOption,
+): Finding[] {
+  const tagged: { tag: string; id: string }[] = [];
+  for (const [tag, attributes] of elements) {
     const id = rawText(attributes.id);
-    return id ? [{ tag, id }] : [];
-  });
+    if (id) tagged.push({ tag, id });
+  }
   const seen = new Map<string, number>();
   const found: Finding[] = [];
   const locations = (id: string): { line: number; column: number }[] => {
@@ -1002,7 +1058,12 @@ function duplicateIds(nodes: Node[], source: Source, headingIds?: HeadingIdsOpti
   return found;
 }
 
-function missingAlts(nodes: Node[], source: Source, tokens: Token[], offset: number): Finding[] {
+function missingAlts(
+  elements: readonly ElementNode[],
+  source: Source,
+  tokens: Token[],
+  offset: number,
+): Finding[] {
   const locate = locator(source);
   const found: Finding[] = [];
   const report = (src: string, { line, column }: { line: number; column?: number }) => {
@@ -1036,7 +1097,7 @@ function missingAlts(nodes: Node[], source: Source, tokens: Token[], offset: num
     }
   }
   const occurrences = new Map<string, number>();
-  for (const [tag, attributes] of elements(nodes)) {
+  for (const [tag, attributes] of elements) {
     if (tag !== "img") continue;
     const src = rawText(attributes.src);
     if (!src) continue;
@@ -1051,22 +1112,26 @@ function missingAlts(nodes: Node[], source: Source, tokens: Token[], offset: num
   return found;
 }
 
-function emptyLinks(nodes: Node[], source: Source): Finding[] {
+function emptyLinks(elements: readonly ElementNode[], source: Source): Finding[] {
   const locate = locator(source);
   const found: Finding[] = [];
   const occurrences = new Map<string, number>();
-  for (const [tag, attributes, ...children] of elements(nodes)) {
+  for (const node of elements) {
+    const [tag, attributes] = node;
     const href = rawText(attributes.href);
     const nth = occurrences.get(href) ?? 0;
     if (href) occurrences.set(href, nth + 1);
     const named = rawText(attributes["aria-label"]);
-    if (
-      tag !== "a" ||
-      !href ||
-      named ||
-      children.some((child) => isElement(child) || rawText(child))
-    )
-      continue;
+    if (tag !== "a" || !href || named) continue;
+    let hasContent = false;
+    for (let i = 2; i < node.length; i++) {
+      const child = node[i];
+      if (isElement(child) || rawText(child)) {
+        hasContent = true;
+        break;
+      }
+    }
+    if (hasContent) continue;
     const at = findAny(source, [`](${href}`, `href="${href}"`, `href='${href}'`, `href=${href}`], {
       nth,
     });

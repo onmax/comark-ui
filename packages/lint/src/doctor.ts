@@ -5,8 +5,34 @@ import {
   defineDoctorExtension,
   defineRulePack,
 } from "vite-doctor/extension";
-import { lintFiles, resolveConfig, type Config, type LintedFile, type Rule } from "./index.ts";
+import {
+  lintFiles,
+  resolveConfig,
+  type Config,
+  type Diagnostic,
+  type LintedFile,
+  type Rule,
+} from "./index.ts";
 import { catalog, type RuleInfo } from "./rules/index.ts";
+
+type IndexedFinding = {
+  file: string;
+  start: number;
+  diagnostic: Diagnostic;
+};
+
+const lineStarts = (text: string): number[] => {
+  const starts = [0];
+  for (let at = 0; at < text.length; at++) {
+    const code = text.charCodeAt(at);
+    if (code === 10) starts.push(at + 1);
+    else if (code === 13) {
+      if (text.charCodeAt(at + 1) === 10) at++;
+      starts.push(at + 1);
+    }
+  }
+  return starts;
+};
 
 export type DoctorOptions = Config & {
   /** Markdown to check, relative to the project root. Default `**\/*.{md,mdc}`. */
@@ -61,6 +87,29 @@ export default function comark(options: DoctorOptions = {}) {
     return results;
   };
 
+  const findingsByRule = (ctx: RuleContext) => {
+    const key = `lint-comark:by-rule:${ctx.project.root}`;
+    let indexed = ctx.cache.get<Promise<Map<Rule, IndexedFinding[]>>>(key);
+    if (!indexed) {
+      indexed = lintProject(ctx).then((files) => {
+        const byRule = new Map<Rule, IndexedFinding[]>();
+        for (const { file, text = "", diagnostics: found } of files) {
+          if (!found.length) continue;
+          const starts = lineStarts(text);
+          for (const diagnostic of found) {
+            const start = (starts[diagnostic.line - 1] ?? 0) + (diagnostic.column ?? 1) - 1;
+            let list = byRule.get(diagnostic.rule);
+            if (!list) byRule.set(diagnostic.rule, (list = []));
+            list.push({ file, start, diagnostic });
+          }
+        }
+        return byRule;
+      });
+      ctx.cache.set(key, indexed);
+    }
+    return indexed;
+  };
+
   const doctorRules = ids.map((id) =>
     createRule({
       meta: {
@@ -76,31 +125,26 @@ export default function comark(options: DoctorOptions = {}) {
       create(ctx) {
         return {
           async onProjectEnd() {
-            for (const { file, text = "", diagnostics: found } of await lintProject(ctx)) {
-              const starts = [0];
-              for (const match of text.matchAll(/\r\n?|\n/g))
-                starts.push(match.index + match[0].length);
-              for (const diagnostic of found) {
-                if (diagnostic.rule !== id) continue;
-                const start = (starts[diagnostic.line - 1] ?? 0) + (diagnostic.column ?? 1) - 1;
-                ctx.report(
-                  diagnostics.diagnostics[info[id].code]({
-                    why: diagnostic.message,
-                    fix: diagnostic.fix,
-                    sources: [`${file}:${diagnostic.line}:${diagnostic.column ?? 1}`],
-                    cause: diagnostic.cause,
-                  }),
-                  {
-                    file,
-                    range: {
-                      start,
-                      end: start,
-                      line: diagnostic.line,
-                      column: diagnostic.column ?? 1,
-                    },
+            const items = (await findingsByRule(ctx)).get(id);
+            if (!items) return;
+            for (const { file, start, diagnostic } of items) {
+              ctx.report(
+                diagnostics.diagnostics[info[id].code]({
+                  why: diagnostic.message,
+                  fix: diagnostic.fix,
+                  sources: [`${file}:${diagnostic.line}:${diagnostic.column ?? 1}`],
+                  cause: diagnostic.cause,
+                }),
+                {
+                  file,
+                  range: {
+                    start,
+                    end: start,
+                    line: diagnostic.line,
+                    column: diagnostic.column ?? 1,
                   },
-                );
-              }
+                },
+              );
             }
           },
         };

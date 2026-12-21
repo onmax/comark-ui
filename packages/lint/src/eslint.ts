@@ -60,15 +60,20 @@ function call(request: Request): Reply {
   };
 }
 
-// Every rule reads one result per file, and `comark/dead-url` its own, since only it requests URLs.
-const results = new WeakMap<object, Map<boolean, Omit<Diagnostic, "cause" | "severity">[]>>();
+type CachedDiagnostics = {
+  lines: number;
+  byRule: Map<Rule, Omit<Diagnostic, "cause" | "severity">[]>;
+};
 
-function diagnosticsOf(context: RuleModule.RuleContext, urls: boolean) {
+// Every rule reads one result per file, and `comark/dead-url` its own, since only it requests URLs.
+const results = new WeakMap<object, Map<boolean, CachedDiagnostics>>();
+
+function diagnosticsOf(context: RuleModule.RuleContext, urls: boolean): CachedDiagnostics {
   const { sourceCode } = context;
   let byUrls = results.get(sourceCode);
   if (!byUrls) results.set(sourceCode, (byUrls = new Map()));
-  let found = byUrls.get(urls);
-  if (!found) {
+  let cached = byUrls.get(urls);
+  if (!cached) {
     // SAFETY: `settings.comark` belongs to this plugin, and Settings is the shape its docs give.
     const { config } = (context.settings.comark ?? {}) as Settings;
     const file = context.physicalFilename;
@@ -79,7 +84,7 @@ function diagnosticsOf(context: RuleModule.RuleContext, urls: boolean) {
       config: config && resolve(context.cwd, config),
       urls,
     });
-    found =
+    const found: Omit<Diagnostic, "cause" | "severity">[] =
       "error" in reply
         ? [
             {
@@ -92,9 +97,19 @@ function diagnosticsOf(context: RuleModule.RuleContext, urls: boolean) {
             },
           ]
         : reply.diagnostics;
-    byUrls.set(urls, found);
+    const byRule = new Map<Rule, Omit<Diagnostic, "cause" | "severity">[]>();
+    for (const item of found) {
+      let list = byRule.get(item.rule);
+      if (!list) byRule.set(item.rule, (list = []));
+      list.push(item);
+    }
+    cached = {
+      lines: found.length ? sourceCode.text.split(/\r\n?|\n/).length : 0,
+      byRule,
+    };
+    byUrls.set(urls, cached);
   }
-  return found;
+  return cached;
 }
 
 const rules = Object.fromEntries(
@@ -110,12 +125,10 @@ const rules = Object.fromEntries(
         schema: [],
       },
       create(context) {
-        const lines = context.sourceCode.text.split(/\r\n?|\n/).length;
-        for (const { rule, line, column, message, fix } of diagnosticsOf(
-          context,
-          id === "comark/dead-url",
-        ))
-          if (rule === id)
+        const { lines, byRule } = diagnosticsOf(context, id === "comark/dead-url");
+        const found = byRule.get(id);
+        if (found)
+          for (const { line, column, message, fix } of found)
             context.report({
               // Markdown counts columns from 1, like lint-comark.
               loc: { line: Math.min(Math.max(line, 1), lines), column: column ?? 1 },
