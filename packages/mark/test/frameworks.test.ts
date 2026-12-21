@@ -1,4 +1,3 @@
-import { readdir, readFile } from "node:fs/promises";
 import { renderHtmlFromDocument } from "@comark/html";
 import { MarkdownDocument as ReactDocument } from "@comark/react";
 import { MarkdownDocument as VueDocument } from "@comark/vue";
@@ -9,6 +8,7 @@ import { compile } from "svelte/compiler";
 import { describe, expect, it } from "vite-plus/test";
 import { createSSRApp, h } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
+import { expectSvelteComponentsAndImports } from "../../../test/svelte.ts";
 import mark from "../src/index.ts";
 import { components as htmlComponents } from "../src/html.ts";
 import { components as reactComponents } from "../src/react.ts";
@@ -53,19 +53,6 @@ describe("comark-mark renderers", () => {
   });
 
   it("ships Svelte components that compile, and every component they import", async () => {
-    const folder = new URL("../src/svelte/", import.meta.url);
-    const files = (await readdir(folder)).filter((file) => file.endsWith(".svelte"));
-    for (const file of files) {
-      const source = await readFile(new URL(file, folder), "utf8");
-      expect(() => compile(source, { filename: file, generate: "server" })).not.toThrow();
-    }
-    const imported = new Set<string>();
-    for (const file of [...files, "index.js"])
-      for (const [, name = ""] of (await readFile(new URL(file, folder), "utf8")).matchAll(
-        /from "\.\/(\w+\.svelte)"/g,
-      ))
-        imported.add(name);
-    expect(imported.size).toBeGreaterThan(0);
-    expect([...imported].filter((name) => !files.includes(name))).toEqual([]);
+    await expectSvelteComponentsAndImports(import.meta.url, compile);
   });
 });

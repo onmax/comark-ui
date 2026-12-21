@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { renderHtmlFromDocument } from "@comark/html";
 import { MarkdownDocument as ReactDocument } from "@comark/react";
 import { MarkdownDocument as VueDocument } from "@comark/vue";
@@ -9,6 +8,7 @@ import { compile } from "svelte/compiler";
 import { describe, expect, it } from "vite-plus/test";
 import { createSSRApp, h } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
+import { expectSvelteToCompile } from "../../../test/svelte.ts";
 import toc from "../src/index.ts";
 import { components as htmlComponents } from "../src/html.ts";
 import { components as reactComponents } from "../src/react.ts";
@@ -55,10 +55,8 @@ describe("comark-outline renderers", async () => {
     });
 
   it("ships Svelte components that compile", async () => {
-    for (const name of ["Toc.svelte", "TocRail.svelte"]) {
-      const source = await readFile(new URL(`../src/svelte/${name}`, import.meta.url), "utf8");
-      expect(() => compile(source, { filename: name, generate: "server" })).not.toThrow();
-    }
+    for (const name of ["Toc.svelte", "TocRail.svelte"])
+      await expectSvelteToCompile(import.meta.url, compile, name);
   });
 });
 

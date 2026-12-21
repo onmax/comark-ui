@@ -1,17 +1,44 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { MarkdownDocument } from "comark";
-import { build, type Rolldown } from "vite";
+import type { Rolldown } from "vite";
+import { expect } from "vite-plus/test";
 
 type Compile = (
   code: string,
   options: { filename: string; generate: "server" },
 ) => { js: { code: string } };
 
+export async function expectSvelteToCompile(
+  testUrl: string,
+  compile: Compile,
+  filename: string,
+  message?: string,
+) {
+  const source = await readFile(new URL(`../src/svelte/${filename}`, testUrl), "utf8");
+  expect(() => compile(source, { filename, generate: "server" }), message).not.toThrow();
+}
+
+export async function expectSvelteComponentsAndImports(testUrl: string, compile: Compile) {
+  const folder = new URL("../src/svelte/", testUrl);
+  const files = (await readdir(folder)).filter((file) => file.endsWith(".svelte"));
+  for (const file of files) await expectSvelteToCompile(testUrl, compile, file);
+
+  const imported = new Set<string>();
+  for (const file of [...files, "index.js"])
+    for (const [, name = ""] of (await readFile(new URL(file, folder), "utf8")).matchAll(
+      /from "\.\/(\w+\.svelte)"/g,
+    ))
+      imported.add(name);
+  expect(imported.size).toBeGreaterThan(0);
+  expect([...imported].filter((name) => !files.includes(name))).toEqual([]);
+}
+
 // Bundles @comark/svelte with the package's components, so both share Svelte's internals, and renders on the server.
 export async function renderSvelte(name: string, compile: Compile, value: MarkdownDocument) {
+  const { build } = await import("vite");
   const source = (path: string) =>
     fileURLToPath(new URL(`../packages/${name}/${path}`, import.meta.url));
   const result = await build({
