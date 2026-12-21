@@ -2,7 +2,7 @@ import type { ComarkPlugin, ParserOptions } from "comark";
 import html from "comark/plugins/html";
 import components from "comark/plugins/components";
 import attributes from "comark/plugins/attributes";
-import { frontmatter } from "./plugins/frontmatter.ts";
+import { markdownItFrontmatter } from "../../../shared/migration-frontmatter.ts";
 import {
   closeInlineHtml,
   htmlBlocks,
@@ -45,7 +45,7 @@ export function comarkSetup(options: SetupOptions = {}): ComarkSetup {
   const keepHtml = options.html ?? options.preset === "commonmark";
   return {
     plugins: [
-      ...(options.frontmatter ? [frontmatter()] : []),
+      ...(options.frontmatter ? [markdownItFrontmatter()] : []),
       // First, so the preset resets markdown-exit's rules before the other plugins add theirs.
       markdownItOptions({ ...options, html: keepHtml }),
       // CommonMark HTML blocks are raw until a blank line; Comark otherwise reads Markdown inside them.

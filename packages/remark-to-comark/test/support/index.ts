@@ -41,5 +41,5 @@ export async function remarkHtml(
 
 export * from "../../src/index.ts";
 export { footnotes, gfmLinks, htmlWhitespace, tightLists } from "../../src/plugins/gfm.ts";
-export { frontmatter } from "../../src/plugins/frontmatter.ts";
+export { frontmatter } from "../../../../shared/migration-frontmatter.ts";
 export { BENIGN, comarkHtml, compare, normalize, type Comparison, type Difference };
