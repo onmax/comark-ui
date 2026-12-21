@@ -1,7 +1,11 @@
 import type { ComarkParsePostState, ElementNode } from "comark";
+import type { Issue } from "./issues.ts";
+import { clip } from "./text.ts";
 
 const raster = "data:image/png;base64,iVBORw0KGgo=";
 const svg = /^data:image\/svg\+xml[;,]/i;
+
+type Resolver<T> = { resolve(names: string[]): Promise<Map<string, T>> };
 
 /** Use the parser's configured security plugin to check URLs before writing renderer-only image props. For SVGs
  * supplied by our image producers, check whether the policy allows inline images without passing it the SVG bytes. */
@@ -37,7 +41,7 @@ export async function allowedImages(
 /** Resolve the images for this parse without modifying a resolver's shared cache. */
 export async function resolveImages<T extends { image: string } | { problem: string }>(
   state: ComarkParsePostState,
-  resolver: { resolve(names: string[]): Promise<Map<string, T>> },
+  resolver: Resolver<T>,
   names: string[],
 ): Promise<Map<string, T>> {
   const resolved = await resolver.resolve(names);
@@ -55,4 +59,36 @@ export async function resolveImages<T extends { image: string } | { problem: str
     }
   }
   return images;
+}
+
+type IconRule = `comark/icon/${string}`;
+
+export interface IconWalk<Rule extends string> {
+  icons: { node: ElementNode; value: string; name: string }[];
+  issues: Issue<Rule | IconRule>[];
+}
+
+export async function addIcons<Problem extends { problem: string }, Rule extends string>(
+  state: ComarkParsePostState,
+  { icons, issues }: IconWalk<Rule>,
+  resolver: Resolver<{ image: string } | Problem>,
+  iconProblemRule: (problem: Problem) => IconRule,
+  describeIconProblem: (value: string, problem: Problem) => string,
+) {
+  if (!icons.length) return;
+  const resolved = await resolveImages(
+    state,
+    resolver,
+    icons.map(({ value }) => value),
+  );
+  for (const { node, value, name } of icons) {
+    const icon = resolved.get(value);
+    if (!icon) continue;
+    if ("problem" in icon)
+      issues.push({
+        rule: iconProblemRule(icon),
+        message: `${name}, icon "${clip(value)}": ${describeIconProblem(value, icon)}`,
+      });
+    else node[1].icon = icon;
+  }
 }
