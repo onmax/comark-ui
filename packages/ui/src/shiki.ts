@@ -1,6 +1,6 @@
-import type { ElementNode, Node } from "comark";
+import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, codeBlocks, isElement } from "../../../shared/nodes.ts";
 import { report, type Issue } from "../../../shared/issues.ts";
 
 type Token = { content: string; color?: string; htmlStyle?: Record<string, string> };
@@ -32,18 +32,6 @@ export type ShikiOptions = {
 
 type Meta = { issues: string[]; issueRules: Record<string, string> };
 
-function blocksOf(nodes: Node[], found: ElementNode[] = []) {
-  for (const node of nodes) {
-    if (!isElement(node)) continue;
-    // Raw HTML's `pre` is the author's own markup, not a fence.
-    // SAFETY: Comark marks a node that came from raw HTML with `$: { html: 1 }`.
-    if (node[0] === "pre" && (node[1].$ as { html?: number } | undefined)?.html !== 1)
-      found.push(node);
-    else blocksOf(childrenOf(node), found);
-  }
-  return found;
-}
-
 const spanOf = (token: Token): Node => {
   const style = Object.entries(token.htmlStyle ?? (token.color ? { color: token.color } : {}))
     .map(([name, value]) => `${name}:${value}`)
@@ -63,7 +51,7 @@ export default defineComarkPlugin<ShikiOptions, Meta>((options) => ({
     const issues: Issue[] = [];
     let drawn = 0;
     let source = 0;
-    for (const [n, pre] of blocksOf(tree.nodes).entries()) {
+    for (const [n, pre] of codeBlocks(tree.nodes).entries()) {
       const code = childrenOf(pre)[0];
       // SAFETY: Comark writes a fence's language as a string.
       const language = pre[1].language as string | undefined;
