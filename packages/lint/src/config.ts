@@ -6,39 +6,58 @@ export type Config = Omit<LintOptions, "file">;
 /** Types a `comark-lint.config.ts`. Its plugins and components are added to the installed comark-ui packages. */
 export const defineConfig = (config: Config): Config => config;
 
-// Each one is an optional peer dependency, so a project lints with exactly the plugins it renders with. The names
-// after a loader are blocks its renderer has no component for: comark-tabs turns `::code-group` into tabs while
-// parsing, and renders each `:::tabs-item` inside `::tabs`, and comark-github turns `::note` into a callout.
-const packages = [
-  [
-    "comark-ui/html",
-    // comark-ui brings every package as its own dependency, which the project can't import. It comes first, since
-    // Comark keeps the first plugin of each name, so a package also installed on its own doesn't run twice. Its
-    // plugins get the options the entries below give their own: nothing drawn or downloaded, and files read from disk.
-    // The preset names its own blocks.
-    () =>
-      import("comark-ui/html").then((module) => {
-        const preset = module.default({
-          cast: {},
-          charts: { draw: false },
-          chips: { download: false },
-          badge: { download: false },
-          diagrams: { draw: false },
-          mermaid: false,
-          github: { references: false, html: false },
-          links: { external: false },
-          table: {},
-          tests: {},
-          bundle: {},
-        });
-        return {
-          default: () => preset.plugins,
-          components: preset.components,
-          blocks: preset.blocks,
-        };
-      }),
-    [],
-  ],
+type Plugin = NonNullable<LintOptions["plugins"]>[number];
+type PackageLoader = readonly [
+  name: string,
+  load: () => Promise<{
+    default: () => Plugin | readonly Plugin[];
+    components: Record<string, unknown>;
+    blocks?: readonly string[];
+  }>,
+  blocks: readonly string[],
+];
+
+// comark-ui brings every package below as its own dependency. Loading it first avoids 48 redundant imports and
+// duplicate plugins when the preset is installed. Its plugins get the options the entries below give their own:
+// nothing drawn or downloaded, and files read from disk. The preset names its own blocks.
+const presetPackage: PackageLoader = [
+  "comark-ui/html",
+  () =>
+    import("comark-ui/html").then((module) => {
+      const preset = module.default({
+        cast: {},
+        charts: { draw: false },
+        chips: { download: false },
+        badge: { download: false },
+        diagrams: { draw: false },
+        mermaid: false,
+        github: { references: false, html: false },
+        links: { external: false },
+        table: {},
+        tests: {},
+        bundle: {},
+      });
+      return {
+        default: () => preset.plugins,
+        components: preset.components,
+        blocks: preset.blocks,
+      };
+    }),
+  [],
+];
+
+const pelePackage: PackageLoader = [
+  "comark-pele",
+  // Pele renders SVG directly; it has no lint components to discover.
+  () => import("comark-pele").then((module) => ({ ...module, components: {} })),
+  [],
+];
+
+// Each one is an optional peer dependency, so a project that installs individual packages lints with exactly the
+// plugins it renders with. The names after a loader are blocks its renderer has no component for: comark-tabs turns
+// `::code-group` into tabs while parsing, and renders each `:::tabs-item` inside `::tabs`, and comark-github turns
+// `::note` into a callout.
+const packages: readonly PackageLoader[] = [
   ["comark-annotate/html", () => import("comark-annotate/html"), []],
   ["comark-calendar/html", () => import("comark-calendar/html"), []],
   ["comark-carousel/html", () => import("comark-carousel/html"), []],
@@ -78,12 +97,7 @@ const packages = [
     [],
   ],
   ["comark-cjk", () => import("comark-cjk").then((module) => ({ ...module, components: {} })), []],
-  [
-    "comark-pele",
-    // Pele renders SVG directly; it has no lint components to discover.
-    () => import("comark-pele").then((module) => ({ ...module, components: {} })),
-    [],
-  ],
+  pelePackage,
   [
     "comark-diagrams/html",
     // Linting reads no drawings, so it sends no diagram to Kroki.
@@ -181,7 +195,7 @@ const packages = [
   ["comark-outline/html", () => import("comark-outline/html"), []],
   ["comark-zoom/html", () => import("comark-zoom/html"), []],
   ["comark-motion/html", () => import("comark-motion/html"), []],
-] as const;
+];
 
 const missing = (error: unknown, name: string) =>
   error instanceof Error &&
@@ -190,29 +204,38 @@ const missing = (error: unknown, name: string) =>
   error.message.match(/Cannot find package '([^']+)'/)?.[1] ===
     name.match(/^(@[^/]+\/)?[^/]+/)?.[0];
 
+async function tryLoad([name, load, blocks]: PackageLoader) {
+  try {
+    return { module: await load(), blocks };
+  } catch (error) {
+    if (missing(error, name)) return undefined;
+    throw error;
+  }
+}
+
 /** The parse plugins and components of every comark-ui package installed, plus `config`'s, and its other options. */
 export async function resolveConfig(
   config: Config = {},
 ): Promise<Config & Required<Pick<LintOptions, "plugins" | "components">>> {
-  const loaded = await Promise.all(
-    packages.map(async ([name, load, blocks]) => {
-      try {
-        return { module: await load(), blocks };
-      } catch (error) {
-        if (missing(error, name)) return undefined;
-        throw error;
-      }
-    }),
-  );
+  const preset = await tryLoad(presetPackage);
+  const loaded = preset
+    ? [preset, await tryLoad(pelePackage)]
+    : await Promise.all(packages.map(tryLoad));
   const found = loaded.filter((entry) => entry !== undefined);
   const extra = config.components ?? [];
   return {
     ...config,
-    plugins: [...found.flatMap(({ module }) => module.default()), ...(config.plugins ?? [])],
+    plugins: [
+      ...found.flatMap(({ module }) => {
+        const result = module.default();
+        return Array.isArray(result) ? result : [result];
+      }),
+      ...(config.plugins ?? []),
+    ],
     components: [
       ...found.flatMap(({ module, blocks }) => [
         ...Object.keys(module.components),
-        ...("blocks" in module ? module.blocks : []),
+        ...(module.blocks ?? []),
         ...blocks,
       ]),
       ...(Array.isArray(extra) ? extra : Object.keys(extra)),
