@@ -65,6 +65,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "svelte": "catalog:",
+    "unlogo": "catalog:",
     "vue": "catalog:"
   },
   "peerDependencies": {

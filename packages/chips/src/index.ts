@@ -1,3 +1,4 @@
+import { avatar, favicon } from "unlogo";
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
@@ -111,13 +112,6 @@ function flattenChips(nodes: Node[]) {
   }
 }
 
-const favicon = (host: string) =>
-  `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
-const githubAvatar = (login: string) => `https://github.com/${login}.png?size=64`;
-// Without `fallback=false`, an account that doesn't exist gets a placeholder face instead of a 404 to report.
-const unavatar = ({ provider, login }: Account) =>
-  `https://unavatar.io/${provider}/${encodeURIComponent(login)}?fallback=false`;
-
 type Account = { provider: string; login: string };
 function profile(href: string): Account | undefined {
   for (const [provider, pattern, routes] of PROFILES) {
@@ -206,8 +200,20 @@ function collect(nodes: Node[], start: number, found: Map<ElementNode, string>) 
  * that can't be downloaded is left for the reader's browser to load.
  */
 export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options) => {
-  const siteImage = options?.favicon ?? favicon;
-  const accountImage = options?.avatar ?? githubAvatar;
+  function imageFor(host: string, custom: string, account?: Account) {
+    if (!account && custom) return custom;
+    if (!account && options?.favicon) return options.favicon(host);
+    if (account?.provider === "github" && options?.avatar) return options.avatar(account.login);
+    try {
+      return account
+        ? avatar(`${account.provider}:${account.login}`)
+        : favicon(host, { provider: "google", size: 64 });
+    } catch (error) {
+      // Use the chip's existing fallback for local hosts and malformed handles.
+      if (!(error instanceof TypeError)) throw error;
+      return undefined;
+    }
+  }
   return {
     name: "comark-chips",
     async post(state) {
@@ -237,11 +243,7 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
           });
           return [];
         }
-        const image = account
-          ? account.provider === "github"
-            ? accountImage(account.login)
-            : unavatar(account)
-          : custom || siteImage(host);
+        const image = imageFor(host, custom, account);
         // Only a bare login, the slip for `@login`, is reported: a path such as `/me.png` is an image on the site that serves it.
         if (custom && !account && BARE_LOGIN.test(custom))
           issues.push({
@@ -249,7 +251,9 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
             message: `${where}: \`avatar="${custom}"\` is neither an image URL nor an account, so the chip shows a broken image. Write \`avatar="@${custom}"\` for a GitHub account, or \`avatar="https://…"\` for an image.`,
           });
         const kind = custom || account ? "avatar" : "favicon";
-        return [{ node, where, href, image, kind, account }];
+        const title = text(node[1].title);
+        node[1] = { href, kind, ...(title && { title }) };
+        return image === undefined ? [] : [{ node, where, image, kind, account }];
       });
       const images: Map<string, Image> =
         options?.download === false
@@ -259,7 +263,7 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
               options?.cache ?? "node_modules/.cache/comark-chips",
             );
       const pictures = new Map<ElementNode, string>();
-      for (const { node, where, href, image, kind, account } of chips) {
+      for (const { node, where, image, kind, account } of chips) {
         let result = images.get(image) ?? { src: image };
         if ("status" in result && result.status === 429) {
           issues.push({
@@ -274,13 +278,7 @@ export default defineComarkPlugin<ChipsOptions | undefined, ChipsMeta>((options)
               ? `${where}: there's no avatar at ${image} (HTTP ${result.status}). Check the ${NAMES.get(account.provider) ?? `${account.provider} name`}, or set \`avatar\` to an image URL.`
               : `${where}: its \`avatar\` image answered HTTP ${result.status}. Fix the URL, or remove \`avatar\`.`,
           });
-        const title = text(node[1].title);
         if ("src" in result) pictures.set(node, result.src);
-        node[1] = {
-          href,
-          kind,
-          ...(title && { title }),
-        };
       }
       const allowed = await allowedImages(state, pictures.values());
       for (const [node, picture] of pictures) {
