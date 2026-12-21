@@ -701,4 +701,30 @@ describe("comark-ui", () => {
     expect(pele.length).toBeGreaterThan(0);
     for (const chunk of pele) expect(loaded).not.toContain(chunk.fileName);
   });
+
+  it("loads Pele in HTML only when a document has a diagram", async () => {
+    const result = await build({
+      configFile: false,
+      logLevel: "error",
+      build: {
+        write: false,
+        minify: false,
+        lib: { entry: fileURLToPath(new URL("../src/html.ts", import.meta.url)), formats: ["es"] },
+        rollupOptions: { external: [/^node:/] },
+      },
+    });
+    // SAFETY: `write: false` gives the output, in an array of one for the one format.
+    const [{ output }] = result as Rolldown.RolldownOutput[];
+    const chunks = output.filter((file) => file.type === "chunk");
+    const loaded = new Set<string>();
+    const load = (name: string) => {
+      if (loaded.has(name)) return;
+      loaded.add(name);
+      chunks.find((chunk) => chunk.fileName === name)?.imports.forEach(load);
+    };
+    for (const chunk of chunks) if (chunk.isEntry) load(chunk.fileName);
+    const pele = chunks.filter((chunk) => chunk.moduleIds.some((id) => id.includes("/pele/dist/")));
+    expect(pele.length).toBeGreaterThan(0);
+    for (const chunk of pele) expect(loaded).not.toContain(chunk.fileName);
+  });
 });

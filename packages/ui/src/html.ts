@@ -24,7 +24,7 @@ import * as magicMove from "comark-magic-move/html";
 import * as mark from "comark-mark/html";
 import * as math from "comark-mathml/html";
 import * as media from "comark-media/html";
-import pele, { Pele } from "comark-pele/html";
+import pele from "comark-pele";
 import * as metrics from "comark-metrics/html";
 import * as outline from "comark-outline/html";
 import * as properties from "comark-properties/html";
@@ -79,6 +79,9 @@ export const calendarScript = calendar.scripts[0]!;
 const mermaidStyles = once(`<style data-comark-mermaid>${mermaidCss}</style>`);
 const mermaidRuntime = once(`<script>${mermaidScript}</script>`);
 
+let peleRenderer: Promise<(typeof import("comark-pele/html"))["Pele"]> | undefined;
+const loadPele = () => (peleRenderer ??= import("comark-pele/html").then((module) => module.Pele));
+
 /**
  * Wraps Pele's card in `.cmm` with the bar of buttons and the source they copy. The wrapper is a wide block with the
  * diagram's own width, so a page that gives wide blocks room shows a long flowchart at its size rather than shrinking
@@ -88,8 +91,8 @@ const mermaid = (zooms: boolean) => ({
   default: pele,
   scripts: [mermaidScript, ...(zooms ? zoom.scripts : [])],
   components: {
-    pele: ((node, state) => {
-      const card = Pele(node);
+    pele: (async (node, state) => {
+      const card = (await loadPele())(node);
       // SAFETY: comark-pele writes the fence's text on every node as `content`.
       const source = node[1].content as string;
       const width = /^<div[^>]*><svg[^>]* width="([\d.]+)"/.exec(card)?.[1];

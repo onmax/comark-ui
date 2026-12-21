@@ -273,6 +273,8 @@ describe("comark/unknown-component", () => {
     const config = await resolveConfig();
     expect(config.components).toContain("progress");
     expect(await lint(":progress{value=0.85}", config)).toEqual([]);
+    const names = config.plugins.map((plugin) => plugin.name);
+    expect(names.length).toBe(new Set(names).size);
   });
 });
 
