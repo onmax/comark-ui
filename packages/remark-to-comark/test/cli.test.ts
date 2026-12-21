@@ -54,6 +54,15 @@ describe("cli", () => {
     expect(result.stderr).not.toContain("at parseArgs");
   });
 
+  it("rejects an invalid --syntax value", () => {
+    const root = project({ "package.json": "{}" }, false);
+    const result = run(root, "content", "--syntax", "bogus");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--syntax");
+    expect(result.stderr).toContain("comark");
+    expect(result.stderr).toContain("plain");
+  });
+
   it("migrates in one command: escapes Markdown, rewrites chains, and reports what's left", () => {
     const root = project(files);
     const result = run(root, "migrate");

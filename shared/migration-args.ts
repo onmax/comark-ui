@@ -27,5 +27,12 @@ export function migrationArgs(usage: string, { allowForce = false } = {}) {
     writeSync(process.stdout.fd, `${usage}\n`);
     process.exit(0);
   }
+  if (values.syntax !== "comark" && values.syntax !== "plain") {
+    writeSync(
+      process.stderr.fd,
+      `Invalid --syntax \`${values.syntax}\`: expected \`comark\` or \`plain\`.\n\n${usage}\n`,
+    );
+    process.exit(1);
+  }
   return { command, rest, values };
 }

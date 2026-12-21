@@ -7,6 +7,7 @@ import type { Detected } from "./detect.ts";
 import { shouldPrompt } from "./interactive.ts";
 import { apply, load, plan, type Held, type Plan } from "./migrate.ts";
 import { describe } from "./summary.ts";
+import { errorText } from "../../../shared/text.ts";
 
 const USAGE = `Usage:
   migrate-to-comark [dir]             find the project's Markdown libraries and move it to Comark, asking first
@@ -15,16 +16,23 @@ const USAGE = `Usage:
   migrate-to-comark [dir] --json      the report as JSON, for agents (add --yes to write)
   migrate-to-comark [dir] --only markdown-it   move only this library (remark, markdown-it, or marked; repeatable)`;
 
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: {
-    yes: { type: "boolean", default: false },
-    "dry-run": { type: "boolean", default: false },
-    json: { type: "boolean", default: false },
-    only: { type: "string", multiple: true },
-    help: { type: "boolean", short: "h", default: false },
-  },
-});
+let parsed;
+try {
+  parsed = parseArgs({
+    allowPositionals: true,
+    options: {
+      yes: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      only: { type: "string", multiple: true },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+} catch (error) {
+  console.error(`${errorText(error)}\n\n${USAGE}`);
+  process.exit(1);
+}
+const { positionals, values } = parsed;
 
 if (values.help || positionals.length > 1) {
   console.log(USAGE);
@@ -38,7 +46,7 @@ if (!existsSync(root) || !statSync(root).isDirectory()) {
 
 const LIBRARIES = ["remark", "markdown-it", "marked"];
 const unknown = values.only?.find((library) => !LIBRARIES.includes(library));
-if (unknown) {
+if (unknown !== undefined) {
   console.error(`Cannot move \`${unknown}\`: --only takes ${LIBRARIES.join(", ")}.`);
   process.exit(1);
 }

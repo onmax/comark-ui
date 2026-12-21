@@ -8,6 +8,7 @@ import { escapeHtml } from "comark/utils";
 import carousel, { components as carouselComponents } from "comark-carousel/html";
 import zoom, { components as zoomComponents } from "comark-zoom/html";
 import annotate, { components as annotateComponents } from "./html.ts";
+import { errorText } from "../../../shared/text.ts";
 
 const USAGE = `Usage:
   comark-annotate check <file.md>...               List every problem. Exits with 1 if there are any.
@@ -16,14 +17,21 @@ const USAGE = `Usage:
                                                    Write a video tour of each ::compare, next to the file by default.
                                                    With --sheet alone, write only 12 of its frames on one image.`;
 
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: {
-    out: { type: "string", short: "o" },
-    sheet: { type: "string" },
-    help: { type: "boolean", short: "h" },
-  },
-});
+let parsed;
+try {
+  parsed = parseArgs({
+    allowPositionals: true,
+    options: {
+      out: { type: "string", short: "o" },
+      sheet: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+} catch (error) {
+  console.error(`comark-annotate: ${errorText(error)}\n\n${USAGE}`);
+  process.exit(2);
+}
+const { positionals, values } = parsed;
 const [command, ...inputs] = positionals;
 
 if (
@@ -33,6 +41,15 @@ if (
 ) {
   console.log(USAGE);
   process.exit(values.help ? 0 : 2);
+}
+
+if (command === "check" && values.out !== undefined) {
+  console.error("comark-annotate: -o is only supported for render and tour.");
+  process.exit(2);
+}
+if (command !== "tour" && values.sheet !== undefined) {
+  console.error("comark-annotate: --sheet is only supported for tour.");
+  process.exit(2);
 }
 
 if (command === "tour") {
