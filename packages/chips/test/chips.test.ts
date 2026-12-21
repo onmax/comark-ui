@@ -164,6 +164,14 @@ describe("comark-chips", () => {
     expect(html).toContain('<a class="cp" href="https://github.com/posva"');
   });
 
+  it("keeps local links out of the public favicon service", async () => {
+    const link = "[Local](http://localhost:3000/docs)";
+    expect(await render(link)).toContain('data-kind="favicon">Local</a>');
+    expect(requests).toEqual([]);
+    const html = await render(link, { download: false, favicon: () => "/local.ico" });
+    expect(html).toContain('src="/local.ico"');
+  });
+
   it("preserves malformed web destinations instead of throwing", async () => {
     const html = await render("[broken](https://)");
     expect(html).toContain('<a href="https://">broken</a>');
