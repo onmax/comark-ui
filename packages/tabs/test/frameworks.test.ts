@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { renderHtmlFromDocument } from "@comark/html";
 import { MarkdownDocument as ReactDocument } from "@comark/react";
 import { MarkdownDocument as VueDocument } from "@comark/vue";
@@ -10,6 +9,7 @@ import { compile } from "svelte/compiler";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { createSSRApp, h } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
+import { expectSvelteToCompile } from "../../../test/svelte.ts";
 import tabs from "../src/index.ts";
 import { createIcons, type IconCollection } from "comark-icon";
 import { components as htmlComponents } from "../src/html.ts";
@@ -149,14 +149,7 @@ describe("comark-tabs renderers", () => {
   });
 
   it("ships Svelte components that compile", async () => {
-    for (const name of ["Tabs", "TabsItem"]) {
-      const source = await readFile(
-        new URL(`../src/svelte/${name}.svelte`, import.meta.url),
-        "utf8",
-      );
-      expect(() =>
-        compile(source, { filename: `${name}.svelte`, generate: "server" }),
-      ).not.toThrow();
-    }
+    for (const name of ["Tabs", "TabsItem"])
+      await expectSvelteToCompile(import.meta.url, compile, `${name}.svelte`);
   });
 });

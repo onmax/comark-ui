@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { Writable } from "node:stream";
 import type { UIMessage } from "ai";
 import { createElement } from "react";
@@ -7,6 +6,7 @@ import { compile } from "svelte/compiler";
 import { describe, expect, it } from "vite-plus/test";
 import { Comment, createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { expectSvelteToCompile } from "../../../test/svelte.ts";
 import { MessageParts as ReactParts } from "../src/react.ts";
 import { MessageParts as VueParts } from "../src/vue.ts";
 import { svelte } from "./svelte-render.ts";
@@ -153,15 +153,7 @@ describe("comark-chat renderers", () => {
   });
 
   it("ships Svelte components that compile", async () => {
-    for (const file of ["MessageParts", "MessageMarkdown", "Line"]) {
-      const source = await readFile(
-        new URL(`../src/svelte/${file}.svelte`, import.meta.url),
-        "utf8",
-      );
-      expect(
-        () => compile(source, { filename: `${file}.svelte`, generate: "server" }),
-        file,
-      ).not.toThrow();
-    }
+    for (const file of ["MessageParts", "MessageMarkdown", "Line"])
+      await expectSvelteToCompile(import.meta.url, compile, `${file}.svelte`, file);
   });
 });

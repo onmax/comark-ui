@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { renderHtmlFromDocument } from "@comark/html";
 import { MarkdownDocument as ReactDocument } from "@comark/react";
@@ -10,6 +9,7 @@ import { compile } from "svelte/compiler";
 import { describe, expect, it } from "vite-plus/test";
 import { createSSRApp, h } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
+import { expectSvelteToCompile } from "../../../test/svelte.ts";
 import cast from "../src/index.ts";
 import { components as htmlComponents } from "../src/html.ts";
 import { components as reactComponents } from "../src/react.ts";
@@ -54,7 +54,6 @@ describe("comark-cast renderers", async () => {
     });
 
   it("ships a Svelte component that compiles", async () => {
-    const source = await readFile(new URL("../src/svelte/Cast.svelte", import.meta.url), "utf8");
-    expect(() => compile(source, { filename: "Cast.svelte", generate: "server" })).not.toThrow();
+    await expectSvelteToCompile(import.meta.url, compile, "Cast.svelte");
   });
 });
