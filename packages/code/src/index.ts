@@ -3,7 +3,7 @@ import { defineComarkPlugin } from "comark";
 import { createIcons, describeIconProblem, iconProblemRule, type Icons } from "comark-icon";
 import type { ActionButton } from "./client.ts";
 import { fromDiff, lines, nameOf, type Issue } from "./lines.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, codeBlocks, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 import { resolveImages } from "../../../shared/images.ts";
 
@@ -105,18 +105,6 @@ async function act(
     block[1].actions = (block[1].actions as CodeAction[]).map((action) => buttons.get(action));
 }
 
-function blocksOf(nodes: Node[], found: ElementNode[] = []) {
-  for (const node of nodes) {
-    if (!isElement(node)) continue;
-    // Raw HTML's `pre` is the author's own markup, not a fence.
-    // SAFETY: Comark marks a node that came from raw HTML with `$: { html: 1 }`.
-    if (node[0] === "pre" && (node[1].$ as { html?: number } | undefined)?.html !== 1)
-      found.push(node);
-    else blocksOf(childrenOf(node), found);
-  }
-  return found;
-}
-
 /**
  * Reads each fence's line markers, collapsed ranges, line numbers, title, frame, and wrap, as Expressive Code writes
  * them, and puts your own buttons on code blocks, by language. Copy and Wrap come from the renderer's components alone;
@@ -140,7 +128,7 @@ export default defineComarkPlugin<CodeOptions, CodeMeta>((options = {}) => {
       const issues: Issue[] = [];
       const order = (state.options.plugins ?? []).map((plugin) => plugin.name);
       const early = order.indexOf("shiki") > order.indexOf("comark-code");
-      const unread = blocksOf(state.tree.nodes).filter((pre) => lines(pre, !early, issues));
+      const unread = codeBlocks(state.tree.nodes).filter((pre) => lines(pre, !early, issues));
       if (early && unread.length)
         issues.push({
           rule: "comark/code/listed-before-shiki",

@@ -25,3 +25,14 @@ export function walk(nodes: Node[], visit: (node: ElementNode) => Node | false |
     else walk(node as Node[], visit, 2);
   }
 }
+
+/** Fences in document order. A raw HTML `pre` can itself contain a fence. */
+export function codeBlocks(nodes: Node[]) {
+  const blocks: ElementNode[] = [];
+  walk(nodes, (node) => {
+    if (node[0] !== "pre" || node[1].$?.html === 1) return;
+    blocks.push(node);
+    return false;
+  });
+  return blocks;
+}
