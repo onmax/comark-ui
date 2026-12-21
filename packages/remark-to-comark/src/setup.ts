@@ -4,7 +4,7 @@ import linkify from "comark/plugins/linkify";
 import taskList from "comark/plugins/task-list";
 import components from "comark/plugins/components";
 import attributes from "comark/plugins/attributes";
-import { frontmatter } from "./plugins/frontmatter.ts";
+import { frontmatter } from "../../../shared/migration-frontmatter.ts";
 import {
   closeInlineHtml,
   commonmark,

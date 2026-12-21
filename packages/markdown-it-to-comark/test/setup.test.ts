@@ -139,6 +139,12 @@ describe("comarkSetup", () => {
     expect(await renderHtml(markdown, comarkOptions({ frontmatter: true }))).not.toContain("title");
   });
 
+  it("keeps the byte order mark before a heading when there is no frontmatter block", async () => {
+    const markdown = "\uFEFF# Hello";
+    const { markdownIt, comark } = both({ frontmatter: true });
+    expect(compare(markdownIt(markdown), await comark(markdown)).equal).toBe(true);
+  });
+
   it("goes straight into renderHtml, alone or with components", async () => {
     expect(await renderHtml("# Hi", comarkOptions({ html: false }))).toContain("Hi");
     expect(await renderHtml("# Hi", { ...comarkOptions(), components: {} })).toContain("Hi");

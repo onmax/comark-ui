@@ -4,7 +4,7 @@ import components from "comark/plugins/components";
 import html from "comark/plugins/html";
 import linkify from "comark/plugins/linkify";
 import taskList from "comark/plugins/task-list";
-import { frontmatter } from "./plugins/frontmatter.ts";
+import { frontmatter } from "../../../shared/migration-frontmatter.ts";
 import {
   breakEndTags,
   breaks,

@@ -9,4 +9,4 @@ export {
   imageAlt,
   tightLists,
 } from "./html.ts";
-export { frontmatter } from "./frontmatter.ts";
+export { markdownItFrontmatter as frontmatter } from "../../../../shared/migration-frontmatter.ts";
