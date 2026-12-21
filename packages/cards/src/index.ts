@@ -1,5 +1,5 @@
-import type { ComarkParsePostState, ElementNode, Node } from "comark";
-import { resolveImages } from "../../../shared/images.ts";
+import type { ElementNode, Node } from "comark";
+import { addIcons, type IconWalk } from "../../../shared/images.ts";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import {
@@ -29,8 +29,6 @@ export type CardsMeta = {
   /** The comark-linter rule of each issue, by its sentence, so the linter reports it under its own code. */
   issueRules: Record<string, string>;
 };
-
-type Issue = { rule: `comark/cards/${string}` | `comark/icon/${string}`; message: string };
 
 /** Nuxt UI's colors, which tint a card's icon and border, and its background with a `variant`. */
 export const colors = [
@@ -82,10 +80,8 @@ const unwrap = (nodes: Node[]) =>
     .filter(isContent)
     .flatMap((node) => (isElement(node) && node[0] === "p" ? childrenOf(node) : [node]));
 
-interface Walk {
+interface Walk extends IconWalk<`comark/cards/${string}`> {
   data: Data;
-  issues: Issue[];
-  icons: { card: ElementNode; value: string; name: string }[];
   cards: number;
   columns: number;
 }
@@ -160,7 +156,7 @@ function card(node: ElementNode, walk: Walk) {
     result.label = words || "Card link";
   }
   const icon = text(attrs.icon);
-  if (icon) walk.icons.push({ card: node, value: icon, name });
+  if (icon) walk.icons.push({ node, value: icon, name });
   node[1] = result;
   const head: ElementNode[] = title.length ? [["card-title", {}, ...title]] : [];
   node.splice(2, node.length - 2, ...head, ...content);
@@ -204,25 +200,6 @@ function transform(nodes: Node[], walk: Walk) {
   }
 }
 
-async function addIcons(state: ComarkParsePostState, walk: Walk, resolver: Icons) {
-  if (!walk.icons.length) return;
-  const resolved = await resolveImages(
-    state,
-    resolver,
-    walk.icons.map(({ value }) => value),
-  );
-  for (const { card: node, value, name } of walk.icons) {
-    const icon = resolved.get(value);
-    if (!icon) continue;
-    if ("problem" in icon)
-      walk.issues.push({
-        rule: iconProblemRule(icon),
-        message: `${name}, icon "${clip(value)}": ${describeIconProblem(value, icon)}`,
-      });
-    else node[1].icon = icon;
-  }
-}
-
 /**
  * Turns `::card-group` and `::card{title description icon to target color variant}` into cards, link cards when they
  * have `to`, and `::columns{cols}` into a grid with a cell per block. Problems are added to `meta.issues`.
@@ -241,7 +218,7 @@ export default defineComarkPlugin<CardsOptions, CardsMeta>((options = {}) => {
         columns: 0,
       };
       transform(tree.nodes, walk);
-      await addIcons(state, walk, resolver);
+      await addIcons(state, walk, resolver, iconProblemRule, describeIconProblem);
       report(tree.meta, walk.issues);
     },
   };

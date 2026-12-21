@@ -1,5 +1,5 @@
-import type { ComarkParsePostState, ElementNode, Node } from "comark";
-import { resolveImages } from "../../../shared/images.ts";
+import type { ElementNode, Node } from "comark";
+import { addIcons, type IconWalk } from "../../../shared/images.ts";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import {
@@ -28,8 +28,6 @@ export type DetailsMeta = {
   /** The comark-linter rule of each issue, by its sentence, so the linter reports it under its own code. */
   issueRules: Record<string, string>;
 };
-
-type Issue = { rule: `comark/details/${string}` | `comark/icon/${string}`; message: string };
 
 /**
  * What `::details`, each `:::accordion-item`, and `::collapsible` become: a `disclosure` node, drawn as `<details>`,
@@ -68,10 +66,8 @@ function describe(node: Node) {
   return `the ${kind}${words ? ` "${words}"` : ""}`;
 }
 
-interface Walk {
+interface Walk extends IconWalk<`comark/details/${string}`> {
   data: Data;
-  issues: Issue[];
-  icons: { summary: ElementNode; value: string; name: string }[];
   counts: Record<string, number>;
   prefix: string;
 }
@@ -108,7 +104,7 @@ function unknownProps(node: ElementNode, block: keyof typeof PROPS, name: string
 
 function summary(label: Node[], icon: string, name: string, walk: Walk, extra = {}): ElementNode {
   const node: ElementNode = ["disclosure-summary", { ...extra }, ...label];
-  if (icon) walk.icons.push({ summary: node, value: icon, name });
+  if (icon) walk.icons.push({ node, value: icon, name });
   return node;
 }
 
@@ -257,25 +253,6 @@ function transform(nodes: Node[], walk: Walk, inAccordion = false) {
   }
 }
 
-async function addIcons(state: ComarkParsePostState, walk: Walk, resolver: Icons) {
-  if (!walk.icons.length) return;
-  const resolved = await resolveImages(
-    state,
-    resolver,
-    walk.icons.map(({ value }) => value),
-  );
-  for (const { summary: node, value, name } of walk.icons) {
-    const icon = resolved.get(value);
-    if (!icon) continue;
-    if ("problem" in icon)
-      walk.issues.push({
-        rule: iconProblemRule(icon),
-        message: `${name}, icon "${clip(value)}": ${describeIconProblem(value, icon)}`,
-      });
-    else node[1].icon = icon;
-  }
-}
-
 /**
  * Turns `::details`, `::accordion` with `:::accordion-item` blocks, and `::collapsible` into native `<details>` with a
  * real `<summary>`, so they open and close with no script. Problems are added to `meta.issues`.
@@ -294,7 +271,7 @@ export default defineComarkPlugin<DetailsOptions, DetailsMeta>((options = {}) =>
         prefix: `cdt-${hash(state.markdown)}`,
       };
       transform(tree.nodes, walk);
-      await addIcons(state, walk, resolver);
+      await addIcons(state, walk, resolver, iconProblemRule, describeIconProblem);
       report(tree.meta, walk.issues);
     },
   };
