@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, normalize, resolve } from "node:path";
 import type { MarkedExtension, MarkedOptions } from "marked";
 import { glob as globFiles } from "tinyglobby";
-import { addContentFindings, addRewriteFindings } from "../../../shared/migration-check.ts";
+import {
+  addContentFindings,
+  addRewriteFindings,
+  resolvePackage,
+} from "../../../shared/migration-check.ts";
 import { migrateContent } from "./content.ts";
 import type { Code } from "./diagnostics.ts";
 import { rewriteSource } from "./rewrite.ts";
@@ -298,10 +301,11 @@ export async function contentSetup(
         "The marked setups in this package disagree about syntax, and which one renders this document can't be told.",
     };
   const profile: Profile = known[0] ?? { options: {}, syntax: [] };
-  const require = createRequire(resolve(root, "package.json"));
   const load = async (name: string): Promise<unknown> => {
+    const url = resolvePackage(name, root);
+    if (!url) return undefined;
     try {
-      return await import(require.resolve(name));
+      return await import(url);
     } catch {
       return undefined;
     }

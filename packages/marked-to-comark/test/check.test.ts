@@ -110,6 +110,84 @@ describe("check", () => {
         .map((finding) => finding.file),
     ).toEqual(["a.ts", "b.ts"]);
   });
+
+  it("loads ESM-only syntax extensions and extensions under paths with special URL characters", async () => {
+    const extSource = `export default function markedKatex() {
+      return {
+        extensions: [{
+          name: "inlineKatex",
+          level: "inline",
+          start(src) { return src.indexOf("$"); },
+          tokenizer(src) {
+            const match = /^\\$([^$\\n]+)\\$/.exec(src);
+            if (match) return { type: "inlineKatex", raw: match[0], text: match[1] };
+          },
+          renderer(token) { return token.raw; },
+        }],
+      };
+    }\n`;
+    const makeRoot = (prefix: string, pkgJson: string) => {
+      const root = mkdtempSync(join(tmpdir(), prefix));
+      writeFileSync(join(root, ".git"), "fixture");
+      for (const [path, text] of Object.entries({
+        "package.json": `{"name":"app","type":"module"}`,
+        "node_modules/marked-katex-extension/package.json": pkgJson,
+        "node_modules/marked-katex-extension/index.mjs": extSource,
+        "src/render.ts": `import { marked } from "marked";\nimport markedKatex from "marked-katex-extension";\nimport { readFileSync } from "node:fs";\nmarked.use(markedKatex());\nexport const render = () => marked.parse(readFileSync("doc.md", "utf8"));\n`,
+        "doc.md": "Sum $x_{i}$ and {y}.\n",
+      })) {
+        mkdirSync(join(root, path, ".."), { recursive: true });
+        writeFileSync(join(root, path), text);
+      }
+      return root;
+    };
+
+    // Control: plain directory with default export condition.
+    const control = await check(
+      makeRoot(
+        "marked-to-comark-ctrl-",
+        JSON.stringify({
+          name: "marked-katex-extension",
+          type: "module",
+          exports: { ".": { default: "./index.mjs" } },
+        }),
+      ),
+    );
+    expect(control.find((f) => f.code === "MKC0302")?.params).toMatchObject({
+      count: 1,
+      missing: "",
+    });
+
+    // ESM-only package with import-only export condition.
+    const esmOnly = await check(
+      makeRoot(
+        "marked-to-comark-esm-",
+        JSON.stringify({
+          name: "marked-katex-extension",
+          type: "module",
+          exports: { ".": { import: "./index.mjs" } },
+        }),
+      ),
+    );
+    expect(esmOnly.find((f) => f.code === "MKC0302")?.params).toMatchObject({
+      count: 1,
+      missing: "",
+    });
+    expect(esmOnly.find((f) => f.code === "MKC0302")?.edit).toBeDefined();
+
+    // Directory path containing `#` run under real Node ESM loader (must convert to file:// URL).
+    const hashRoot = makeRoot(
+      "marked-to-comark#hash-",
+      JSON.stringify({
+        name: "marked-katex-extension",
+        type: "module",
+        exports: { ".": { default: "./index.mjs" } },
+      }),
+    );
+    const hashResult = cli(hashRoot, "content", "doc.md", "--write");
+    expect(hashResult.status).toBe(0);
+    expect(readFileSync(join(hashRoot, "doc.md"), "utf8")).toBe("Sum $x_{i}$ and \\{y}.\n");
+  });
 });
 
 const codesFile = (name: string) =>

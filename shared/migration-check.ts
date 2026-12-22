@@ -1,3 +1,8 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 interface MigrationFinding<Code extends string> {
   code: Code;
   params: Record<string, unknown> & { at: string };
@@ -85,4 +90,37 @@ export function addContentFindings<Code extends string>(
     // `content --write` refuses while a syntax plugin is missing, since the escapes would break its syntax.
     edit: missing.length ? undefined : textEdit(source, markdown),
   });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The file URL a package's ESM import resolves to from `root`: `require.resolve` when the package allows it, else its
+ * `exports` import entry, `module`, or `main`, since ESM-only packages give `require` nothing.
+ */
+export function resolvePackage(name: string, root: string): string | undefined {
+  const require = createRequire(resolve(root, "package.json"));
+  try {
+    return pathToFileURL(require.resolve(name)).href;
+  } catch {}
+  for (const base of require.resolve.paths(name) ?? []) {
+    const dir = join(base, name);
+    let manifest: { exports?: unknown; module?: string; main?: string };
+    try {
+      manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    } catch {
+      continue;
+    }
+    const entry = (value: unknown): string | undefined =>
+      typeof value === "string"
+        ? value
+        : isRecord(value)
+          ? entry(value["."] ?? value.import ?? value.node ?? value.default)
+          : undefined;
+    const file = entry(manifest.exports) ?? manifest.module ?? manifest.main ?? "index.js";
+    return pathToFileURL(join(dir, file)).href;
+  }
+  return undefined;
 }

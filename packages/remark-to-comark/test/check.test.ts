@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -360,5 +360,69 @@ describe("check", () => {
     expect(findings.find((finding) => finding.code === "RTC0302")?.params).toMatchObject({
       count: 1,
     });
+  });
+
+  it("loads ESM-only syntax plugins and plugins under paths with special URL characters", async () => {
+    const pluginSource = `import { writeFileSync } from "node:fs";
+export default function remarkMdc() {
+  writeFileSync(new URL("./loaded.txt", import.meta.url), "local");
+  return () => {};
+}\n`;
+    const makeRoot = (prefix: string, pkgJson: string) => {
+      const root = mkdtempSync(join(tmpdir(), prefix));
+      writeFileSync(join(root, ".git"), "fixture");
+      for (const [path, text] of Object.entries({
+        "package.json": `{"name":"app","type":"module"}`,
+        "node_modules/remark-mdc/package.json": pkgJson,
+        "node_modules/remark-mdc/index.mjs": pluginSource,
+        "render.ts": `import { remark } from "remark";\nimport remarkMdc from "remark-mdc";\nexport const f = (md: string) => remark().use(remarkMdc).process(md);\n`,
+        "doc.md": "Set {y}.\n",
+      })) {
+        mkdirSync(join(root, path, ".."), { recursive: true });
+        writeFileSync(join(root, path), text);
+      }
+      return root;
+    };
+
+    // Control: plain directory with default export condition.
+    const controlRoot = makeRoot(
+      "remark-to-comark-ctrl-",
+      JSON.stringify({
+        name: "remark-mdc",
+        type: "module",
+        exports: { ".": { default: "./index.mjs" } },
+      }),
+    );
+    await check(controlRoot);
+    expect(existsSync(join(controlRoot, "node_modules/remark-mdc/loaded.txt"))).toBe(true);
+
+    // ESM-only package with import-only export condition.
+    const esmRoot = makeRoot(
+      "remark-to-comark-esm-",
+      JSON.stringify({
+        name: "remark-mdc",
+        type: "module",
+        exports: { ".": { import: "./index.mjs" } },
+      }),
+    );
+    await check(esmRoot);
+    expect(existsSync(join(esmRoot, "node_modules/remark-mdc/loaded.txt"))).toBe(true);
+
+    // Directory path containing `#` run under real Node ESM loader (must convert to file:// URL).
+    const hashRoot = makeRoot(
+      "remark-to-comark#hash-",
+      JSON.stringify({
+        name: "remark-mdc",
+        type: "module",
+        exports: { ".": { default: "./index.mjs" } },
+      }),
+    );
+    const hashResult = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("../src/cli.ts", import.meta.url)), "content", "doc.md", "--write"],
+      { cwd: hashRoot, encoding: "utf8" },
+    );
+    expect(hashResult.status).toBe(0);
+    expect(existsSync(join(hashRoot, "node_modules/remark-mdc/loaded.txt"))).toBe(true);
   });
 });

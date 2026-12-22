@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, posix, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { glob as globFiles } from "tinyglobby";
-import { addContentFindings, addRewriteFindings } from "../../../shared/migration-check.ts";
+import {
+  addContentFindings,
+  addRewriteFindings,
+  resolvePackage,
+} from "../../../shared/migration-check.ts";
 import { migrateContent, type ContentOptions, type PluginUse } from "./content.ts";
 import { isFunction, isRecord, isText } from "./guards.ts";
 import { literal, type Literal } from "./literal.ts";
@@ -166,35 +168,6 @@ export const defaultLoader: Loader = async (name, root) => {
   // SAFETY: a markdown-it plugin module exports the plugin as its default, or as its only named export.
   return pluginOf((await import(path)) as Record<string, unknown>);
 };
-
-/**
- * The file a package's ESM import resolves to from `root`: `require.resolve` when the package allows it, else its
- * `exports` import entry, `module`, or `main`, since ESM-only packages give `require` nothing.
- */
-function resolvePackage(name: string, root: string): string | undefined {
-  const require = createRequire(resolve(root, "package.json"));
-  try {
-    return pathToFileURL(require.resolve(name)).href;
-  } catch {}
-  for (const base of require.resolve.paths(name) ?? []) {
-    const dir = join(base, name);
-    let manifest: { exports?: unknown; module?: string; main?: string };
-    try {
-      manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    } catch {
-      continue;
-    }
-    const entry = (value: unknown): string | undefined =>
-      isText(value)
-        ? value
-        : isRecord(value)
-          ? entry(value["."] ?? value.import ?? value.default)
-          : undefined;
-    const file = entry(manifest.exports) ?? manifest.module ?? manifest.main ?? "index.js";
-    return pathToFileURL(join(dir, file)).href;
-  }
-  return undefined;
-}
 
 /**
  * The plugin a module exports: its default, else markdown-it-emoji 3's `full`, else its only function. ESM-only
