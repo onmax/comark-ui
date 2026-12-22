@@ -1,9 +1,12 @@
 import { parseSync } from "oxc-parser";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { glob as globFiles } from "tinyglobby";
-import { addContentFindings, addRewriteFindings } from "../../../shared/migration-check.ts";
+import {
+  addContentFindings,
+  addRewriteFindings,
+  resolvePackage,
+} from "../../../shared/migration-check.ts";
 import type { Pluggable } from "unified";
 import { migrateContent } from "./content.ts";
 import type { Code } from "./diagnostics.ts";
@@ -144,16 +147,9 @@ async function syntaxPlugins(
   missing: string[] = [],
 ): Promise<Pluggable[]> {
   const plugins: Pluggable[] = [];
-  const require = createRequire(resolve(root, "package.json"));
   for (const name of names.filter((item) => SYNTAX.test(item))) {
     // The project's copy, else the one bundled here: parsing without it would escape the syntax it adds (`$x_{i}$`).
-    const local = (() => {
-      try {
-        return require.resolve(name);
-      } catch {
-        return undefined;
-      }
-    })();
+    const local = resolvePackage(name, root);
     // SAFETY: remark syntax plugins are ES modules whose default export is the plugin.
     const module = ((local && (await import(local).catch(() => undefined))) ??
       (await import(name).catch(() => undefined))) as { default: Pluggable } | undefined;
