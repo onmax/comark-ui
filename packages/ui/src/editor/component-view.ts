@@ -15,28 +15,27 @@ import {
   type VNodeChild,
 } from "vue";
 import { componentPropName, readComponentProp, writeComponentProp } from "../editor-props.ts";
+import type {
+  ComponentInfo as CatalogInfo,
+  ComponentProp as CatalogProp,
+} from "../../../../shared/component-info.ts";
 import { addStyles } from "../../../../shared/styles.ts";
 import { isString } from "../../../../shared/text.ts";
 
-/** One prop a component takes, as the props panel edits it. */
-export interface ComponentProp {
+/** One prop a component takes, as the props panel edits it: the catalog's prop with what only an editor needs. */
+export interface ComponentProp extends Omit<CatalogProp, "type" | "default"> {
   /**
    * `string` (the default), `number`, `boolean`, or `json`, each with its own field. Any other name, such as `image`,
    * reads and writes a string and is the `field` hook's to draw.
    */
-  type?: "string" | "number" | "boolean" | "json" | (string & {});
+  type?: CatalogProp["type"] | (string & {});
   label?: string;
-  description?: string;
   /** What the component uses when the prop is left out. The field shows it and doesn't write it. */
   default?: unknown;
-  /** The values a string takes, drawn as a select. */
-  options?: readonly string[];
 }
 
-/** What the editor shows for one component name. */
-export interface ComponentInfo {
-  /** Shown instead of the name. The name stays beside it. */
-  label?: string;
+/** What the editor shows for one component name. An entry of `componentInfo()` or `defineBlocks()` fits as it is. */
+export interface ComponentInfo extends Partial<Omit<CatalogInfo, "props">> {
   /** A class for an icon element, such as UnoCSS's `i-lucide-chart-bar`, or a Vue component. */
   icon?: string | Component;
   /** The props the panel edits with typed fields. Props a document has beyond these show as names and values. */
