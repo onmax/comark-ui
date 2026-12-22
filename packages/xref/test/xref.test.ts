@@ -104,6 +104,56 @@ describe("comark-xref", () => {
     });
   });
 
+  it("shows a repeated label under the number it first got, without skipping one", async () => {
+    const html = await render(
+      "![A](a.png){#fig-a}\n\n![B](b.png){#fig-a}\n\n![C](c.png){#fig-c}\n\n:ref{#fig-c}",
+    );
+    expect(html.match(/<span class="cxr-label">[^<]*<\/span>/g)).toEqual([
+      '<span class="cxr-label">Figure 1:</span>',
+      '<span class="cxr-label">Figure 1:</span>',
+      '<span class="cxr-label">Figure 2:</span>',
+    ]);
+    expect(html).toContain('<a href="#fig-c" class="cxr-ref">Figure 2</a>');
+  });
+
+  it("keeps the classes a table already has", async () => {
+    const html = await render("::table{#tbl-a .wide}\n| a | b |\n| --- | --- |\n| 1 | 2 |\n::");
+    expect(html).toContain('<table id="tbl-a" class="wide cxr"><caption>');
+  });
+
+  it("leaves an image in place when text follows it in the same paragraph", async () => {
+    const markdown = "![C](c.png){#fig-c} trailing words\n\n:ref{#fig-c}";
+    expect(await render(markdown)).toBe(
+      '<p><img src="c.png" alt="C" id="fig-c"> trailing words</p> [fig-c]',
+    );
+    expect(await issues(markdown)).toHaveLength(2);
+  });
+
+  it("numbers only ids shaped like a label", async () => {
+    const markdown =
+      "![C](c.png){#fig-}\n\n![D](d.png){#figure-d}\n\n![E](e.png){#fig-e}\n\n:ref{#fig-}";
+    const html = await render(markdown);
+    expect(html).toContain('<p><img src="c.png" alt="C" id="fig-"></p>');
+    expect(html).toContain('<p><img src="d.png" alt="D" id="figure-d"></p>');
+    expect(html).toContain('<figure id="fig-e" class="cxr">');
+    expect(html.match(/<span class="cxr-label">[^<]*<\/span>/g)).toEqual([
+      '<span class="cxr-label">Figure 1:</span>',
+    ]);
+    expect(await issues(markdown)).toEqual([
+      "`:ref` 1: nothing is labeled `#fig-`. Add `{#fig-}` to an image or a `::table`, or fix the id; labels start with `fig-` or `tbl-`.",
+    ]);
+  });
+
+  it("renders a reference without an id as [?] and suggests an example id", async () => {
+    const markdown = ":ref and :ref[the pond]";
+    expect(await render(markdown)).toBe("<p>[?] and [?]</p>");
+    expect(await issues(markdown)).toEqual([
+      "`:ref` 1 names nothing. Write the id it points at, such as `:ref{#fig-login}`.",
+      "`:ref` 2 names nothing. Write the id it points at, such as `:ref{#fig-login}`.",
+      '`:ref` 2 drops its text "the pond", since a reference reads as its label\'s number. Remove the brackets: `:ref{#fig-login}`.',
+    ]);
+  });
+
   it("keeps the issues other plugins reported", async () => {
     const earlier = {
       name: "earlier",
