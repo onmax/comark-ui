@@ -115,7 +115,15 @@ A page that renders only some blocks can import the same map from `comark-ui/vue
 import { components } from "comark-ui/vue/lazy";
 ```
 
-To parse on that page too, take the parse plugins from `comark-ui/vue/plugins`. It gives the plugins of `comarkUi(options).plugins` and imports no renderer, so the lazy map still loads each block on first use:
+React and Svelte have the same map at `comark-ui/react/lazy` and `comark-ui/svelte/lazy`. In React each block is its own Suspense boundary, so a server render arrives drawn from a renderer that waits for Suspense, such as `renderToPipeableStream` or `prerender`; `renderToString` leaves the blocks to the browser. Svelte's server render can't wait, so load the blocks a document uses before you render it, on the server and again before hydrating:
+
+```ts
+import { components, preload } from "comark-ui/svelte/lazy";
+
+await preload(tree);
+```
+
+To parse on that page too, take the parse plugins from `comark-ui/vue/plugins`, `comark-ui/react/plugins`, or `comark-ui/svelte/plugins`. Each gives the plugins of `comarkUi(options).plugins` and imports no renderer, so the lazy map still loads each block on first use:
 
 ```ts
 import { plugins } from "comark-ui/vue/plugins";
