@@ -1,4 +1,5 @@
 import { defineComponent, h, onMounted, ref, watch } from "vue";
+import { runScripts } from "./html-scripts.ts";
 
 /**
  * HTML that `comark-ui/html` rendered, such as a document rendered at build time, with its inline scripts running. A
@@ -14,17 +15,7 @@ export const ComarkHtml = defineComponent({
   },
   setup(props) {
     const root = ref<HTMLElement>();
-    // A script the parser didn't insert only runs as a new element.
-    const run = () => {
-      for (const old of root.value?.querySelectorAll("script") ?? []) {
-        const script = document.createElement("script");
-        for (const { name, value } of old.attributes) script.setAttribute(name, value);
-        // HTTP CSP hides the nonce attribute on connected scripts; the property retains it.
-        script.nonce = old.nonce;
-        script.textContent = old.textContent;
-        old.replaceWith(script);
-      }
-    };
+    const run = () => runScripts(root.value);
     onMounted(run);
     watch(() => props.html, run, { flush: "post" });
     return () => h(props.tag, { ref: root, innerHTML: props.html });

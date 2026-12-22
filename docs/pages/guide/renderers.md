@@ -107,11 +107,13 @@ The Vue, React, and Svelte components add the styles and start the script on mou
 
 Without a renderer, call `start()` from `comark-zoom/client` once on a page with `data-zoom` elements. It adds the styles and returns a stop function.
 
-### HTML in a Vue app
+### HTML in a Vue, React, or Svelte app
 
-A Vue app that renders its documents with `comark-ui/html`, at build time or on a server, can show the HTML with `ComarkHtml` from `comark-ui/html/vue`. `v-html` leaves the inline scripts inert, so nothing would zoom, slide, or copy. `ComarkHtml` runs them after it mounts and again when `html` changes:
+An app that renders its documents with `comark-ui/html`, at build time or on a server, can show the HTML with `ComarkHtml` from `comark-ui/html/vue`, `comark-ui/html/react`, or `comark-ui/html/svelte`. `v-html`, `dangerouslySetInnerHTML`, and `{@html}` leave the inline scripts inert, so nothing would zoom, slide, or copy. `ComarkHtml` runs them after it mounts and again when `html` changes:
 
-```vue
+::code-group
+
+```vue [Vue]
 <script setup lang="ts">
 import { ComarkHtml } from "comark-ui/html/vue";
 
@@ -123,7 +125,27 @@ defineProps<{ html: string }>();
 </template>
 ```
 
-Each script starts once per page, so the copies a server render already ran don't start twice. It renders a `div`; pass `tag="span"` for HTML inside a paragraph. `comark-ui/vue` exports it too, but importing from there also bundles every block's Vue components.
+```tsx [React]
+import { ComarkHtml } from "comark-ui/html/react";
+
+export function Article({ html }: { html: string }) {
+  return <ComarkHtml html={html} className="article" />;
+}
+```
+
+```svelte [Svelte]
+<script lang="ts">
+  import { ComarkHtml } from "comark-ui/html/svelte";
+
+  let { html }: { html: string } = $props();
+</script>
+
+<ComarkHtml {html} class="article" />
+```
+
+::
+
+Each script starts once per page, so the copies a server render already ran don't start twice. It renders a `div`; pass `tag="span"` for HTML inside a paragraph. Other props go to that element. `comark-ui/vue` exports Vue's too, but importing from there also bundles every block's Vue components.
 
 ## Content Security Policy
 

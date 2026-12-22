@@ -35,12 +35,18 @@ type SelectProps = {
 
 async function mount(select?: SelectProps, slots?: { select: (slot: CodeLanguageSlot) => VNode }) {
   const asked: string[] = [];
-  const highlighter = async (language: string) => {
+  const loads: Promise<unknown>[] = [];
+  const loadLanguage = async (language: string) => {
     asked.push(language);
     const grammar = grammars[language];
     if (!grammar) return undefined;
     await shiki.loadLanguage(...(await grammar()).default);
     return shiki;
+  };
+  const highlighter = (language: string) => {
+    const load = loadLanguage(language);
+    loads.push(load);
+    return load;
   };
   const markdown = ref(source);
   let binding!: ReturnType<typeof useComarkEditor>;
@@ -68,12 +74,15 @@ async function mount(select?: SelectProps, slots?: { select: (slot: CodeLanguage
   });
   await vi.waitFor(() => expect(host.querySelector("pre")).not.toBeNull());
   await nextTick();
-  return { markdown, editor: binding.editor.value!, host, asked };
+  return { markdown, editor: binding.editor.value!, host, asked, loads };
 }
 
 describe("CodeHighlight", () => {
   it("colors code blocks with the page's Shiki and leaves the document plain", async () => {
-    const { editor, host, asked } = await mount();
+    const { editor, host, asked, loads } = await mount();
+    // Cold grammar imports can outlast the DOM polling timeout on busy workers.
+    await vi.waitFor(() => expect(asked).toContain("ts"));
+    await Promise.all(loads);
     await vi.waitFor(() => expect(host.querySelector("pre.shiki")).not.toBeNull());
     const [ts, cobol] = host.querySelectorAll("pre");
     expect(ts!.textContent).toBe("const a = 1");

@@ -1,4 +1,4 @@
-import { type ComponentType, createElement, useEffect } from "react";
+import type { ComponentType } from "react";
 import * as badge from "comark-badge/react";
 import * as cards from "comark-cards/react";
 import * as carousel from "comark-carousel/react";
@@ -20,7 +20,7 @@ import * as magicMove from "comark-magic-move/react";
 import * as mark from "comark-mark/react";
 import * as math from "comark-mathml/react";
 import * as media from "comark-media/react";
-import pele, { createPeleComponent } from "comark-pele/react";
+import pele from "comark-pele/react";
 import * as metrics from "comark-metrics/react";
 import * as outline from "comark-outline/react";
 import * as properties from "comark-properties/react";
@@ -37,40 +37,17 @@ import * as bundle from "comark-bundle/react";
 import * as time from "comark-time/react";
 import * as zoom from "comark-zoom/react";
 import * as motion from "comark-motion/react";
-import { addMermaidStyles, mermaidBar, startMermaid } from "./client.ts";
 import { type Preset, type PresetOptions, preset } from "./index.ts";
-import { typesetCss } from "./typeset-css.ts";
+import { Mermaid } from "./react-mermaid.ts";
+import { typeset } from "./react-typeset.ts";
 
 export { commentsCss, criticCss } from "./index.ts";
 export type { PresetOptions } from "./index.ts";
 
-const Pele = createPeleComponent({ onRender: addMermaidStyles, onError: addMermaidStyles });
-
-// Pele's card in `.cmm` with the bar of buttons, as `comark-ui/html` draws it. In the browser Pele's own `mount()` zooms
-// the diagram in place, so it doesn't zoom with comark-zoom.
-function Mermaid(props: Parameters<typeof Pele>[0]) {
-  useEffect(() => startMermaid(), []);
-  return createElement(
-    "div",
-    { className: "cmm", "data-comark-frame": "", "data-source": props.content },
-    createElement(Pele, props),
-    createElement("div", {
-      className: "cmm-bar",
-      dangerouslySetInnerHTML: { __html: mermaidBar() },
-    }),
-  );
-}
 const mermaid = { default: pele, components: { pele: Mermaid } };
 
 // oxlint-disable-next-line no-explicit-any -- the type `@comark/react` takes for its components.
 type AnyComponent = ComponentType<any>;
-
-// Rendered with the document rather than added on mount, so `@scope` styles its root and server renders arrive styled.
-const typeset = () =>
-  createElement("style", {
-    "data-comark-typeset": "",
-    dangerouslySetInnerHTML: { __html: typesetCss },
-  });
 
 /** Every plugin with components for `@comark/react`, which leaves out annotate, comments, diff, and quiz. */
 export default (options?: PresetOptions): Preset<AnyComponent> =>
