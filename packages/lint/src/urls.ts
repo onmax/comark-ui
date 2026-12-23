@@ -41,7 +41,15 @@ export async function checkUrls(
   options: true | UrlOptions,
   root: string,
 ): Promise<Map<string, Answer> | undefined> {
-  const settings = options === true ? defaults : { ...defaults, ...options };
+  const given = options === true ? {} : options;
+  // An option set to `undefined` keeps its default, as leaving it out does.
+  const settings: Required<UrlOptions> = {
+    timeout: given.timeout ?? defaults.timeout,
+    concurrency: given.concurrency ?? defaults.concurrency,
+    retries: given.retries ?? defaults.retries,
+    cache: given.cache ?? defaults.cache,
+    maxAge: given.maxAge ?? defaults.maxAge,
+  };
   const file = settings.cache ? resolve(root, settings.cache) : undefined;
   const cache = file ? await readCache(file) : {};
   const now = Date.now();

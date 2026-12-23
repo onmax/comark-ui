@@ -322,6 +322,18 @@ describe("comark/dead-url", () => {
     ]);
   });
 
+  it("keeps the default of an option set to undefined", async () => {
+    stub(answer);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const urls = { cache: false, timeout: undefined, retries: undefined } as const;
+    const found = await check("[a](https://example.com/404) [b](https://example.com/503)", {
+      links: { urls },
+    });
+    expect(found.map(({ rule, line }) => [rule, line])).toEqual([["comark/dead-url", 1]]);
+    expect(fetches.filter((url) => url.endsWith("/503"))).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("stays silent on 401, 403, 429, 999, 5xx after a retry, and timeouts", async () => {
     stub(answer);
     expect(
