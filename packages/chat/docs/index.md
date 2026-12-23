@@ -57,7 +57,7 @@ const { plugins, components } = comarkUi();
 
 ### Replace a kind of part
 
-Each slot gets what `read()` made of its part, with `index` and the original `part`. The `part` slot replaces any part. The others replace one kind each: `text`, `reasoning`, `tool`, `source`, `file`, `step` for AI SDK's `step-start`, and `fallback` for any other part. Your `data-*` parts render nothing without `fallback`.
+Each slot gets what `read()` made of its part, with `index` and the original `part`. The `part` slot replaces any part. The others replace one kind each: `text`, `reasoning`, `tool`, `source`, `file`, `step` for AI SDK's `step-start`, and `fallback` for any other part. Your `data-*` parts render nothing without `fallback`. A slot that renders nothing for a part keeps the default, so a slot can handle some parts of its kind and leave the rest.
 
 ```vue
 <MessageParts :parts="message.parts">
@@ -72,13 +72,35 @@ Each slot gets what `read()` made of its part, with `index` and the original `pa
 
 The `markdown` slot gets `{ value, streaming }` and renders the Markdown of every text and reasoning part, for an app that already has a Markdown component.
 
-React takes the same slots as functions in `render`. Return `undefined` from one to keep the default. Svelte takes them as snippets.
+React takes the same slots as functions in `render`. Return `undefined` from one to keep the default, and `null` to hide the part.
 
 ```tsx
 import { MessageParts } from "comark-chat/react";
 
-<MessageParts parts={message.parts} render={{ tool: (step) => <ToolCard step={step} /> }} />;
+<MessageParts
+  parts={message.parts}
+  render={{ file: (file) => (file.image ? <Photo src={file.image} alt={file.name} /> : undefined) }}
+/>;
 ```
+
+Svelte takes them as snippets. A snippet can't return `undefined`, so each one gets a second argument that draws the default. Render it for a part the snippet leaves alone. A snippet that renders nothing hides the part.
+
+```svelte
+<script>
+  import { MessageParts } from "comark-chat/svelte";
+</script>
+
+<MessageParts parts={message.parts}>
+  {#snippet file(file, standard)}
+    {#if file.image}<Photo src={file.image} alt={file.name} />
+    {:else}{@render standard()}{/if}
+  {/snippet}
+</MessageParts>
+```
+
+In Vue and React, a reasoning, tool, or source part that `part` replaces leaves the trace. In Svelte it stays in its step of the list, since a snippet can't say beforehand whether it replaces the part.
+
+Any other attribute, such as `class` or `data-slot`, goes on the root element in all three.
 
 ## API
 
