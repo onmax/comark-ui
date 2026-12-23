@@ -23,4 +23,16 @@ describe("cli", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("--only takes remark, markdown-it, marked");
   });
+
+  it("writes extra-argument usage errors to stderr without polluting --json stdout", () => {
+    const result = run("a", "b", "--json");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Usage:");
+
+    const help = run("--help");
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("Usage:");
+    expect(help.stderr).toBe("");
+  });
 });

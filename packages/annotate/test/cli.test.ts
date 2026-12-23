@@ -34,4 +34,23 @@ describe("cli", () => {
     expect(result.stderr).toContain("comark-annotate:");
     expect(result.stderr).toContain(flag);
   });
+
+  it.each([
+    ["missing command", []],
+    ["unknown command", ["nope", doc]],
+    ["missing files", ["check"]],
+  ])("writes usage errors to stderr and keeps stdout empty for %s", (_, args) => {
+    const result = run(...args);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("comark-annotate:");
+    expect(result.stderr).toContain("Usage:");
+  });
+
+  it("prints help to stdout and exits 0", () => {
+    const result = run("--help");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Usage:");
+    expect(result.stderr).toBe("");
+  });
 });

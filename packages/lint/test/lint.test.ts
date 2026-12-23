@@ -726,14 +726,19 @@ describe("lint-comark CLI", () => {
 
   it("prints its version, and the usage for an option it doesn't know", async () => {
     const { version } = (await import("../package.json", { with: { type: "json" } })).default;
-    expect((await cli("--help")).stdout).toMatch(/^Usage: comark-lint /);
+    const help = await cli("--help");
+    expect(help.stdout).toMatch(/^Usage: comark-lint /);
+    expect(help.stderr).toBe("");
     for (const flag of ["--version", "-v"])
       expect(await cli(flag)).toMatchObject({ stdout: `${version}\n`, stderr: "" });
     const error = await cli("--bogus", "page.md").catch(
       (error: { code: number; stdout: string; stderr: string }) => error,
     );
-    expect(error).toMatchObject({ code: 2, stdout: expect.stringMatching(/^Usage: comark-lint /) });
-    expect(error.stderr).toBe("comark-lint: Unknown option '--bogus'.\n");
+    expect(error).toMatchObject({
+      code: 2,
+      stdout: "",
+      stderr: `comark-lint: Unknown option '--bogus'.\n${help.stdout}`,
+    });
   });
 
   it("adds a config's components to the installed packages'", async () => {

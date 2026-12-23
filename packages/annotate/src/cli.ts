@@ -34,13 +34,21 @@ try {
 const { positionals, values } = parsed;
 const [command, ...inputs] = positionals;
 
-if (
-  values.help ||
-  !inputs.length ||
-  (command !== "check" && command !== "render" && command !== "tour")
-) {
+if (values.help) {
   console.log(USAGE);
-  process.exit(values.help ? 0 : 2);
+  process.exit(0);
+}
+if (command !== "check" && command !== "render" && command !== "tour") {
+  console.error(
+    command
+      ? `comark-annotate: unknown command \`${command}\`.\n\n${USAGE}`
+      : `comark-annotate: expected a command (check, render, or tour).\n\n${USAGE}`,
+  );
+  process.exit(2);
+}
+if (!inputs.length) {
+  console.error(`comark-annotate: ${command} takes at least one file.\n\n${USAGE}`);
+  process.exit(2);
 }
 
 if (command === "check" && values.out !== undefined) {
