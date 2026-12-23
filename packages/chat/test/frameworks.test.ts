@@ -9,6 +9,7 @@ import { renderToString } from "vue/server-renderer";
 import { expectSvelteToCompile } from "../../../test/svelte.ts";
 import { MessageParts as ReactParts } from "../src/react.ts";
 import { MessageParts as VueParts } from "../src/vue.ts";
+import { mixed } from "./fixtures/parts.ts";
 import { svelte } from "./svelte-render.ts";
 
 const parts: UIMessage["parts"] = [
@@ -150,6 +151,119 @@ describe("comark-chat renderers", () => {
       }),
     );
     expect(html).toContain("<q>Done. See **a.ts**.</q>");
+  });
+
+  it("keeps the default file for a file override that draws only images", async () => {
+    const vue = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(
+            VueParts,
+            { parts: mixed },
+            {
+              file: ({ image, name }: { image?: string; name: string }) =>
+                image ? [h("img", { class: "mine-image", alt: name, src: image })] : [h(Comment)],
+            },
+          ),
+      }),
+    );
+    const html = await react(
+      createElement(ReactParts, {
+        parts: mixed,
+        render: {
+          file: ({ image, name }) =>
+            image
+              ? createElement("img", { className: "mine-image", alt: name, src: image })
+              : undefined,
+        },
+      }),
+    );
+    const files = (markup: string) =>
+      normalize(markup).match(/<img[^>]*>|<a class="cht-file".*?<\/a>|<ul[^]*?<\/ul>/g);
+    const expected = [
+      '<img class="mine-image" alt="a.png" src="/uploads/a.png"/>',
+      '<a class="cht-file" href="https://example.com/r.pdf"><span class="cht-file-name">r.pdf</span><span class="cht-file-type">application/pdf</span></a>',
+      expect.stringContaining('<li class="cht-step" data-kind="tool" data-status="done"><details>'),
+    ];
+    expect(files(vue.replace(/<img([^>]*)>/g, "<img$1/>"))).toEqual(expected);
+    expect(files(html)).toEqual(expected);
+    expect(files(await svelte(mixed, "Files"))).toEqual(expected);
+  });
+
+  it("lets `part` replace any part and leave the others to the default", async () => {
+    const vue = normalize(
+      await renderToString(
+        createSSRApp({
+          render: () =>
+            h(
+              VueParts,
+              { parts: mixed },
+              {
+                part: ({ index, part }: { index: number; part: { type: string } }) =>
+                  part.type === "text"
+                    ? [h("i", { "data-index": index }, part.type)]
+                    : part.type.startsWith("tool-")
+                      ? [h("b", { "data-index": index }, part.type)]
+                      : [h(Comment)],
+              },
+            ),
+        }),
+      ),
+    );
+    const html = normalize(
+      await react(
+        createElement(ReactParts, {
+          parts: mixed,
+          render: {
+            part: ({ index, part }) =>
+              part.type === "text"
+                ? createElement("i", { "data-index": index }, part.type)
+                : part.type.startsWith("tool-")
+                  ? createElement("b", { "data-index": index }, part.type)
+                  : undefined,
+          },
+        }),
+      ),
+    );
+    const out = normalize(await svelte(mixed, "Part"));
+    for (const [name, markup] of [
+      ["vue", vue],
+      ["react", html],
+      ["svelte", out],
+    ] as const) {
+      expect(markup, name).toContain('<div class="cht"><i data-index="0">text</i><img');
+      expect(markup, name).toContain('<a class="cht-file" href="https://example.com/r.pdf">');
+      expect(markup, name).toContain('<b data-index="3">tool-read_file</b>');
+      expect(markup, name).not.toContain("<details>");
+    }
+    // Vue and React take a replaced step out of the trace. A Svelte snippet can't say beforehand that it replaces one.
+    expect(out).toContain(
+      '<ul class="cht-trace"><li class="cht-step" data-kind="tool" data-status="done"><b data-index="3">',
+    );
+    expect(vue).not.toContain("cht-trace");
+    expect(html).not.toContain("cht-trace");
+  });
+
+  it("puts other attributes on the root element", async () => {
+    const root = '<div data-slot="message-parts" class="cht mine">';
+    const sorted = (markup: string) =>
+      normalize(markup).replace(/^<div class="cht mine" data-slot="message-parts">/, root);
+    const vue = await renderToString(
+      createSSRApp({
+        render: () => h(VueParts, { parts: mixed, class: "mine", "data-slot": "message-parts" }),
+      }),
+    );
+    const html = await react(
+      createElement(ReactParts, {
+        parts: mixed,
+        className: "mine",
+        // @ts-expect-error React's types take `data-*` only in JSX.
+        "data-slot": "message-parts",
+      }),
+    );
+    expect(sorted(vue).startsWith(root), vue).toBe(true);
+    expect(sorted(html).startsWith(root), html).toBe(true);
+    expect(sorted(await svelte(mixed, "Files")).startsWith(root)).toBe(true);
   });
 
   it("ships Svelte components that compile", async () => {

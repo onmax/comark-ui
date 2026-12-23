@@ -1,5 +1,11 @@
 import { MarkdownClient, type MarkdownProps } from "@comark/react";
-import { createElement as h, Fragment, type ReactNode, useEffect } from "react";
+import {
+  createElement as h,
+  Fragment,
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+} from "react";
 import { caret } from "comark/effects";
 import { addStyles } from "./client.ts";
 import { read, type Block, type MessagePart, type Step } from "./index.ts";
@@ -27,12 +33,14 @@ export type MessagePartsRender = {
   fallback?: (block: Of<Block, "other">) => ReactNode;
 };
 
-export type MessagePartsProps = MarkdownOptions & {
-  parts: readonly MessagePart[];
-  /** The message is still arriving: the last reasoning reads "Thinking" and text shows a caret. */
-  streaming?: boolean;
-  render?: MessagePartsRender;
-};
+/** Any other attribute goes on the root element. */
+export type MessagePartsProps = MarkdownOptions &
+  Omit<ComponentProps<"div">, "children"> & {
+    parts: readonly MessagePart[];
+    /** The message is still arriving: the last reasoning reads "Thinking" and text shows a caret. */
+    streaming?: boolean;
+    render?: MessagePartsRender;
+  };
 
 /** A text or reasoning part's Markdown, rendered on the client by `@comark/react`, so it updates as it streams. */
 export function MessageMarkdown({
@@ -96,12 +104,16 @@ export function MessageParts({
   parts,
   streaming = false,
   render = {},
-  ...options
+  plugins,
+  components,
+  options,
+  className,
+  ...attrs
 }: MessagePartsProps) {
   useEffect(addStyles, []);
   const markdown = (value: string, live: boolean) =>
     or(render.markdown?.({ value, streaming: live }), () =>
-      h(MessageMarkdown, { ...options, value, streaming: live }),
+      h(MessageMarkdown, { plugins, components, options, value, streaming: live }),
     );
 
   function stepBody(step: Step): ReactNode {
@@ -190,5 +202,13 @@ export function MessageParts({
     else node = or(render.fallback?.(block), () => null);
     children.push(keyed(`part-${block.index}`, node));
   }
-  return h("div", { className: "cht", "data-streaming": streaming ? "" : undefined }, children);
+  return h(
+    "div",
+    {
+      ...attrs,
+      className: className ? `cht ${className}` : "cht",
+      "data-streaming": streaming ? "" : undefined,
+    },
+    children,
+  );
 }

@@ -43,6 +43,7 @@ How most packages work, so the bullets below don't repeat it:
   - `read()` in `src/index.ts` reads a message's parts into text, file, and trace blocks. A trace holds each run of reasoning, tool, and source steps with their titles, statuses, and tool values as text. Every renderer goes through it.
   - Parts come from the model, so `read()` never throws and links only safe URLs.
   - `src/vue.ts`, `src/react.ts`, and `src/svelte/` render the same markup. Text goes through the framework's Comark `Markdown` with the caller's plugins; React uses `MarkdownClient`, since its `Markdown` is a server component.
+  - An override that handles only some parts keeps the default for the rest: a Vue slot renders nothing, a React function returns `undefined`, and a Svelte snippet renders its second argument, the default as a snippet. All three put other attributes on the root.
   - There is no HTML renderer, because a chat runs in an app.
   - `bench/stream.mjs` streams a long reply into the React `MessageParts` with comark-ui's preset and Shiki in Chromium, built once from `--base` and once from the working tree, and compares commit time, main-thread time, the DOM, and a stateful component's state. Its README has the modes.
 - `packages/chips` is `comark-chips`.
