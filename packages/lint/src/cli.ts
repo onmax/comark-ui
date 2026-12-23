@@ -32,7 +32,7 @@ function args() {
   } catch (error) {
     // Node's message goes on to explain `--`, which a mistyped option doesn't need.
     console.error(`comark-lint: ${errorText(error).replace(/\.(?: .*)?$/s, "")}.`);
-    console.log(USAGE);
+    console.error(USAGE);
     process.exit(2);
   }
 }
@@ -42,9 +42,19 @@ if (values.version) {
   console.log(pkg.version);
   process.exit(0);
 }
-if (values.help || !positionals.length || (values.format !== "text" && values.format !== "json")) {
+if (values.help) {
   console.log(USAGE);
-  process.exit(values.help ? 0 : 2);
+  process.exit(0);
+}
+if (values.format !== "text" && values.format !== "json") {
+  console.error(
+    `comark-lint: invalid --format \`${values.format}\`, expected text or json.\n\n${USAGE}`,
+  );
+  process.exit(2);
+}
+if (!positionals.length) {
+  console.error(`comark-lint: expected at least one file or glob.\n\n${USAGE}`);
+  process.exit(2);
 }
 
 let failed = false;

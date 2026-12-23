@@ -34,9 +34,13 @@ try {
 }
 const { positionals, values } = parsed;
 
-if (values.help || positionals.length > 1) {
+if (values.help) {
   console.log(USAGE);
-  process.exit(values.help ? 0 : 1);
+  process.exit(0);
+}
+if (positionals.length > 1) {
+  console.error(`migrate-to-comark: expected at most one directory.\n\n${USAGE}`);
+  process.exit(1);
 }
 const root = positionals[0] ?? ".";
 if (!existsSync(root) || !statSync(root).isDirectory()) {
