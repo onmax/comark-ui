@@ -103,7 +103,7 @@
   {:else}{@render fallback?.(block)}{/if}
 {/snippet}
 
-<div {...attrs} class={className ? `cht ${className}` : "cht"} data-streaming={streaming ? "" : undefined}>
+<div {...attrs} class={["cht", className]} data-streaming={streaming ? "" : undefined}>
   {#each blocks as block (block.kind === "trace" ? `trace-${block.index}` : `part-${block.index}`)}
     {#if block.kind === "trace"}
       <ul class="cht-trace">

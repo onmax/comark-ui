@@ -266,6 +266,15 @@ describe("comark-chat renderers", () => {
     expect(sorted(await svelte(mixed, "Files")).startsWith(root)).toBe(true);
   });
 
+  it("joins the root's own class with a Svelte class given as text, a list, or a map", async () => {
+    const html = await svelte(mixed, "Class");
+    expect(html.match(/<div class="cht(?: [^"]*)?"/g)).toEqual([
+      '<div class="cht text"',
+      '<div class="cht list on"',
+      '<div class="cht map"',
+    ]);
+  });
+
   it("ships Svelte components that compile", async () => {
     for (const file of ["MessageParts", "MessageMarkdown", "Line"])
       await expectSvelteToCompile(import.meta.url, compile, `${file}.svelte`, file);
