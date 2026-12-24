@@ -249,36 +249,33 @@ Every block is its own package, and comark-ui only registers them. To install fe
 
 ## pnpm trust errors
 
-With `trustPolicy: no-downgrade`, pnpm can refuse these packages with `ERR_PNPM_TRUST_DOWNGRADE`: "Earlier versions had staged publish, but this version has trusted publisher." comark-ui and comark-linter depend on the other packages, so installing them can fail too.
+With `trustPolicy: no-downgrade`, pnpm refuses some versions up to `0.19.0` with `ERR_PNPM_TRUST_DOWNGRADE`: "Earlier versions had staged publish, but this version has trusted publisher." Versions after `0.19.0` install without exceptions, so once you upgrade, remove any `trustPolicyExclude` entries you added for these packages.
 
-GitHub Actions publishes every release directly through OIDC trusted publishing with provenance. A few versions were staged on npm and approved with 2FA instead, which pnpm ranks higher: comark-annotate, comark-carousel, and comark-zoom from `0.1.0` to `0.2.0`, and comark-reading-time, comark-sources, comark-steps, comark-table, comark-tests, comark-time, comark-xref, comark-zoom, and remark-to-comark at `0.14.2`. pnpm compares each version with every version published before it, so later releases of those packages trip the policy. A new release does not reset that history.
+A few early versions were staged on npm and approved with 2FA, which pnpm ranks above a direct publish from GitHub Actions. Later releases went out directly, so pnpm reads them as a downgrade. Releases after `0.19.0` stage those packages again. The rest were never staged, so pnpm accepts their direct publishes.
 
-Check the exact version's publisher and provenance before adding an exception:
-
-```sh
-npm view comark-annotate@0.9.1 _npmUser _npmUser.trustedPublisher.id dist.attestations --json
-```
-
-The metadata should name `GitHub Actions`, have `_npmUser.trustedPublisher.id` set to `github`, and include `dist.attestations.provenance`. Check its [provenance on npm](https://www.npmjs.com/package/comark-annotate/v/0.9.1) against this repository's `release.yaml` workflow too.
-
-If you accept that publishing change, add only the reviewed packages and exact versions to your existing `pnpm-workspace.yaml`. For `comark-annotate@0.9.1`, its carousel and zoom dependencies need exceptions too:
+The versions in between stay blocked, because npm does not change how a version was published. To stay on one, exclude its exact version for the packages that were staged:
 
 ```yaml
 trustPolicy: no-downgrade
 trustPolicyExclude:
-  - comark-annotate@0.9.1
-  - comark-carousel@0.9.1
-  - comark-zoom@0.9.1
+  - comark-annotate@0.19.0
+  - comark-carousel@0.19.0
+  - comark-reading-time@0.19.0
+  - comark-sources@0.19.0
+  - comark-steps@0.19.0
+  - comark-table@0.19.0
+  - comark-tests@0.19.0
+  - comark-time@0.19.0
+  - comark-xref@0.19.0
+  - comark-zoom@0.19.0
+  - remark-to-comark@0.19.0
 ```
 
-Check carousel and zoom's metadata the same way, then install locally and run the CLI:
+Before you add an exception, check that npm names `GitHub Actions` as the publisher and lists a provenance attestation:
 
 ```sh
-pnpm add -D comark-annotate@0.9.1
-pnpm exec comark-annotate check report.md
+npm view comark-annotate@0.19.0 _npmUser _npmUser.trustedPublisher.id dist.attestations --json
 ```
-
-The policy still checks every other package and version. A later upgrade needs its own review and exact-version exception. When installing the full preset, review each package pnpm names in the error rather than excluding `comark-*` or disabling the policy.
 
 ## Next steps
 
