@@ -245,6 +245,8 @@ function transform(nodes: Node[], walk: Walk, inAccordion = false) {
     const [tag, attrs] = node;
     // Raw HTML subtrees are opaque; preserve their contents and any nested Comark-like markup.
     if (attrs.$?.html) continue;
+    // A code block's `<details>` is a fold comark-code drew, which a streaming parse walks again.
+    if (tag === "pre") continue;
     if (tag === "details") details(node, walk);
     else if (tag === "collapsible") collapsible(node, walk);
     else if (tag === "accordion") accordion(node, walk);

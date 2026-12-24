@@ -215,6 +215,8 @@ const covers = (ranges: Range[], line: number) =>
  */
 export function lines(pre: ElementNode, split: boolean, issues: Issue[]): boolean {
   const attrs = pre[1];
+  // A streaming parse hands back the block it drew last time, whose fold would read as a line.
+  if (attrs.lines === true) return false;
   // SAFETY: Comark writes what follows a fence's language and title as one string.
   const meta = (attrs.meta as string | undefined) ?? "";
   const asked = ask(meta);
