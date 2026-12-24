@@ -35,19 +35,18 @@ describe("release", () => {
   it("stages only what was staged before, and publishes the rest once that is approved", async () => {
     const npm = registry();
     expect(await release("stage", releases, npm)).toEqual(["comark-zoom@0.20.0"]);
-    expect(npm.ran).toEqual(["stage publish comark-zoom.tgz public latest"]);
+    expect(npm.ran).toEqual(["stage publish comark-zoom.tgz public"]);
 
     npm.ran.length = 0;
     expect(await release("publish", releases, npm)).toEqual(["comark-ui@0.20.0"]);
-    expect(npm.versions["comark-zoom"]).toHaveProperty(["0.20.0"]);
-    expect(npm.ran).toEqual(["publish comark-ui.tgz public latest"]);
+    expect(npm.ran).toEqual(["publish comark-ui.tgz public"]);
   });
 
   it("publishes nothing while a staged package is missing or went out without approval", async () => {
     const npm = { ...registry(), wait: async () => {} };
     await expect(release("publish", releases, npm)).rejects.toThrow("comark-zoom@0.20.0");
     npm.versions["comark-zoom"]["0.20.0"] = direct;
-    await expect(release("publish", releases, npm)).rejects.toThrow("comark-zoom@0.20.0");
+    await expect(release("publish", releases, npm)).rejects.toThrow("release a new one");
     expect(npm.ran).toEqual([]);
   });
 
@@ -68,8 +67,8 @@ describe("release", () => {
   });
 });
 
-it("tags prereleases as uppt does", () => {
+it("tags prereleases as uppt does, and leaves latest to npm", () => {
   expect(
     ["1.0.0", "1.0.0+a-b", "1.0.0-beta.2", "1.0.0-0", "1.0.0-rc-x.1", "1.0.0-rc"].map(distTag),
-  ).toEqual(["latest", "latest", "beta", "next", "rc-x", "rc"]);
+  ).toEqual([undefined, undefined, "beta", "next", "rc-x", "rc"]);
 });

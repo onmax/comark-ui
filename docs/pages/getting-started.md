@@ -249,7 +249,7 @@ Every block is its own package, and comark-ui only registers them. To install fe
 
 ## pnpm trust errors
 
-With `trustPolicy: no-downgrade`, pnpm refuses some versions up to `0.19.0` with `ERR_PNPM_TRUST_DOWNGRADE`: "Earlier versions had staged publish, but this version has trusted publisher." Upgrade to a later version and remove any `trustPolicyExclude` entries you added for these packages.
+With `trustPolicy: no-downgrade`, pnpm refuses some versions up to `0.19.0` with `ERR_PNPM_TRUST_DOWNGRADE`: "Earlier versions had staged publish, but this version has trusted publisher." Versions after `0.19.0` install without exceptions, so once you upgrade, remove any `trustPolicyExclude` entries you added for these packages.
 
 A few early versions were staged on npm and approved with 2FA, which pnpm ranks above a direct publish from GitHub Actions. Later releases went out directly, so pnpm reads them as a downgrade. Releases after `0.19.0` stage those packages again. The rest were never staged, so pnpm accepts their direct publishes.
 

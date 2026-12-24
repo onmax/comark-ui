@@ -366,7 +366,8 @@ uppt opens a draft `release/vX.Y.Z` PR from conventional commits on `main`, in l
 - pnpm's `trustPolicy: no-downgrade` ranks a staged publish above a direct one and refuses a version with weaker evidence than any earlier one. So a package staged once has to be staged forever. `.github/npm-release.ts` reads which ones from the registry. Never stage another package by hand: it joins the batch for good.
 - A new package publishes directly. Before its first release it needs a trusted publisher on npmjs.com with workflow `release.yaml`, environment `npm`, and only `npm publish` allowed.
 - A staged package's trusted publisher uses environment `npm-stage` and allows only `npm stage publish`, so npm refuses a direct publish.
-- Packages go out dependencies first, and the first failure stops the rest, so `latest` never names a sibling version npm lacks. comark-ui follows its plugins and comark-linter follows comark-ui.
+- Packages go out dependencies first, and the first failure stops the rest, so comark-ui follows its plugins and comark-linter follows comark-ui.
+- npm approves a batch one package at a time. If one fails, approve it again right away: comark-annotate pins the exact comark-carousel and comark-zoom versions, and can't be installed until they are live. For the same reason, don't make a staged package depend on one that publishes directly.
 - If a job fails, rerun it. It skips versions already on npm, but npm refuses to stage a version twice, so approve what is already waiting before you rerun `stage`. To start over, run `gh workflow run release.yaml --repo onmax/comark-ui --ref vX.Y.Z`.
-- The `check-trust` job then resolves comark-ui, comark-linter, and remark-to-comark under `trustPolicy: no-downgrade`.
+- The `check-trust` job then resolves comark-ui, comark-linter, marked-to-comark, and remark-to-comark under `trustPolicy: no-downgrade`.
 - The docs deploy through Cloudflare Workers Builds on every push to `main`.

@@ -133,10 +133,6 @@ jobs:
   # Nothing is public until a maintainer approves the batch on npmjs.com.
   stage:
     needs: pack
-    if: |
-      github.event_name == 'workflow_dispatch'
-      && startsWith(github.ref, 'refs/tags/v')
-      && needs.pack.outputs.files != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -172,10 +168,6 @@ jobs:
   # The npm environment requires a maintainer's approval in GitHub before this job starts.
   publish:
     needs: [pack, stage]
-    if: |
-      github.event_name == 'workflow_dispatch'
-      && startsWith(github.ref, 'refs/tags/v')
-      && needs.pack.outputs.files != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -226,13 +218,13 @@ jobs:
       - name: Resolve with trustPolicy no-downgrade
         run: |
           app=$(mktemp -d)
-          # comark-linter and comark-ui bring in every block. The other converters need markdown-it, which fails the policy itself.
-          jq '{private, packageManager, dependencies: ($ui[0].version as $v | {"comark-ui": $v, "comark-linter": $v, "remark-to-comark": $v})}' \
+          # comark-linter and comark-ui bring in every block. markdown-it-to-comark and migrate-to-comark need markdown-it, which fails the policy itself.
+          jq '{private, packageManager, dependencies: ($ui[0].version as $v | {"comark-ui": $v, "comark-linter": $v, "marked-to-comark": $v, "remark-to-comark": $v})}' \
             --slurpfile ui packages/ui/package.json package.json > "$app/package.json"
           printf '%s\n' 'packages: []' 'trustPolicy: no-downgrade' 'minimumReleaseAge: 0' > "$app/pnpm-workspace.yaml"
           cd "$app"
           # npm can take a few minutes to list a new version everywhere.
-          for attempt in 1 2 3 4 5; do
+          for attempt in 1 2 3 4 5 6 7 8; do
             pnpm install --lockfile-only && exit
             sleep 60
           done

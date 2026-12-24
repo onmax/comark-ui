@@ -22,10 +22,13 @@ type Npm = {
 const approvals = "https://www.npmjs.com/settings/onmax_/staged-packages";
 const approvalChecks = 40;
 
-/** uppt's dist-tags: latest when stable, else the prerelease name, or next for a bare number. */
-export function distTag(version: string): string {
+/**
+ * uppt's dist-tag for a prerelease: its name, or next for a bare number. A stable version gets none, because npm then
+ * applies latest itself and refuses to move it back to an older version.
+ */
+export function distTag(version: string): string | undefined {
   const prerelease = version.split("+")[0].split("-").slice(1).join("-");
-  if (!prerelease) return "latest";
+  if (!prerelease) return undefined;
   const name = prerelease.replace(/\.\d+$/, "");
   return /^\d+$/.test(name) ? "next" : name;
 }
@@ -56,20 +59,28 @@ export async function release(
     (item, index) => wasStaged(item, index) === (mode === "stage") && !isLive(item, index),
   );
 
+  // npm keeps a version as it was first published, so neither an approval nor a rerun can repair this one.
+  const unstaged = releases.filter(
+    (item, index) =>
+      wasStaged(item, index) && isLive(item, index) && !approved(published[index], item.version),
+  );
+  if (unstaged.length) {
+    throw new Error(
+      `Already on npm without a staged publish: ${unstaged.map(({ name }) => name).join(", ")}. pnpm refuses that version, so release a new one.`,
+    );
+  }
+
   if (mode === "publish") {
-    let waiting = releases.filter(wasStaged);
-    for (let check = 1; ; check++) {
-      const current = await Promise.all(waiting.map(({ name }) => npm.view(name)));
-      waiting = waiting.filter(({ version }, index) => !approved(current[index], version));
-      if (!waiting.length) break;
+    let waiting = releases.filter((item, index) => wasStaged(item, index) && !isLive(item, index));
+    for (let check = 0; waiting.length; check++) {
       const names = waiting.map(({ name, version }) => `${name}@${version}`).join(", ");
       if (check === approvalChecks) {
-        throw new Error(
-          `No approved staged version on npm for ${names}. Approve them at ${approvals}, then rerun this job.`,
-        );
+        throw new Error(`Not on npm: ${names}. Approve them at ${approvals}, then rerun this job.`);
       }
       console.log(`Waiting for approval at ${approvals}: ${names}`);
       await npm.wait();
+      const current = await Promise.all(waiting.map(({ name }) => npm.view(name)));
+      waiting = waiting.filter(({ version }, index) => !approved(current[index], version));
     }
   }
 
@@ -84,8 +95,7 @@ export async function release(
         "--ignore-scripts",
         "--access",
         "public",
-        "--tag",
-        tag,
+        ...(tag ? ["--tag", tag] : []),
       );
     } catch {
       throw new Error(
@@ -99,9 +109,8 @@ export async function release(
 }
 
 async function view(name: string) {
-  const response = await fetch(`https://registry.npmjs.org/${name}`, {
-    // The registry caches this document, and an approval has to show up while the job waits for it.
-    headers: { "cache-control": "no-cache" },
+  // npm's CDN serves this document up to five minutes old and ignores no-cache. `write=true` goes past it.
+  const response = await fetch(`https://registry.npmjs.org/${name}?write=true`, {
     signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 404) return undefined;
