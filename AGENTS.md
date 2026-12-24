@@ -358,7 +358,7 @@ Automated reviewers read this section.
 
 ## Releasing
 
-uppt opens a draft `release/vX.Y.Z` PR from conventional commits on `main`, in lockstep for every package matched by `packages/*`. Merging it tags the version and runs `release.yaml` on the tag. A release then takes two approvals:
+uppt opens a draft `release/vX.Y.Z` PR from conventional commits on `main`, in lockstep for every package matched by `packages/*`. Merging it tags the version and runs `release.yaml` on the tag. A release then takes two approvals. The maintainer's machine gives both within a few minutes, after it checks the staged tarballs against the ones the run built. To give them by hand:
 
 1. The `stage` job stages the packages npm has staged before. Add them to one batch on [npm's staged packages page](https://www.npmjs.com/settings/onmax_/staged-packages) and approve it, with one 2FA prompt. The job's summary lists them.
 2. Approve the `npm` environment in GitHub Actions. The `publish` job checks that the batch is live, then publishes the other packages directly.
@@ -369,5 +369,5 @@ uppt opens a draft `release/vX.Y.Z` PR from conventional commits on `main`, in l
 - Packages go out dependencies first, and the first failure stops the rest, so comark-ui follows its plugins and comark-linter follows comark-ui.
 - npm approves a batch one package at a time. If one fails, approve it again right away: comark-annotate pins the exact comark-carousel and comark-zoom versions, and can't be installed until they are live. For the same reason, don't make a staged package depend on one that publishes directly.
 - If a job fails, rerun it. It skips versions already on npm, but npm refuses to stage a version twice, so approve what is already waiting before you rerun `stage`. To start over, run `gh workflow run release.yaml --repo onmax/comark-ui --ref vX.Y.Z`.
-- The `check-trust` job then resolves comark-ui, comark-linter, marked-to-comark, and remark-to-comark under `trustPolicy: no-downgrade`.
+- The `check-trust` job then resolves comark-ui, comark-linter, and migrate-to-comark under `trustPolicy: no-downgrade`. A third-party dependency can fail it too: markdown-it-to-comark stays below markdown-it 14.4.0, which was published directly after staged 15.x versions.
 - The docs deploy through Cloudflare Workers Builds on every push to `main`.

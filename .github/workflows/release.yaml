@@ -218,8 +218,8 @@ jobs:
       - name: Resolve with trustPolicy no-downgrade
         run: |
           app=$(mktemp -d)
-          # comark-linter and comark-ui bring in every block. markdown-it-to-comark and migrate-to-comark need markdown-it, which fails the policy itself.
-          jq '{private, packageManager, dependencies: ($ui[0].version as $v | {"comark-ui": $v, "comark-linter": $v, "marked-to-comark": $v, "remark-to-comark": $v})}' \
+          # comark-linter and comark-ui bring in every block, and migrate-to-comark every migrator.
+          jq '{private, packageManager, dependencies: ($ui[0].version as $v | {"comark-ui": $v, "comark-linter": $v, "migrate-to-comark": $v})}' \
             --slurpfile ui packages/ui/package.json package.json > "$app/package.json"
           printf '%s\n' 'packages: []' 'trustPolicy: no-downgrade' 'minimumReleaseAge: 0' > "$app/pnpm-workspace.yaml"
           cd "$app"
