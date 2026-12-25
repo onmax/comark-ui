@@ -1,5 +1,5 @@
 import { defineComponent, h, onBeforeUnmount, onMounted } from "vue";
-import { Icon } from "comark-icon/vue";
+import { Icon } from "comark-icon/vue/renderers";
 import { css, start } from "./client.ts";
 
 export { default } from "./index.ts";

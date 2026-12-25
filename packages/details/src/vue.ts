@@ -1,5 +1,5 @@
 import { defineComponent, h, onMounted, type PropType } from "vue";
-import { Icon, type IconData } from "comark-icon/vue";
+import { Icon, type IconData } from "comark-icon/vue/renderers";
 import { addStyles } from "./client.ts";
 
 export { default } from "./index.ts";

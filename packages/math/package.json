@@ -35,13 +35,20 @@
     "./client": "./dist/client.mjs",
     "./html": "./dist/html.mjs",
     "./react": "./dist/react.mjs",
+    "./react/renderers": "./dist/react-renderers.mjs",
     "./style.css": "./dist/style.css",
     "./svelte": {
       "types": "./dist/svelte/index.d.ts",
       "svelte": "./dist/svelte/index.js",
       "default": "./dist/svelte/index.js"
     },
+    "./svelte/renderers": {
+      "types": "./dist/svelte/renderers.d.ts",
+      "svelte": "./dist/svelte/renderers.js",
+      "default": "./dist/svelte/renderers.js"
+    },
     "./vue": "./dist/vue.mjs",
+    "./vue/renderers": "./dist/vue-renderers.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {

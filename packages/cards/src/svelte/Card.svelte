@@ -2,7 +2,7 @@
 <script>
   import { onMount } from "svelte";
   import { addStyles, external as arrow, isExternalHref, isSafeHref, rel } from "comark-cards/client";
-  import { Icon } from "comark-icon/svelte";
+  import { Icon } from "comark-icon/svelte/renderers";
 
   let {
     color = "primary",

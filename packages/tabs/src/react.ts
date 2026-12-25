@@ -1,4 +1,4 @@
-import { Icon, type IconData } from "comark-icon/react";
+import { Icon, type IconData } from "comark-icon/react/renderers";
 import { createContext, createElement, type ReactNode, useContext, useEffect, useId } from "react";
 import { css, start } from "./client.ts";
 
