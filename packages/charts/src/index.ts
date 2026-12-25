@@ -1,8 +1,8 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import type { Annotation } from "comark-annotate";
-import type { draw } from "./draw.ts";
-import type { Issue } from "./read.ts";
+import type { Box, draw } from "./draw.ts";
+import type { Chart, FlowChart, Issue } from "./read.ts";
 import { readChart } from "./read.ts";
 import { dataOf, propsOf } from "../../../shared/props.ts";
 import { attr } from "../../../shared/html.ts";
@@ -34,6 +34,8 @@ export interface VegaConfiguration {
 export async function configureVega(config: VegaConfiguration): Promise<void> {
   const { configure } = await import("./draw.ts");
   configure(config);
+  configured++;
+  for (const key of [...drawings.keys()]) forget(key);
 }
 
 /** What the plugin writes on a `::chart` it drew; the renderers read these and nothing else. */
@@ -47,6 +49,46 @@ export interface DrawnChart {
   svg: string;
   /** Its comark-annotate marks, placed on the SVG. Only `@comark/html` draws them. */
   marks?: Annotation[];
+}
+
+type Drawing = Awaited<ReturnType<typeof draw>>;
+
+// Drawing takes about 30 ms a chart, and a streamed reply or a live preview parses the same finished charts again on
+// many updates. A drawing is kept by the chart it came from, oldest out past either bound, and every hit is a copy.
+const MAX_DRAWINGS = 256;
+const MAX_CHARS = 8_000_000;
+const drawings = new Map<string, { svg: string; boxes: [number, Box][] }>();
+let kept = 0;
+let configured = 0;
+
+const forget = (key: string) => {
+  const old = drawings.get(key);
+  if (old) kept -= key.length + old.svg.length;
+  drawings.delete(key);
+};
+
+async function drawOnce(chart: Chart | FlowChart, make: () => Promise<Drawing>): Promise<Drawing> {
+  // An empty cell and a number too big to read have no JSON form of their own. An object with a key no chart has stands
+  // in for them, so no text in a document can equal it.
+  const key = JSON.stringify(chart, (_, value) =>
+    [undefined, NaN, Infinity, -Infinity].includes(value) ? { "\0": String(value) } : value,
+  );
+  let entry = drawings.get(key);
+  if (!entry) {
+    const at = configured;
+    const made = await make();
+    entry = { svg: made.svg, boxes: [...made.boxes] };
+    // A drawing started before `configureVega()` ran may carry the old locale.
+    if (at !== configured || key.length + entry.svg.length > MAX_CHARS / 4) return made;
+    forget(key);
+    kept += key.length + entry.svg.length;
+  } else drawings.delete(key);
+  drawings.set(key, entry);
+  for (const oldest of drawings.keys()) {
+    if (drawings.size <= MAX_DRAWINGS && kept <= MAX_CHARS) break;
+    forget(oldest);
+  }
+  return { svg: entry.svg, boxes: new Map(entry.boxes.map(([n, box]) => [n, { ...box }])) };
 }
 
 // A chart's number counts from 1 in document order.
@@ -126,11 +168,14 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
       let drawn: Awaited<ReturnType<typeof draw>>;
       try {
         // Flint and Vega take hundreds of milliseconds to load, so a document with no chart never loads them.
+        // A spec may read the clock or draw at random, so only the charts this package lays out are kept.
         drawn = spec
           ? { ...(await (await import("./draw.ts")).drawSpec(chart)), boxes: new Map() }
-          : chart.type === "sankey"
-            ? await (await import("./sankey.ts")).drawSankey(chart)
-            : await (await import("./draw.ts")).draw(chart);
+          : await drawOnce(chart, async () =>
+              chart.type === "sankey"
+                ? (await import("./sankey.ts")).drawSankey(chart)
+                : (await import("./draw.ts")).draw(chart),
+            );
         drawn.svg = stableIds(drawn.svg, number);
       } catch (error) {
         const fix = spec
