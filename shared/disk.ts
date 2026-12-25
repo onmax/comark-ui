@@ -10,12 +10,15 @@ interface NodeModules {
 }
 
 /**
- * Imports a Node module on first use. The specifier is a variable, so a browser bundle leaves the import alone instead
- * of failing on a Node built-in, and the plugin still loads in runtimes that pass their own `read`.
+ * Imports a Node module on first use. Vite, webpack, and Turbopack leave the import to the runtime: a browser bundle
+ * doesn't fail on a Node built-in, and a bundled server still loads the module, where a variable specifier alone would
+ * become an empty webpack context. The plugin still loads in runtimes that pass their own `read`.
  */
 export const nodeImport = <Name extends keyof NodeModules>(name: Name) =>
   // SAFETY: `name` is a key of NodeModules, whose value is the type of that module.
-  import(/* @vite-ignore */ name) as Promise<NodeModules[Name]>;
+  import(/* @vite-ignore */ /* webpackIgnore: true */ /* turbopackIgnore: true */ name) as Promise<
+    NodeModules[Name]
+  >;
 
 export const isMissing = (error: unknown) =>
   error instanceof Error &&
