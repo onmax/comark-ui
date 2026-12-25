@@ -11,7 +11,13 @@ import {
 } from "./read.ts";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
-import { OutsideRoot, diskReader, isMissing, resolvePath } from "../../../shared/disk.ts";
+import {
+  OutsideRoot,
+  diskReader,
+  isMissing,
+  nodeImport,
+  resolvePath,
+} from "../../../shared/disk.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
@@ -61,8 +67,10 @@ interface Run {
 function diskLister(root: string): BundleLister {
   const folder = (root || ".").replace(/[/\\]+$/, "");
   return async (path) => {
-    const { readdir, realpath } = await import("node:fs/promises");
-    const paths = await import("node:path");
+    const [{ readdir, realpath }, paths] = await Promise.all([
+      nodeImport("node:fs/promises"),
+      nodeImport("node:path"),
+    ]);
     try {
       const [base, target] = await Promise.all([realpath(folder), realpath(`${folder}/${path}`)]);
       const inside = paths.relative(base, target);

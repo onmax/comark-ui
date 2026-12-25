@@ -2,6 +2,24 @@
 
 export class OutsideRoot extends Error {}
 
+interface NodeModules {
+  "node:crypto": typeof import("node:crypto");
+  "node:fs/promises": typeof import("node:fs/promises");
+  "node:path": typeof import("node:path");
+  "node:zlib": typeof import("node:zlib");
+}
+
+/**
+ * Imports a Node module on first use. Vite, webpack, and Turbopack leave the import to the runtime: a browser bundle
+ * doesn't fail on a Node built-in, and a bundled server still loads the module, where a variable specifier alone would
+ * become an empty webpack context. The plugin still loads in runtimes that pass their own `read`.
+ */
+export const nodeImport = <Name extends keyof NodeModules>(name: Name) =>
+  // SAFETY: `name` is a key of NodeModules, whose value is the type of that module.
+  import(/* @vite-ignore */ /* webpackIgnore: true */ /* turbopackIgnore: true */ name) as Promise<
+    NodeModules[Name]
+  >;
+
 export const isMissing = (error: unknown) =>
   error instanceof Error &&
   "code" in error &&
@@ -28,9 +46,10 @@ export function resolvePath(folder: string, src: string): string | undefined {
 export function diskReader(root: string): (path: string) => Promise<string | undefined> {
   const folder = (root || ".").replace(/[/\\]+$/, "");
   return async (path) => {
-    // Imported on first read, so the plugin loads in runtimes without node:fs when they pass their own `read`.
-    const { readFile, realpath } = await import("node:fs/promises");
-    const paths = await import("node:path");
+    const [{ readFile, realpath }, paths] = await Promise.all([
+      nodeImport("node:fs/promises"),
+      nodeImport("node:path"),
+    ]);
     try {
       const [base, target] = await Promise.all([realpath(folder), realpath(`${folder}/${path}`)]);
       const inside = paths.relative(base, target);
