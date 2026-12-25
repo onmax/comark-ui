@@ -103,6 +103,46 @@ describe("CodeHighlight", () => {
     expect(host.querySelectorAll("pre.shiki span[style]").length).toBeGreaterThan(4);
     expect(asked).toEqual(["ts", "cobol"]);
   });
+
+  it("highlights only the code blocks an edit changes", async () => {
+    const { editor, host, markdown, loads } = await mount();
+    await Promise.all(loads);
+    markdown.value = "Intro\n\n```ts\nconst a = 1\n```\n\n```ts\nlet b = 2\n```\n\n- item\n";
+    await vi.waitFor(() => expect(host.querySelectorAll("pre.shiki")).toHaveLength(2));
+    const highlight = vi.spyOn(shiki, "codeToTokens");
+    const highlighted = () => highlight.mock.calls.splice(0).map(([code]) => code);
+    const styles = () =>
+      [...host.querySelectorAll("pre")].map((pre) =>
+        [...pre.querySelectorAll("span[style]")].map((span) => [
+          span.textContent,
+          span.getAttribute("style"),
+        ]),
+      );
+    const [first, second] = styles();
+    try {
+      editor.commands.insertContentAt(1, "An ");
+      editor.commands.insertContentAt(editor.state.doc.content.size - 3, "last ");
+      expect(highlighted()).toEqual([]);
+      expect(styles()).toEqual([first, second]);
+
+      const pos = editor.state.doc.firstChild!.nodeSize;
+      editor.commands.insertContentAt(pos + 1, "// note\n");
+      expect(highlighted()).toEqual(["// note\nconst a = 1"]);
+      expect(styles()[0]!.slice(1)).toEqual(first);
+      expect(styles()[1]).toEqual(second);
+
+      // The second block touches the first, and keeps its colors when the first goes.
+      editor.commands.deleteRange({ from: pos, to: pos + editor.state.doc.child(1).nodeSize });
+      expect(highlighted()).toEqual([]);
+      expect(styles()).toEqual([second]);
+
+      editor.chain().selectAll().wrapIn("blockquote").run();
+      expect(host.querySelectorAll("blockquote pre.shiki")).toHaveLength(1);
+      expect(styles()).toEqual([second]);
+    } finally {
+      highlight.mockRestore();
+    }
+  });
 });
 
 describe("CodeLanguageSelect", () => {
