@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", kroki);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -95,6 +96,20 @@ describe("comark-diagrams", () => {
     vi.stubGlobal("fetch", kroki);
     await render("```dot\nbad once\n```");
     expect(requests.filter(({ body }) => body === "bad once")).toHaveLength(1);
+  });
+
+  it("asks a Kroki server that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi.fn().mockRejectedValue(new DOMException("Timed out", "TimeoutError"));
+    vi.stubGlobal("fetch", fetch);
+    const markdown = "```dot\nhung server\n```";
+    expect(await issues(markdown)).toHaveLength(1);
+    expect(await issues(markdown)).toHaveLength(1);
+    // Two attempts for the first drawing, none for the second.
+    expect(fetch).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(30_001);
+    expect(await issues(markdown)).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("reports a persistent server error without blaming the diagram source", async () => {

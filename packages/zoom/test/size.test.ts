@@ -270,18 +270,40 @@ describe("measure", () => {
     });
   });
 
-  it.each(["http", "format", "timeout"])("retries after a %s failure", async (failure) => {
+  it.each(["http", "format"])("retries after a %s failure", async (failure) => {
     const fetch = vi
       .fn()
       .mockImplementationOnce(async () => {
         if (failure === "http") return new Response("unavailable", { status: 503 });
-        if (failure === "format") return new Response("not media");
-        throw new DOMException("Timed out", "TimeoutError");
+        return new Response("not media");
       })
       .mockImplementation(async () => new Response(png));
     vi.stubGlobal("fetch", fetch);
     const src = `https://example.com/retry-${failure}.png`;
     expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("comark-zoom hung hosts", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("asks a host that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockImplementation(async () => new Response(png));
+    vi.stubGlobal("fetch", fetch);
+    const src = "https://example.com/hung.png";
+    expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
     expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
     expect(fetch).toHaveBeenCalledTimes(2);
   });

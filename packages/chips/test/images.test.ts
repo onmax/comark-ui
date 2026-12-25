@@ -14,7 +14,10 @@ beforeEach(() => {
     vi.fn(() => Promise.reject(new Error("unexpected download"))),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 async function render(url: string, cache: string | false = false) {
   const document = await parseMarkdown(`[Avatar](https://example.com){avatar="${url}"}`, {
@@ -155,6 +158,20 @@ describe("chip downloads", () => {
       .mockResolvedValueOnce(new Response(PNG, { headers: { "content-type": "image/png" } }));
     expect((await render(url)).html).toContain(`src="${url}"`);
     expect((await render(url)).html).toContain(`src="${DATA}"`);
+    expect((await render(url)).html).toContain(`src="${DATA}"`);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks a host that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const url = "https://images.example/hung.png";
+    vi.mocked(fetch)
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValue(new Response(PNG, { headers: { "content-type": "image/png" } }));
+    expect((await render(url)).html).toContain(`src="${url}"`);
+    expect((await render(url)).html).toContain(`src="${url}"`);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
     expect((await render(url)).html).toContain(`src="${DATA}"`);
     expect(fetch).toHaveBeenCalledTimes(2);
   });

@@ -1,3 +1,5 @@
+import { forget } from "../../../shared/timeouts.ts";
+
 /** An image ready to draw, or the HTTP status of one that doesn't exist. */
 export type Image = { src: string } | { status: number };
 
@@ -52,7 +54,7 @@ async function download(url: string) {
 }
 
 // Each image by URL, kept across parses and instances, so a site that builds many pages downloads each once. A failed
-// download isn't kept, so the next parse tries again.
+// download isn't kept, so the next parse tries again, except a timeout, which is kept for a short while.
 const downloaded = new Map<string, Promise<string>>();
 
 type Stored = Record<string, { src: string; at: number }>;
@@ -127,7 +129,7 @@ export async function inline(
         if (!pending) {
           pending = download(url);
           downloaded.set(url, pending);
-          pending.catch(() => downloaded.delete(url));
+          pending.catch((error: unknown) => forget(downloaded, url, error));
         }
         try {
           const src = await pending;
