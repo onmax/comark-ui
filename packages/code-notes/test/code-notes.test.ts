@@ -50,6 +50,51 @@ describe("comark-code-notes", () => {
     expect(await issues(markdown)).toEqual([]);
   });
 
+  it("takes a marker off the end of a line wherever the comment sits", async () => {
+    const lines = [
+      ["a = 1 // <1>", "a = 1"],
+      ['s = "x // y" // note <2>', 's = "x // y" // note'],
+      ["f(); g() // a ; b # c <1> <2>", "f(); g() // a ; b # c"],
+      ["  // <1>", ""],
+      ["x /* a */ y /* b <1> */", "x /* a */ y /* b */"],
+      ["x\u00a0\u00a0// <1>", "x"],
+      ["a // é😀 <1>", "a // é😀"],
+      ["x = 1 # <1><2>", "x = 1"],
+      ["y = 2 ;<3>", "y = 2"],
+      ["<p>a</p> <!-- why <1> -->", "<p>a</p> <!-- why -->"],
+      ["1 < 2 // <1>", "1 < 2"],
+      // No space before the markers, or words after them: nothing to take off.
+      ["a<1>", "a<1>"],
+      ["a // <1> b", "a // <1> b"],
+    ];
+    const html = await render(
+      `\`\`\`ts\n${lines.map(([line]) => line).join("\n")}\n\`\`\`\n\n1. One\n2. Two\n3. Three`,
+    );
+    const code = /<code[^>]*>([\s\S]*?)<\/code>/.exec(html)?.[1] ?? "";
+    expect(
+      code
+        .replace(/<[^>]*>/g, "")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .split("\n"),
+    ).toEqual(lines.map(([, shown]) => shown));
+  });
+
+  it.each([
+    ["spaces", " ", ""],
+    ["slashes", "/", ""],
+    ["dashes", "-", ""],
+    ["semicolons", ";", ""],
+    ["block comment openers", "/*", " x */"],
+  ])("reads a long line of %s as fast as a short one", async (_, unit, end) => {
+    const long = unit.repeat(60_000) + end;
+    const start = performance.now();
+    const html = await render(`\`\`\`ts\n${long}\nx // <1>\n\`\`\`\n\n1. One`);
+    expect(html).toContain('class="cn-marker"');
+    // Quadratic on this line, it took seconds; linear, a few milliseconds.
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("matches an annotated fence by its position when code repeats", async () => {
     const markdown =
       "```ts\nconst value = 1\n```\n\n```ts\nconst value = 1 // <1>\n```\n\n1. The value.";
