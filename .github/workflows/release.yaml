@@ -61,6 +61,8 @@ jobs:
       && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
+      # ci.yml's preview job asks for this, and a called workflow cannot ask for more than its caller has. The job does not run here.
+      pull-requests: write
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ github.sha }}
