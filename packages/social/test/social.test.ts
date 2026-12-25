@@ -458,6 +458,33 @@ describe("fetch", () => {
     },
   );
 
+  it("remembers a timeout reading the post body for 30 seconds but retries invalid JSON", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const post = "https://x.com/ada/status/932";
+    const api = "https://api.fxtwitter.com/i/status/932";
+    answers.set(
+      api,
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new DOMException("Timed out", "TimeoutError"));
+            },
+          }),
+        ),
+    );
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer with JSON");
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer with JSON");
+    expect(requests).toEqual([api]);
+
+    vi.advanceTimersByTime(30_001);
+    answers.set(api, new Response("{"));
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer with JSON");
+    answers.set(api, json({ tweet: { url: post, text: "Hi", author: { name: "Ada" } } }));
+    expect((await fetchPost(post)).text).toBe("Hi");
+    expect(requests).toEqual([api, api, api]);
+  });
+
   it("asks hosts that timed out once in 30 seconds, then again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const post = "https://x.com/ada/status/931";

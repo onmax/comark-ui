@@ -66,8 +66,8 @@ async function json(url: string, options: FetchPostOptions): Promise<unknown> {
   }
   try {
     return await response.json();
-  } catch {
-    throw new FetchPostError(`${new URL(url).host} didn't answer with JSON`);
+  } catch (error) {
+    throw new FetchPostError(`${new URL(url).host} didn't answer with JSON`, { cause: error });
   }
 }
 
@@ -377,7 +377,7 @@ const cache = new Map<string, Promise<FetchedPost>>();
 /**
  * Fetches a public post from X (through api.fxtwitter.com), Bluesky (public.api.bsky.app), or a Mastodon server, by its
  * address. A Mastodon server outside the default allowlist requires a host-provided `request`. Default requests are
- * cached per process, except for failures and requests with a caller-supplied signal.
+ * cached per process. Timeouts stay cached for 30 seconds. Other failures and requests with a caller-supplied signal are never cached.
  */
 export function fetchPost(address: string, options: FetchPostOptions = {}): Promise<FetchedPost> {
   let url: URL;
