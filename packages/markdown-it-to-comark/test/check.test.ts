@@ -102,6 +102,25 @@ describe("check", () => {
     expect(content?.line).toBe(2);
   });
 
+  it("skips the folders VitePress and VuePress generate, and still reads their config and theme", async () => {
+    const setup =
+      'import mark from "markdown-it-mark";\nexport default { markdown: { config: (md) => md.use(mark) } };\n';
+    const root = project({
+      "package.json": "{}",
+      "docs/.vitepress/config.ts": setup,
+      "docs/.vitepress/theme/index.ts": setup,
+      "docs/.vitepress/cache/deps/chunk.js": setup,
+      "docs/.vitepress/.temp/app.js": setup,
+      "docs/.vuepress/.cache/app.js": setup,
+      "docs/.vuepress/.temp/app.js": setup,
+    });
+    const files = new Set((await check(root)).map((finding) => finding.file));
+    expect([...files].sort()).toEqual([
+      "docs/.vitepress/config.ts",
+      "docs/.vitepress/theme/index.ts",
+    ]);
+  });
+
   it("follows an aliased import to the function it names", async () => {
     const root = project({
       "package.json": "{}",

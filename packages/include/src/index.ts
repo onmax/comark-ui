@@ -32,12 +32,20 @@ export type IncludeMeta = {
 
 type Issue = { rule: `comark/include/${string}`; message: string };
 
+type Loaded = { text: string | undefined } | { error: unknown };
+
 interface Run {
   read: IncludeReader;
   depth: number;
   includes: Set<string>;
   issues: Issue[];
+  /** Each file's read, started once per parse and shared by every include of it. */
+  files: Map<string, Promise<Loaded>>;
+  limit: <T>(task: () => Promise<T>) => Promise<T>;
 }
+
+/** How many files one parse reads at once, so a page with hundreds of includes doesn't open hundreds of connections. */
+const READS_AT_ONCE = 8;
 
 const LINE = /^([ \t]*):include\{(.*)\}\s*$/;
 const ATTRIBUTE = /([^\s=]+)(?:=(?:"([^"]*)"|'([^']*)'|(\S+)))?/g;
@@ -147,6 +155,39 @@ function region(lines: string[], name: string) {
   return "unclosed";
 }
 
+function limiter(total: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    while (running >= total) await new Promise<void>((wake) => waiting.push(wake));
+    running++;
+    try {
+      return await task();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  };
+}
+
+function load(path: string, run: Run) {
+  let loaded = run.files.get(path);
+  if (!loaded) {
+    loaded = run.limit(async (): Promise<Loaded> => {
+      try {
+        return { text: await run.read(path) };
+      } catch (error) {
+        return { error };
+      }
+    });
+    run.files.set(path, loaded);
+  }
+  return loaded;
+}
+
+/** An include's own findings, merged into its parent's in document order once it's done, as if they ran one by one. */
+const branch = (run: Run): Run => ({ ...run, includes: new Set(), issues: [] });
+
 const trimBlankLines = (text: string) => text.replace(/^(?:[ \t]*\n)+/, "").replace(/\s+$/, "");
 
 async function include(source: string, folder: string, chain: string[], run: Run) {
@@ -195,16 +236,16 @@ async function include(source: string, folder: string, chain: string[], run: Run
     );
 
   run.includes.add(path);
-  let text: string | undefined;
-  try {
-    text = await run.read(path);
-  } catch (error) {
-    if (error instanceof OutsideRoot) return fail("comark/include/path-outside-root", leaves);
+  const loaded = await load(path, run);
+  if ("error" in loaded) {
+    if (loaded.error instanceof OutsideRoot)
+      return fail("comark/include/path-outside-root", leaves);
     return fail(
       "comark/include/read-failed",
-      `${name}: reading "${path}" failed: ${errorText(error)}. Check the file or the \`read\` option.`,
+      `${name}: reading "${path}" failed: ${errorText(loaded.error)}. Check the file or the \`read\` option.`,
     );
   }
+  const { text } = loaded;
   if (text === undefined)
     return fail(
       "comark/include/file-not-found",
@@ -276,18 +317,29 @@ async function include(source: string, folder: string, chain: string[], run: Run
 async function expand(markdown: string, folder: string, chain: string[], run: Run) {
   const lines = markdown.split("\n");
   const outside = outsideCode(lines);
+  // Every include of this text starts at once, so its files read side by side; the results are merged in line order.
+  const matches = lines.map((line, index) => (outside[index] ? LINE.exec(line) : null));
+  const pasted = await Promise.all(
+    matches.map(async (match) => {
+      if (!match) return undefined;
+      const own = branch(run);
+      return { text: await include(match[2] ?? "", folder, chain, own), own };
+    }),
+  );
   const out: string[] = [];
   for (const [index, line] of lines.entries()) {
-    const match = outside[index] ? LINE.exec(line) : null;
-    if (!match) {
+    const match = matches[index];
+    const result = pasted[index];
+    if (!match || !result) {
       out.push(line);
       continue;
     }
-    const [, indent = "", source = ""] = match;
-    const pasted = await include(source, folder, chain, run);
-    if (!pasted) continue;
-    if (!indent) out.push(pasted);
-    else for (const part of pasted.split("\n")) out.push(part && indent + part);
+    for (const path of result.own.includes) run.includes.add(path);
+    run.issues.push(...result.own.issues);
+    if (!result.text) continue;
+    const indent = match[1] ?? "";
+    if (!indent) out.push(result.text);
+    else for (const part of result.text.split("\n")) out.push(part && indent + part);
   }
   return out.join("\n");
 }
@@ -335,6 +387,8 @@ export default defineComarkPlugin<IncludeOptions, IncludeMeta>((options = {}) =>
     depth: options.depth ?? 8,
     includes: new Set(),
     issues: [],
+    files: new Map(),
+    limit: limiter(READS_AT_ONCE),
   });
   return {
     name: "comark-include",
@@ -348,6 +402,7 @@ export default defineComarkPlugin<IncludeOptions, IncludeMeta>((options = {}) =>
           message: `include: \`base\` "${options.base ?? ""}" leaves the root. Set it to the document's folder under \`root\`.`,
         });
       state.markdown = await expand(state.markdown.replace(/\r\n?/g, "\n"), base ?? "", [], run);
+      run.files.clear();
     },
     post(state) {
       const run = runs.get(state) ?? fresh();
