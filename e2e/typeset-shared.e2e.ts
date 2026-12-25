@@ -72,6 +72,36 @@ const sheets = (page: Page, shadow = false) =>
     };
   }, shadow);
 
+// A server render of three documents in the page, then the framework hydrating it. `read` is taken before and after.
+async function hydrate<T>(
+  page: Page,
+  framework: Framework,
+  css = "",
+  read: () => Promise<T> = async () => undefined as T,
+) {
+  const entry = fileURLToPath(
+    new URL(`../packages/ui/test/typeset-frameworks/hydrate/${framework}.ts`, import.meta.url),
+  );
+  const html = await serverRender(framework, "", entry);
+  await fixture(page, `<div id="host">${html}</div>`, `main{width:600px;margin:auto}${css}`);
+  await expect(page.locator("h1")).toHaveCount(3);
+  expect((await sheets(page)).withCss).toBe(3);
+  const before = await read();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (/Hydration (failed|\w+ mismatch)|hydration_mismatch|did not match/.test(message.text()))
+      errors.push(message.text());
+  });
+  await page.addScriptTag({ content: await clientBundle(framework, entry) });
+  await page.evaluate(() =>
+    (window as unknown as Bundle).fixture.hydrate(document.getElementById("host")!),
+  );
+  await expect.poll(async () => (await sheets(page)).withCss).toBe(0);
+  const after = await read();
+  return { errors, before, after };
+}
+
 for (const framework of frameworks) {
   test.describe(framework, () => {
     test("many documents share one stylesheet and stay styled", async ({ page }) => {
@@ -97,6 +127,34 @@ for (const framework of frameworks) {
       expect(await sheets(page)).toMatchObject({ adopted: 1, styles: 2 });
     });
 
+    test("a reply that streams in keeps its styles out of the DOM", async ({ page }) => {
+      await open(page, framework, [document_(0), document_(1)]);
+      await expect(page.locator("h1")).toHaveCount(2);
+      const writes = await page.evaluate(() => {
+        const seen: number[] = [];
+        const observer = new MutationObserver((records) => seen.push(records.length));
+        for (const style of document.querySelectorAll("style[data-comark-typeset]"))
+          observer.observe(style, { childList: true, characterData: true, subtree: true });
+        (window as unknown as { writes: number[] }).writes = seen;
+        return seen;
+      });
+      expect(writes).toEqual([]);
+      for (const text of ["# Streamed", "# Streamed in", "# Streamed in pieces\n\nAnd a paragraph"])
+        await page.evaluate(
+          (markdown) => (window as unknown as Bundle).handle.update(1, markdown),
+          text,
+        );
+      await expect(page.getByRole("heading", { name: "Streamed in pieces" })).toHaveCSS(
+        "font-size",
+        "28px",
+      );
+      // Nothing wrote a style back: a re-render that does would bring the 28 kB CSS with it, once per chunk.
+      expect(await page.evaluate(() => (window as unknown as { writes: number[] }).writes)).toEqual(
+        [],
+      );
+      expect(await sheets(page)).toMatchObject({ adopted: 1, styles: 2, withCss: 0 });
+    });
+
     test("a document without typeset stays plain beside styled ones", async ({ page }) => {
       await open(page, framework, [
         document_(0),
@@ -112,28 +170,37 @@ for (const framework of frameworks) {
     test("a server render hydrates without a mismatch and then shares the sheet", async ({
       page,
     }) => {
-      const entry = fileURLToPath(
-        new URL(`../packages/ui/test/typeset-frameworks/hydrate/${framework}.ts`, import.meta.url),
-      );
-      const html = await serverRender(framework, "", entry);
-      // Styled before any script runs.
-      await fixture(page, `<div id="host">${html}</div>`);
+      const { errors } = await hydrate(page, framework);
+      expect(await sheets(page)).toMatchObject({ adopted: 1, page: 1, styles: 3, withCss: 0 });
       await expect(page.locator("h1").first()).toHaveCSS("font-size", "28px");
-      expect((await sheets(page)).withCss).toBe(3);
-      const problems: string[] = [];
-      page.on("pageerror", (error) => problems.push(error.message));
-      page.on("console", (message) => {
-        if (/Hydration (failed|\w+ mismatch)|hydration_mismatch|did not match/.test(message.text()))
-          problems.push(message.text());
-      });
-      await page.addScriptTag({ content: await clientBundle(framework, entry) });
-      await page.evaluate(() =>
-        (window as unknown as Bundle).fixture.hydrate(document.getElementById("host")!),
-      );
-      await expect.poll(async () => (await sheets(page)).withCss).toBe(0);
-      expect(await sheets(page)).toMatchObject({ adopted: 1, page: 1, styles: 3 });
-      await expect(page.locator("h1").first()).toHaveCSS("font-size", "28px");
-      expect(problems).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    test("a page with its own cascade layers is styled the same before and after the move", async ({
+      page,
+    }) => {
+      const css = `@layer theme, base, components, utilities;
+        @layer base { h1 { font-size: 40px; color: rgb(10, 20, 30); margin-block-start: 3px } p { line-height: 2 } }
+        @layer utilities { h1 { font-weight: 300 } }
+        h2 { color: rgb(1, 2, 3) }`;
+      const read = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll("h1, p")].map((element) => {
+            const style = getComputedStyle(element);
+            return [
+              element.localName,
+              style.fontSize,
+              style.color,
+              style.fontWeight,
+              style.lineHeight,
+              style.marginBlockStart,
+            ].join(" ");
+          }),
+        );
+      const { before, after, errors } = await hydrate(page, framework, css, read);
+      expect(after).toEqual(before);
+      expect(before).toHaveLength(6);
+      expect(errors).toEqual([]);
     });
 
     test("a shadow root gets the sheet, not the page", async ({ page }) => {

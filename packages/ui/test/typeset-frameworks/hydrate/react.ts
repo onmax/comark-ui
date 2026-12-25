@@ -1,6 +1,6 @@
 import { MarkdownDocument } from "@comark/react";
 import { parseMarkdown } from "comark";
-import { createElement } from "react";
+import { createElement, StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import { typeset } from "../../../src/typeset.ts";
@@ -16,5 +16,8 @@ const make = async () => {
 };
 export const render = async () => renderToString(createElement("div", null, ...(await make())()));
 export const hydrate = async (host: HTMLElement) => {
-  hydrateRoot(host, createElement("div", null, ...(await make())()));
+  hydrateRoot(
+    host,
+    createElement(StrictMode, null, createElement("div", null, ...(await make())())),
+  );
 };

@@ -12,6 +12,7 @@ const claims = new WeakMap<Element, number>();
  */
 export function shareTypeset(style: HTMLStyleElement): () => void {
   const parent = style.parentElement;
+  // SAFETY: a mounted style is connected, so its root node is the document or a shadow root.
   const root = style.getRootNode() as Document | ShadowRoot;
   const view = style.ownerDocument.defaultView;
   if (!parent || !view || !root.adoptedStyleSheets) return () => {};
