@@ -85,6 +85,7 @@ export default definePackage({
     "src/client.ts",
     "src/editor.ts",
     "src/editor-props.ts",
+    "src/editor-react.ts",
     "src/editor-vue.ts",
     "src/framework.ts",
     "src/highlighter.ts",

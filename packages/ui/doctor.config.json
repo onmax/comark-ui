@@ -10,6 +10,11 @@
       "ruleId": "vue/lifecycle/require-cleanup",
       "file": "src/script.ts",
       "reason": "script.ts is not a Vue component. start() returns a stop function that aborts every listener, and the Mermaid components call it on unmount."
+    },
+    {
+      "ruleId": "vue/lifecycle/require-cleanup",
+      "file": "src/editor/component-model.ts",
+      "reason": "component-model.ts is not a Vue component. PropsPanel.mount() returns a function that aborts its listeners, and the Vue, React, and Svelte views call it on unmount."
     }
   ]
 }

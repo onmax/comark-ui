@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
   setContent: vi.fn(),
 }));
 
-vi.mock("../src/editor.ts", () => ({
-  ComarkKit: { configure: () => ({}) },
+vi.mock("../src/editor/kit.ts", () => ({ ComarkKit: { configure: () => ({}) } }));
+vi.mock("../src/editor/markdown.ts", () => ({
   checkMarkdown: async () => ({ editable: true }),
   fromMarkdown: async (source: string) => ({ doc: { source }, frontmatter: { status: source } }),
   toMarkdown: mocks.serialize,

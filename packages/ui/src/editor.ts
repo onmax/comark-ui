@@ -40,3 +40,20 @@ export {
 } from "./editor/upload.ts";
 export { createEditorCodec, type EditorCodec, type EditorCodecOptions } from "./editor/codec.ts";
 export { CodeHighlight, codeHighlightKey, type CodeHighlightOptions } from "./editor/highlight.ts";
+export { bindEditor, type EditorBinding, type EditorBindingOptions } from "./editor/binding.ts";
+export {
+  CHROME,
+  componentViewCss,
+  PropsPanel,
+  stopEvent,
+  type AddModel,
+  type ComponentField,
+  type ComponentInfo,
+  type ComponentProp,
+  type ComponentViewOptions,
+  type FieldControl,
+  type FieldModel,
+  type PanelHost,
+  type PanelModel,
+  type RawModel,
+} from "./editor/component-model.ts";

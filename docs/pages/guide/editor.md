@@ -1,8 +1,8 @@
 ---
 title: Editor
-description: Edit Comark Markdown with Tiptap, bind it to Vue, and share the document through a collaboration codec.
+description: Edit Comark Markdown with Tiptap, bind it to Vue, React, or Svelte, and share the document through a collaboration codec.
 keywords: WYSIWYG, rich text, ProseMirror
-tagline: A Tiptap editor for Comark Markdown, with Vue bindings, file uploads, and a codec for collaborative rooms.
+tagline: A Tiptap editor for Comark Markdown, with Vue, React, and Svelte bindings, file uploads, and a codec for collaborative rooms.
 ---
 
 Use `comark-ui/editor` to edit Comark documents and save them back to Markdown. [Open the editor playground](/play/editor) to edit Markdown and rich text side by side, or use the [Markdown playground](/play) to preview the rendered plugins.
@@ -17,7 +17,7 @@ Install comark-ui and the editor's Tiptap peer dependencies:
 pnpm add comark comark-ui @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/extension-list @tiptap/extension-image @tiptap/extension-table
 ```
 
-For the Vue binding, also install `vue` and `@tiptap/vue-3`.
+For the Vue binding, also install `vue` and `@tiptap/vue-3`. For React, install `react` and `@tiptap/react`. For Svelte 5, install `svelte`: it uses Tiptap's core editor.
 
 ### Bind a Vue component
 
@@ -64,9 +64,39 @@ function bold() {
 
 Call it inside a Vue setup scope. It destroys the editor when the scope ends. Edits update the Markdown ref, and changing the ref reloads the document.
 
+### Bind a React component
+
+`comark-ui/editor/react` has the same pieces. `ComarkEditor` takes the Markdown as `markdown` and calls `onChange` with each edit, and `useComarkEditor(markdown, { onChange })` returns `{ editor, editable, frontmatter }`. Keep the string in state and pass it back, as with any controlled input. The editor skips a value it wrote itself, so the caret stays where it is, and reloads on any other change. It works in StrictMode and renders nothing on the server.
+
+```tsx
+import { useState } from "react";
+import { ComarkEditor } from "comark-ui/editor/react";
+
+export function Notes() {
+  const [markdown, setMarkdown] = useState("# Release notes\n");
+  return <ComarkEditor markdown={markdown} onChange={setMarkdown} />;
+}
+```
+
+### Bind a Svelte component
+
+`comark-ui/editor/svelte` binds `value` with `bind:value`. `createComarkEditor(() => markdown, { onChange })` is the same for your own markup: it returns `editor`, `editable`, and `frontmatter` as getters, and `use:editorContent={editor}` shows the editor in an element.
+
+```svelte
+<script>
+  import { ComarkEditor } from "comark-ui/editor/svelte";
+
+  let value = $state("# Release notes\n");
+</script>
+
+<ComarkEditor bind:value />
+```
+
+Call `createComarkEditor` while a component initializes. The editor appears after the first render, and never on the server.
+
 ## Components
 
-The Vue bindings draw every block and inline component with a shared view. A block shows its name and props in a bar above its content, and an inline component a tag after its text. Slots stay editable in place under their `#name`.
+The Vue, React, and Svelte bindings draw every block and inline component with a shared view. A block shows its name and props in a bar above its content, and an inline component a tag after its text. Slots stay editable in place under their `#name`.
 
 Click the props in the bar, or the tag, to open the props panel. It edits the component's props through Tiptap transactions on the node, so the schema and the Markdown the codec writes don't change, and the view works in a collaborative room.
 
@@ -145,9 +175,11 @@ useComarkEditor(markdown, {
 
 `ComarkEditor` takes `components` as a prop and `field` as a slot: `<template #field="field">`. Pass `components: false` to draw components as bare elements.
 
+In React, `field` returns a `ReactNode` and `ComarkEditor` takes it as a prop. In Svelte it returns a component that takes the field as its `field` prop: `field={(field) => field.prop.type === "image" ? MediaPicker : undefined}`.
+
 ### Use the view in your own editor
 
-`componentView(options)` from `comark-ui/editor/vue` returns the Tiptap node view, with the same `components` and `field`. Pass it to `ComarkKit`, or to a collaboration codec's `kit`, in the browser only:
+`componentView(options)` from `comark-ui/editor/vue`, `/react`, or `/svelte` returns the Tiptap node view, with the same `components` and `field`. Pass it to `ComarkKit`, or to a collaboration codec's `kit`, in the browser only:
 
 ```ts
 import { createEditorCodec } from "comark-ui/editor";
@@ -156,7 +188,7 @@ import { componentView } from "comark-ui/editor/vue";
 const codec = createEditorCodec({ kit: { componentView: componentView({ components }) } });
 ```
 
-The server's codec leaves it out and builds the same schema. Mount the editor with `EditorContent` from `@tiptap/vue-3`, since Tiptap draws a Vue node view only there. The view adds its styles to the page with the first component, on the `--comark-*` [theme tokens](/guide/theming), in light and dark. Its classes start with `cev-`.
+The server's codec leaves it out and builds the same schema. Mount the editor with `EditorContent` from `@tiptap/vue-3`, since Tiptap draws a Vue node view only there. In React, use `EditorContent` from `@tiptap/react`. In Svelte, use `use:editorContent`. The view adds its styles to the page with the first component, on the `--comark-*` [theme tokens](/guide/theming), in light and dark. Its classes start with `cev-`.
 
 ## Markdown conversion
 
@@ -355,7 +387,7 @@ A host that stores frontmatter apart, such as ViteHub Content, needs no `split()
 
 Build a room's [Properties](/properties) rows from its fields with `rowsOf(fields, options)` from comark-properties. They stay read-only, since the editor doesn't edit fields yet.
 
-## Vue options
+## Options
 
 | Option | Used by | Description |
 | --- | --- | --- |
@@ -365,7 +397,9 @@ Build a room's [Properties](/properties) rows from its fields with `rowsOf(field
 | `kit` | Composable | `ComarkKitOptions`, including StarterKit configuration and a `componentView` that replaces the view. |
 | `components` | Component and composable | A `ComponentInfo` per component name, for the [component view](#components), or `false` to draw components as bare elements. Read once, when the editor is created. |
 | `field` | Composable | Draws a typed prop's field. `ComarkEditor` takes it as the `#field` slot. |
-| `modelValue` | Component | The Markdown string, bound with `v-model`. Changes emit `update:modelValue`. |
+| `modelValue` | Vue component | The Markdown string, bound with `v-model`. Changes emit `update:modelValue`. |
+| `markdown`, `onChange` | React | The Markdown string, and a callback with each edit. |
+| `value` | Svelte component | The Markdown string, bound with `bind:value`. |
 | `properties` | Component | `PropertiesOptions` for the read-only rows above the text, or `false` to hide them. Default `true`. |
 
 ## Next steps
