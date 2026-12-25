@@ -292,20 +292,38 @@ describe("comark-zoom hung hosts", () => {
     vi.useRealTimers();
   });
 
-  it("asks a host that timed out once in 30 seconds, then again", async () => {
+  const connect = (code: string) =>
+    new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+  it.each([
+    ["the signal", new DOMException("Timed out", "TimeoutError")],
+    ["undici's connect timeout", connect("UND_ERR_CONNECT_TIMEOUT")],
+    ["undici's headers timeout", connect("UND_ERR_HEADERS_TIMEOUT")],
+    ["the system", connect("ETIMEDOUT")],
+  ])("asks a host that timed out by %s once in 30 seconds, then again", async (name, failure) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const fetch = vi
       .fn()
-      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockRejectedValueOnce(failure)
       .mockImplementation(async () => new Response(png));
     vi.stubGlobal("fetch", fetch);
-    const src = "https://example.com/hung.png";
+    const src = `https://example.com/hung-${name.replaceAll(/\W/g, "")}.png`;
     expect(await measure(src, { remote: true })).toBeUndefined();
     expect(await measure(src, { remote: true })).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
     expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries again at once after a dropped connection", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(connect("ECONNRESET"))
+      .mockImplementation(async () => new Response(png));
+    vi.stubGlobal("fetch", fetch);
+    const src = "https://example.com/reset.png";
+    expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
   });
 });
 

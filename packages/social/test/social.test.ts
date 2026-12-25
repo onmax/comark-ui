@@ -519,6 +519,23 @@ describe("fetch", () => {
     expect(requests).toEqual([api, api, avatar, avatar]);
   });
 
+  it("remembers a post host that timed out in the connection for 30 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi.fn(async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const post = "https://x.com/ada/status/933";
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps non-allowlisted status and image destinations off the default transport", async () => {
     await expect(fetchPost("https://mastodon.example/@ada/123")).rejects.toThrow(
       "require a host-provided request transport",
