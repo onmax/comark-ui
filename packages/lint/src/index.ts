@@ -871,7 +871,7 @@ function idsOf(parsed: Parsed): Set<string> | undefined {
 // found in the source and aren't checked. A web URL is matched in prose too, since Comark links a bare one.
 function linksOf(elements: readonly ElementNode[], source: Source): Link[] {
   const written: { key: string; value: string; attribute: boolean; forms: string[] }[] = [];
-  const wanted = { web: [] as string[], other: [] as string[] };
+  const wanted: { web: string[]; other: string[] } = { web: [], other: [] };
   for (const [tag, attributes] of elements)
     for (const key of ["href", "src"]) {
       const value = rawText(
