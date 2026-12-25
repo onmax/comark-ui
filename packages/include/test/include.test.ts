@@ -319,4 +319,136 @@ describe("comark-include", () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+
+  describe("reads", () => {
+    // A reader the test controls: it records each call and answers only when told to.
+    const controlled = (entries: Record<string, string | Error | undefined>) => {
+      const calls: string[] = [];
+      const pending = new Map<string, () => void>();
+      let running = 0;
+      let peak = 0;
+      const read: IncludeOptions["read"] = (path) => {
+        calls.push(path);
+        peak = Math.max(peak, ++running);
+        return new Promise((resolve, reject) =>
+          pending.set(path, () => {
+            running--;
+            pending.delete(path);
+            const entry = entries[path];
+            if (entry instanceof Error) reject(entry);
+            else resolve(entry);
+          }),
+        );
+      };
+      // Everything that can run without an answer has run once the event loop turns.
+      const settle = () => new Promise((resolve) => setImmediate(resolve));
+      return { calls, pending, read, settle, peak: () => peak };
+    };
+
+    it("reads each file once per parse, whatever its spelling or how many times it's quoted", async () => {
+      const { calls, pending, read, settle } = controlled({ "a/b.ts": "one\ntwo\nthree" });
+      const markdown = [
+        ':include{src="a/b.ts" lines="1:1"}',
+        ':include{src="./a/b.ts" lines="2:2"}',
+        ':include{src="a\\b.ts" lines="3:3"}',
+        ':include{src="/a/b.ts" lines="1:3"}',
+      ].join("\n\n");
+      const done = parse(markdown, { read });
+      await settle();
+      expect([...pending.keys()]).toEqual(["a/b.ts"]);
+      pending.get("a/b.ts")?.();
+      const { meta } = await done;
+      expect(calls).toEqual(["a/b.ts"]);
+      expect(meta.includes).toEqual(["a/b.ts"]);
+      expect(meta.issues).toEqual([]);
+      // A second parse reads again, since the file may have changed.
+      const again = parse(markdown, { read });
+      await settle();
+      pending.get("a/b.ts")?.();
+      await again;
+      expect(calls).toEqual(["a/b.ts", "a/b.ts"]);
+    });
+
+    it("starts distinct files together, up to eight at a time, and pastes them in document order", async () => {
+      const entries = Object.fromEntries(
+        Array.from({ length: 20 }, (_, index) => [`p${index}.md`, `Part ${index}`]),
+      );
+      const { calls, pending, read, settle, peak } = controlled(entries);
+      const markdown = Object.keys(entries)
+        .map((path) => `:include{src="${path}"}`)
+        .join("\n\n");
+      const done = render(markdown, { read });
+      await settle();
+      expect(calls).toHaveLength(8);
+      // Answering the last one first doesn't change the order they're pasted in.
+      for (let guard = 0; pending.size && guard < 100; guard++) {
+        pending.get([...pending.keys()].at(-1) ?? "")?.();
+        await settle();
+      }
+      expect(await done).toBe(
+        Array.from({ length: 20 }, (_, index) => `<p>Part ${index}</p>`).join("\n"),
+      );
+      expect(calls).toHaveLength(20);
+      expect(peak()).toBe(8);
+    });
+
+    it("keeps issues, files, and output in document order when reads finish out of order", async () => {
+      const { calls, pending, read, settle } = controlled({
+        "a.md": 'A\n\n:include{src="c.md"}\n\n:include{src="gone.md"}',
+        "b.md": new Error("EACCES: denied"),
+        "c.md": 'C\n\n:include{src="a.md"}',
+        "d.ts": "const d = 1",
+        "gone.md": undefined,
+      });
+      const markdown = [
+        ':include{src="a.md"}',
+        ':include{src="b.md"}',
+        ':include{src="d.ts" lines="1:9"}',
+        ':include{src="a.md" lines="x"}',
+        ':include{src="c.md"}',
+      ].join("\n\n");
+      const done = parse(markdown, { read });
+      for (let guard = 0; guard < 100; guard++) {
+        await settle();
+        const last = [...pending.keys()].at(-1);
+        if (!last) break;
+        pending.get(last)?.();
+      }
+      const { meta } = await done;
+      // Each file is read once, however many includes reach it.
+      expect([...calls].sort()).toEqual(["a.md", "b.md", "c.md", "d.ts", "gone.md"]);
+      expect(meta.includes).toEqual(["a.md", "c.md", "gone.md", "b.md", "d.ts"]);
+      const missing =
+        'include "gone.md": file not found. It resolved to "gone.md" under the root; check the path or base.';
+      expect(meta.issues).toEqual([
+        'include "a.md": a.md includes itself (a.md -> c.md -> a.md). Remove one of the includes.',
+        missing,
+        'include "b.md": reading "b.md" failed: EACCES: denied. Check the file or the `read` option.',
+        'include "d.ts": lines="1:9" runs past the end of d.ts, which has 1 lines. End the range at 1 or earlier.',
+        'include "a.md": lines="x" isn\'t a range; write lines="10:24", 1-based and inclusive.',
+        'include "c.md": c.md includes itself (c.md -> a.md -> c.md). Remove one of the includes.',
+        missing,
+      ]);
+    });
+
+    it("doesn't read a file whose include is invalid, cyclic, or too deep", async () => {
+      const { calls, pending, read, settle } = controlled({
+        "a.md": ':include{src="a.md"}',
+        "b.md": "B",
+      });
+      const done = parse(
+        [
+          ':include{src="a.md"}',
+          ':include{src="b.md" lines="1:1" region="x"}',
+          ':include{src="https://x.test/b.md"}',
+          ':include{src="../b.md"}',
+        ].join("\n\n"),
+        { read },
+      );
+      await settle();
+      pending.get("a.md")?.();
+      await done;
+      expect(calls).toEqual(["a.md"]);
+    });
+  });
 });
