@@ -1,7 +1,11 @@
 import { createHtmlRenderer } from "@comark/html";
+import { createMarkdownParser, defineComarkPlugin } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import { createLazyHighlighter, type Loader } from "../src/highlighter.ts";
 import html from "../src/html.ts";
+import type { AnyPlugin } from "../src/index.ts";
+import { plugins } from "../src/renderer-plugins.ts";
+import shikiPlugin, { type ShikiHighlighter, type ShikiOptions } from "../src/shiki.ts";
 
 const offline = { chips: { download: false }, icon: { fetch: false as const } };
 const fence = (language: string, body: string) => `\`\`\`${language}\n${body}\n\`\`\``;
@@ -120,5 +124,276 @@ describe("createLazyHighlighter", () => {
     expect(plain).not.toContain('class="shiki"');
     fail = false;
     expect(await render(fence("json", '{ "a": 1 }'))).toContain('class="shiki"');
+  });
+});
+
+describe("highlighting a fence that grows", () => {
+  const grammars = {
+    typescript: () => import("shiki/langs/typescript.mjs"),
+    python: () => import("shiki/langs/python.mjs"),
+    html: () => import("shiki/langs/html.mjs"),
+    markdown: () => import("shiki/langs/markdown.mjs"),
+    vue: () => import("shiki/langs/vue.mjs"),
+    svelte: () => import("shiki/langs/svelte.mjs"),
+    json: () => import("shiki/langs/json.mjs"),
+  };
+  const sources: Record<string, string> = {
+    typescript: [
+      "/* a block comment",
+      "   over lines */",
+      "const name = `template ${1 + 2}",
+      "  over ${`nested ${name}`} lines`;",
+      "export function f<T>(x: T): T {",
+      "  // done",
+      "  return x;",
+      "}",
+    ].join("\n"),
+    python: [
+      "def f(x):",
+      '    """Docstring',
+      "    over lines.",
+      '    """',
+      '    s = f"a{x}b"',
+      "    return s",
+    ].join("\n"),
+    html: [
+      "<!doctype html>",
+      "<style>",
+      "  p { color: red; }",
+      "</style>",
+      '<p class="a">Hi</p>',
+      "<script>",
+      "  const a = `x`;",
+      "  /* c */",
+      "</script>",
+    ].join("\n"),
+    markdown: [
+      "# Title",
+      "",
+      "```ts",
+      "const a = 1;",
+      "```",
+      "",
+      "- item **bold**",
+      "> quote",
+    ].join("\n"),
+    vue: [
+      '<script setup lang="ts">',
+      "const count = ref(0);",
+      "</script>",
+      "",
+      "<template>",
+      '  <button @click="count++">{{ count }}</button>',
+      "</template>",
+      "<style scoped>",
+      "button { color: red; }",
+      "</style>",
+    ].join("\n"),
+    svelte: [
+      "<script>",
+      "  let count = 0;",
+      "</script>",
+      "",
+      "<button on:click={() => count++}>{count}</button>",
+      "<style>",
+      "  button { color: red; }",
+      "</style>",
+    ].join("\n"),
+    json: `[${Array.from({ length: 100 }, (_, i) => `"v${i}"`).join(", ")}]\n{ "a": 1 }`,
+  };
+  // Markdown's parser turns these line endings into `\n` first, so only a tree from elsewhere has them.
+  const crlf = "const a = 1;\r\n/* c\r\n d */\r\nconst b = `t\r\n${a}`;\r\n\r\nlet c;\rlet d;\r\n";
+
+  const lazy = (dark: boolean) =>
+    createLazyHighlighter({ languages: grammars, themes: dark ? themes : { light: themes.light } });
+  /** Highlights every call from the start: it has no grammar state, and each call gets a new object to remember. */
+  const whole = (shiki: ReturnType<typeof lazy>): ShikiOptions => ({
+    themes: shiki.themes,
+    highlighter: async (language) => {
+      const core = await shiki.highlighter(language);
+      return (
+        core && {
+          codeToTokens: (code, options) => ({ tokens: core.codeToTokens(code, options).tokens }),
+        }
+      );
+    },
+  });
+  const counting = (shiki: ReturnType<typeof lazy>) => {
+    const calls = { count: 0, characters: 0 };
+    const wrapped = new WeakMap<object, ShikiHighlighter>();
+    const options: ShikiOptions = {
+      themes: shiki.themes,
+      highlighter: async (language) => {
+        const core = await shiki.highlighter(language);
+        if (core && !wrapped.has(core)) {
+          wrapped.set(core, {
+            ...core,
+            codeToTokens(code, options) {
+              calls.count++;
+              calls.characters += code.length;
+              return core.codeToTokens(code, options);
+            },
+          });
+        }
+        return core && wrapped.get(core);
+      },
+    };
+    return { calls, options };
+  };
+
+  for (const dark of [false, true]) {
+    it(`gives each step of a streamed fence the tokens of a whole highlight, ${dark ? "dark and light" : "light"}`, async () => {
+      const streamed = lazy(dark);
+      const render = createHtmlRenderer(html({ ...offline, shiki: streamed }));
+      const reference = createHtmlRenderer(html({ ...offline, shiki: whole(lazy(dark)) }));
+      for (const [language, source] of Object.entries(sources)) {
+        for (let end = 0; end <= source.length + 13; end += 13) {
+          const markdown = fence(language, source.slice(0, end));
+          expect(await render(markdown), `${language} ${end}`).toBe(await reference(markdown));
+        }
+      }
+    }, 120_000);
+
+    it(`keeps every line ending of a tree it is given, ${dark ? "dark and light" : "light"}`, async () => {
+      const shiki = lazy(dark);
+      const incremental = shikiPlugin(shiki);
+      const reference = shikiPlugin(whole(lazy(dark)));
+      const draw = async (plugin: typeof incremental, code: string) => {
+        const tree = { nodes: [["pre", { language: "typescript" }, ["code", {}, code]]], meta: {} };
+        // SAFETY: the plugin reads only the tree.
+        await plugin.post!({ tree } as never);
+        return JSON.stringify(tree.nodes);
+      };
+      for (let end = 0; end <= crlf.length; end++) {
+        const code = crlf.slice(0, end);
+        expect(await draw(incremental, code), JSON.stringify(code)).toBe(
+          await draw(reference, code),
+        );
+      }
+    }, 120_000);
+  }
+
+  it("tokenizes a streamed fence's new lines, not the whole fence again", async () => {
+    const shiki = lazy(true);
+    const { calls, options } = counting(shiki);
+    const render = createHtmlRenderer(html({ ...offline, shiki: options }));
+    const lines = Array.from(
+      { length: 60 },
+      (_, i) => `  const value${i} = compute(${i}, "text");`,
+    );
+    for (let n = 1; n <= lines.length; n++)
+      await render(fence("typescript", lines.slice(0, n).join("\n")));
+    const size = lines.join("\n").length;
+    expect(calls.characters).toBeLessThan(size * 3);
+
+    const before = calls.count;
+    await render(fence("typescript", lines.join("\n")));
+    expect(calls.count).toBe(before);
+  }, 60_000);
+});
+
+describe("remembering highlighted fences", () => {
+  const themes = { light: "light", dark: "dark" };
+  /** A highlighter that colors nothing and counts, with no grammar state. */
+  const stub = (loaded?: string[]) => {
+    const calls: string[] = [];
+    const shiki: ShikiHighlighter = {
+      codeToTokens(code, options) {
+        calls.push(code);
+        // A frozen token fails the test if a plugin writes to what the highlighter returned.
+        return {
+          tokens: code
+            .split("\n")
+            .map((line) => [Object.freeze({ content: `${options.lang}:${line}` })]),
+        };
+      },
+      ...(loaded && { getLoadedLanguages: () => loaded }),
+    };
+    return { calls, shiki, options: { themes, highlighter: () => shiki } satisfies ShikiOptions };
+  };
+  const parse = (options: ShikiOptions, ...later: AnyPlugin[]) =>
+    createMarkdownParser({ plugins: [...plugins({ ...offline, shiki: options }), ...later] });
+
+  it("highlights an unchanged fence once, however many times the document is parsed", async () => {
+    const { calls, options } = stub();
+    const run = parse(options);
+    const markdown = [
+      fence("ts", "const a = 1"),
+      fence("ts", "const b = 2"),
+      fence("python", "a = 1"),
+    ].join("\n\n");
+    const first = JSON.stringify((await run(markdown)).nodes);
+    expect(calls).toHaveLength(3);
+    expect(JSON.stringify((await run(markdown)).nodes)).toBe(first);
+    expect(calls).toHaveLength(3);
+    // The same text in another language or in other themes is another highlight.
+    await parse({ ...options, themes: { light: "light" } })(markdown);
+    expect(calls).toHaveLength(6);
+  });
+
+  it("keeps at most 256 fences and 200,000 characters", async () => {
+    const { calls, options } = stub();
+    const run = parse(options);
+    const many = Array.from({ length: 300 }, (_, i) => fence("ts", `const a = ${i}`));
+    for (const markdown of many) await run(markdown);
+    expect(calls).toHaveLength(300);
+    await run(many[299]!);
+    expect(calls).toHaveLength(300);
+    await run(many[0]!);
+    expect(calls).toHaveLength(301);
+
+    const big = fence(
+      "ts",
+      Array.from({ length: 5000 }, (_, i) => `const value${i} = ${i};`).join("\n"),
+    );
+    expect(big.length).toBeGreaterThan(100_000);
+    await run(big);
+    await run(big);
+    expect(calls).toHaveLength(302);
+    const huge = fence("ts", Array.from({ length: 60000 }, (_, i) => `let v${i};`).join("\n"));
+    expect(huge.length).toBeGreaterThan(200_000);
+    await run(huge);
+    await run(huge);
+    expect(calls).toHaveLength(304);
+  }, 60_000);
+
+  it("never lets a later plugin change what it remembers", async () => {
+    const { options } = stub();
+    let armed = true;
+    const spoil = defineComarkPlugin(() => ({
+      name: "spoil",
+      post({ tree }) {
+        if (!armed) return;
+        const walk = (nodes: unknown[]) => {
+          for (const node of nodes) {
+            if (!Array.isArray(node)) continue;
+            if (node[0] === "span") node[2] = "spoiled";
+            if (typeof node[1] === "object") Object.assign(node[1], { style: "color:red" });
+            walk(node.slice(2));
+          }
+        };
+        walk(tree.nodes);
+      },
+    }));
+    const run = parse(options, spoil(undefined));
+    const markdown = fence("ts", "const a = 1\nconst b = 2");
+    expect(JSON.stringify((await run(markdown)).nodes)).toContain("spoiled");
+    armed = false;
+    const again = JSON.stringify((await run(markdown)).nodes);
+    expect(again).toContain("ts:const b = 2");
+    expect(again).not.toContain("spoiled");
+  });
+
+  it("highlights again once a grammar has loaded, since a block can embed another language", async () => {
+    const loaded = ["markdown"];
+    const { calls, options } = stub(loaded);
+    const run = parse(options);
+    const markdown = fence("markdown", "# Title");
+    await run(markdown);
+    await run(markdown);
+    expect(calls).toHaveLength(1);
+    loaded.push("typescript");
+    await run(markdown);
+    expect(calls).toHaveLength(2);
   });
 });

@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { parseSync, type Node } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapExtension, mapOption, mapOverride, type Mapping } from "./map.ts";
-import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
+import { lineCounter, lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import { isString, importsOf, keyName, walk } from "../../../shared/migration-scan.ts";
 
 export { importsOf, keyName, walk };
@@ -102,7 +102,7 @@ export function parseScript(file: string, source: string) {
 
 function scanScript(source: string, file: string, shared?: Map<string, string>): Setup[] {
   const { program } = parseScript(file, source);
-  const lineOf = (offset: number) => source.slice(0, offset).split("\n").length;
+  const lineOf = lineCounter(source);
   const text = (node: Node) => source.slice(node.start, node.end);
   // Every imported name and the module it's from, and the names bound to marked itself.
   const imports = new Map<string, string>(shared);

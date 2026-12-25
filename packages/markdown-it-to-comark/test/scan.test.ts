@@ -145,4 +145,10 @@ describe("scanSource", () => {
       { host: "markdown-it", line: 4, renders: ["render"] },
     ]);
   });
+
+  it.each(["\n", "\r\n"])("numbers lines for hits on the first and last line (%j)", (eol) => {
+    const source = ["const a = new MarkdownIt();", "", "", 'import MarkdownIt from "markdown-it";'];
+    source.splice(3, 0, "const b = new MarkdownIt();");
+    expect(scanSource(source.join(eol), "a.ts").map((setup) => setup.line)).toEqual([1, 4]);
+  });
 });

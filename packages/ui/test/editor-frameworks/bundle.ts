@@ -13,6 +13,8 @@ const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const alias = {
   "comark-ui/editor": source("../../src/editor.ts"),
   "comark-ui/editor/props": source("../../src/editor-props.ts"),
+  "comark-ui/client": source("../../src/client.ts"),
+  "comark-ui/framework": source("../../src/framework.ts"),
 };
 
 function options(generate: "client" | "server"): InlineConfig {
@@ -41,9 +43,10 @@ async function bundle(config: Awaited<ReturnType<typeof build>>) {
 
 /**
  * One framework's fixture as a script that sets `window.fixture`, with the framework in it. React's StrictMode only
- * mounts twice in development, so the bundle is built that way.
+ * mounts twice in development, so the bundle is built that way. The editor's fixtures are the default; another suite
+ * passes its own entry.
  */
-export async function clientBundle(framework: Framework) {
+export async function clientBundle(framework: Framework, entry = source(`./${framework}.ts`)) {
   return bundle(
     await build({
       ...options("client"),
@@ -51,21 +54,25 @@ export async function clientBundle(framework: Framework) {
       build: {
         write: false,
         minify: false,
-        lib: { entry: source(`./${framework}.ts`), formats: ["iife"], name: "fixture" },
+        lib: { entry, formats: ["iife"], name: "fixture" },
       },
     }),
   );
 }
 
-/** What a server render of the editor gives, from a bundle that runs in Node. */
-export async function serverRender(framework: Framework, markdown: string) {
+/** What a server render gives, from a bundle that runs in Node. The editor's entries are the default. */
+export async function serverRender(
+  framework: Framework,
+  markdown: string,
+  entry = source(`./server-${framework}.ts`),
+) {
   const code = await bundle(
     await build({
       ...options("server"),
       build: {
         write: false,
         minify: false,
-        ssr: source(`./server-${framework}.ts`),
+        ssr: entry,
         rollupOptions: { output: { format: "es" } },
       },
     }),
