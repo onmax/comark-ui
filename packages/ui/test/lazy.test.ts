@@ -158,9 +158,29 @@ describe("comark-ui/svelte/lazy", () => {
       const plain = (html: string) => html.replaceAll(/<!--.*?-->/g, "");
       expect(plain(server.render(value, true))).toBe(plain(server.render(value, false)));
       expect(server.render(value, true)).toContain('class="cch"');
+      // The server's render draws the diagram, with Pele loaded up front on its side of the package's exports.
+      expect(server.render(value, false)).toContain(
+        '<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart"',
+      );
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }, 60_000);
+
+  it("loads Pele in comark-ui/svelte only when a document has a diagram, and draws it in a server render", async () => {
+    const pele = /\/packages\/ui\/dist\/(?:render-|pele\.mjs)/;
+    const { eager, modules } = await bundle(
+      "../src/svelte/index.js",
+      [/^svelte(?:\/|$)/],
+      svelte("client"),
+    );
+    expect(eager.filter((id) => pele.test(id))).toEqual([]);
+    expect(modules.some((id) => pele.test(id))).toBe(true);
+    const server = await bundle("../src/svelte/index.js", [/^svelte(?:\/|$)/], {
+      ...svelte("server"),
+      resolve: { alias: svelte("server").resolve?.alias, conditions: ["svelte"] },
+    });
+    expect(server.eager.some((id) => pele.test(id))).toBe(true);
   }, 60_000);
 
   it("loads each block's package only when a document renders it", async () => {
