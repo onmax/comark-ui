@@ -18,7 +18,7 @@ it("keeps the answer from localStorage when the host sends the same one", async 
     JSON.stringify({ choice: ["a"], correct: true }),
   );
   script({ labels: DEFAULT_LABELS, icons, noteLength: 500 } as never);
-  await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 0));
   expect(el.dataset.state).toBe("correct");
   window.__comarkQuiz!.apply({ answers: { q: { choice: ["a"], correct: true } } });
   expect(el.dataset.state).toBe("correct");

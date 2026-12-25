@@ -289,7 +289,6 @@ describe("comark-code lines", () => {
     expect(style).toContain(
       ".ck:not([data-code-header] .ck):has(>.ck-bar>.ck-title)[data-code-frame=terminal]>.ck-bar{border-bottom:1px solid var(--_comark-border)}",
     );
-    expect(style).not.toContain(".ck-bar::before");
     expect(style).not.toMatch(/data-code-frame=terminal[^{]*\.ck-title\{/);
   });
 

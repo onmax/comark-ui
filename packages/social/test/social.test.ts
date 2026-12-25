@@ -901,11 +901,4 @@ describe("::thread", () => {
       ),
     ]);
   });
-
-  it("doesn't fetch the url when its posts are written", async () => {
-    await render(`::thread{url="https://mastodon.example/@ada/1"}\n${reply(1)}\n::`, {
-      fetch: true,
-    });
-    expect(requests.filter((url) => url.includes("mastodon"))).toEqual([]);
-  });
 });

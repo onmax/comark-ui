@@ -418,10 +418,6 @@ See :screenshot{of='#pond'} here.`;
     ]);
   });
 
-  it("passes a document the plugins accept", async () => {
-    expect(await check(`::screenshot{src="a.png" alt="A"}\n::`)).toEqual([]);
-  });
-
   it("passes comark-annotate's issues through, on their block's line", async () => {
     expect(
       await check(

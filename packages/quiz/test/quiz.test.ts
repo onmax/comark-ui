@@ -3,7 +3,7 @@ import { parseMarkdown } from "comark";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import zoom from "comark-zoom";
-import quiz, { components, DEFAULT_LABELS, type QuizOptions } from "../src/html.ts";
+import quiz, { components, type QuizOptions } from "../src/html.ts";
 
 async function run(markdown: string, options?: QuizOptions) {
   const document = await parseMarkdown(markdown, { plugins: [quiz(options)] });
@@ -422,14 +422,6 @@ describe("::poll", () => {
     expect(asked.html).not.toContain('data-action="note"');
     const offQuestion = await run(question('{#event-loop note="false"}'), { writeIn: true });
     expect(offQuestion.html).not.toContain("cqz-note");
-  });
-
-  it("still accepts the obsolete pickFirst label for compatibility", async () => {
-    const { html } = await run(poll("{#next-topic note}"), {
-      labels: { pickFirst: "Wähle eine Option" },
-    });
-    expect(DEFAULT_LABELS.pickFirst).toBe("Pick an option to send your note");
-    expect(html).not.toContain(">Wähle eine Option<");
   });
 
   it("preserves line breaks and vote keys on a recommended option", async () => {

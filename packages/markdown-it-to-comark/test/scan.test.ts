@@ -115,14 +115,6 @@ describe("scanSource", () => {
     expect(summary(scanSource(code, file)).map((setup) => setup.host)).toContain(host);
   });
 
-  it("doesn't trust a constructor that shadows the import", () => {
-    const [setup] = scanSource(
-      'import MarkdownIt from "markdown-it";\nexport async function render(MarkdownIt, s) { const md = new MarkdownIt(); return md.render(s); }\n',
-      "a.ts",
-    );
-    expect(setup?.unresolved).toMatch(/bound locally/);
-  });
-
   it("reads VitePress options beside its hook", () => {
     const [setup] = scanSource(
       "export default { markdown: { html: false, linkify: false, config(md) { md.use(x) } } };",

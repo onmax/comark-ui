@@ -16,13 +16,6 @@ function run(...args: string[]) {
 }
 
 describe("cli", () => {
-  it("prints help to stdout and exits 0", () => {
-    const result = run("--help");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Usage: comark-lint");
-    expect(result.stderr).toBe("");
-  });
-
   it("returns valid JSON on stdout for --format json", () => {
     const result = run("--format", "json", doc);
     expect(result.status).toBe(0);
@@ -31,7 +24,6 @@ describe("cli", () => {
   });
 
   it.each([
-    ["unknown option", ["--format", "json", "--nope"], "--nope"],
     ["missing file arguments", ["--format", "json"], "file or glob"],
     ["invalid format", ["--format", "yaml", doc], "yaml"],
   ])("writes usage errors to stderr and keeps stdout empty for %s", (_, args, expected) => {

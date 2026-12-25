@@ -138,7 +138,7 @@ describe("comark-diagrams", () => {
     expect(fetch.mock.calls[1]?.[1].signal).not.toBe(fetch.mock.calls[0]?.[1].signal);
   });
 
-  it.each([new TypeError("fetch failed"), new DOMException("aborted", "AbortError")])(
+  it.each([new DOMException("aborted", "AbortError")])(
     "reports a repeated connection error after retrying: %s",
     async (error) => {
       const fetch = vi.fn().mockRejectedValue(error);

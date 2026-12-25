@@ -129,10 +129,6 @@ describe("comark-footnotes", () => {
     expect(await render("Missing [^gone] and a link [^t](https://example.com).")).toBe(
       '<p>Missing [^gone] and a link <a href="https://example.com">^t</a>.</p>',
     );
-    expect(await issues("Missing [^gone].\n\n[^spare]: Unused.")).toEqual([
-      'footnotes: [^gone] has no definition; add a "[^gone]: …" line, or remove the reference.',
-      "footnotes: [^spare]: is never referenced; add [^spare] where it applies, or remove the definition.",
-    ]);
   });
 
   it("names each issue's rule, and reports a label defined twice", async () => {

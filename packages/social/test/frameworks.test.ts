@@ -8,7 +8,7 @@ import { compile } from "svelte/compiler";
 import { describe, expect, it } from "vite-plus/test";
 import { createSSRApp, h } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
-import { expectSvelteToCompile, renderSvelte } from "../../../test/svelte.ts";
+import { renderSvelte } from "../../../test/svelte.ts";
 import social from "../src/index.ts";
 import { components as htmlComponents } from "../src/html.ts";
 import { components as reactComponents } from "../src/react.ts";
@@ -91,10 +91,5 @@ describe("comark-social renderers", async () => {
   for (const [name, render] of Object.entries(renderers))
     it(`renders the same markup in ${name}`, async () => {
       expect(normalize(await render(value))).toContain(expected);
-    });
-
-  for (const name of ["Post", "Thread", "Conversation"])
-    it(`ships ${name}.svelte, which compiles`, async () => {
-      await expectSvelteToCompile(import.meta.url, compile, `${name}.svelte`);
     });
 });

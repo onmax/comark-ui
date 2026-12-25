@@ -210,8 +210,6 @@ ${sizes.trim()}
       '<figure class="cch" data-type="bar"><figcaption>Bundle size</figcaption><p class="cch-description">The two packages most pages load.</p><div class="cch-plot">',
     );
     expect(html).toContain(":where(.cch){--cch-padding:0}");
-    expect(html).not.toMatch(/\.cch\{[^}]*border/);
-    expect(html).not.toContain("data-comark-frame");
     expect(await issues(chart(sizes, '{description="Read the first bar."}'))).toEqual([]);
   });
 

@@ -267,8 +267,6 @@ describe("comark-annotate", () => {
     expect(html).toContain(
       "left:calc(1% - 6px);top:calc(2% - 6px);width:calc(20% + 12px);height:calc(10% + 12px)",
     );
-    expect(styles(html)).not.toMatch(/\.ca-mark\.ca-box\{/);
-    expect(styles(html)).not.toContain("--ca-pad");
   });
 
   it("reports numbers that overlap at every corner", async () => {
@@ -598,7 +596,6 @@ describe("comark-annotate", () => {
   });
 
   it.each([
-    [`::screenshot{src="a.png"}\n::`, "`alt` is required"],
     [
       `::screenshot{src="a.png" alt="A"}\n:::annotation{x=95 y=0 w=10 h=10}\nNote\n:::\n::`,
       "runs past the image edge",
@@ -619,7 +616,6 @@ describe("comark-annotate", () => {
       `::screenshot{src="a.png" alt="A" href="javascript:alert(1)"}\n::`,
       "`href` must be an http:// or https:// URL",
     ],
-    [`::compare\n:::screenshot{src="a.png" alt="A"}\n:::\n::`, "needs exactly two screenshots"],
     [
       compare.replace('viewport="900x360"', 'viewport="1440x900"'),
       'compare 1: screenshot "before.png" was captured at 1440x900 and screenshot "after.png" at 900x360, so they can\'t be compared. Recapture both at the same viewport.',

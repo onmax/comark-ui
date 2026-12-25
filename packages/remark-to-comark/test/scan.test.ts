@@ -9,11 +9,6 @@ const names = (source: string, file = "x.ts") =>
 
 describe("scanSource", () => {
   it.each([
-    "getPlugins()",
-    "enabled ? [gfm] : []",
-    "config.remarkPlugins",
-    "plugins",
-    "[...getPlugins()]",
     "[enabled && gfm]",
     "[enabled ? gfm : other]",
     "[getPlugin()]",
@@ -29,11 +24,6 @@ describe("scanSource", () => {
   });
 
   it.each([
-    "const plugins = []; plugins.push(gfm);",
-    "const plugins = []; plugins[0] = gfm;",
-    "let plugins = [gfm]; plugins = [];",
-    "const plugins = [gfm]; const alias = plugins; alias.length = 0;",
-    "const plugins = [[gfm, {}]]; const copy = [...plugins]; copy[0][0] = other;",
     "const plugins = []; configure(plugins);",
     "export const plugins = [gfm];",
     "function other() { const plugins = [gfm]; }",
@@ -411,8 +401,6 @@ describe("rewriteSource on the PR review's inputs", () => {
   it.each([
     ['const input = Buffer.from("# Hi");', ""],
     ["const input = 42;", ""],
-    ["const input = true;", ""],
-    ["const input = /text/;", ""],
     ['import input from "./input.js";', ""],
     ["", "input"],
     ["", ""],

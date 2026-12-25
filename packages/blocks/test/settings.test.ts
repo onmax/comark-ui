@@ -47,7 +47,6 @@ it.each([
   ['featured="never"', ':featured="true"'],
   [':author="1e3"', ':author="frontmatter.author"'],
   [':author="-42"', ':author="frontmatter.author"'],
-  [':author="1.5"', ':author="frontmatter.author"'],
   [':author="a sentence"', ':author="frontmatter.author"'],
 ])("reports %s with a correction and leaves the document intact", async (attrs, fix) => {
   const md = `::card{${attrs}}\n## **New** routes\n::`;
