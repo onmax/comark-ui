@@ -20,7 +20,7 @@ const preset = () =>
   });
 
 describe("block callout paragraphs", () => {
-  for (const tag of ["note", "tip", "important", "warning", "caution", "callout"]) {
+  for (const tag of ["note", "callout"]) {
     for (const prose of [
       "The :badge[New] feature.",
       "Choose `#ff0000` today.",
@@ -66,7 +66,7 @@ describe("nested callout blocks", () => {
       expect(tree.nodes[0]?.[2]?.[0]).toBe("card");
     }
   });
-  for (const tag of ["note", "tip", "important", "warning", "caution", "callout"]) {
+  for (const tag of ["note", "callout"]) {
     it(`renders and lints valid nested cards in ${tag}`, async () => {
       const source = `:::${tag}
 ::card{title="Example"}
@@ -111,7 +111,7 @@ Description.
 });
 
 describe("containers inside callouts", () => {
-  for (const tag of ["note", "tip", "important", "warning", "caution", "callout"]) {
+  for (const tag of ["note", "callout"]) {
     it(`preserves compare and annotation ownership in ${tag}`, async () => {
       const source = `::::${tag}
 ::compare

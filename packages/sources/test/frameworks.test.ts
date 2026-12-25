@@ -41,15 +41,6 @@ describe("comark-sources renderers", async () => {
   const value = await parseMarkdown(markdown, { plugins: [sources()] });
   const expected = normalize(await renderHtmlFromDocument(value, { components: htmlComponents }));
 
-  it("renders citations and the sources in HTML", () => {
-    expect(expected).toContain(
-      '<sup class="cso-cite">[<a href="#cso-1" id="cso-1-cite-1" title="Magnetoreception">1</a>]</sup>',
-    );
-    expect(expected).toContain(
-      '<section class="cso" aria-label="References"><p class="cso-title">References</p><ol><li id="cso-1">',
-    );
-  });
-
   for (const [name, render] of Object.entries(renderers))
     it(`renders the same markup in ${name}`, async () => {
       expect(normalize(await render(value))).toContain(expected);

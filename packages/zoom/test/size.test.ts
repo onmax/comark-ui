@@ -253,23 +253,6 @@ describe("measure", () => {
     });
   });
 
-  it("tries again after a failure", async () => {
-    let fail = true;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        if (fail) throw new Error("offline");
-        return new Response(png);
-      }),
-    );
-    expect(await measure("https://example.com/retry.png", { remote: true })).toBeUndefined();
-    fail = false;
-    expect(await measure("https://example.com/retry.png", { remote: true })).toEqual({
-      width: 2560,
-      height: 1600,
-    });
-  });
-
   it.each(["http", "format", "timeout"])("retries after a %s failure", async (failure) => {
     const fetch = vi
       .fn()

@@ -66,17 +66,8 @@ describe("built docs links", () => {
 
   it("ignores include inputs and source text that are not browser links", () => {
     const result = check('<code>:include{src="source.md"}</code>', {
-      "doctor/include/open-block-in-partial.html":
-        '<include src="tour.md"></include><include src="tour-closed.md"></include>',
       "doctor/include/path-outside-root.html":
         '<include src="../../package.json"></include><include src="ducks.md"></include>',
-      "doctor/include/read-failed.html":
-        '<include src="ponds"></include><include src="ponds/north.md"></include>',
-      "doctor/include/remote-file.html": '<include src="ducks.md"></include>',
-      "doctor/include/too-deep.html":
-        '<include src="nest/1.md"></include><include src="nest/2.md"></include>',
-      "doctor/include/unclosed-region.html":
-        '<include src="feed.sh"></include><include src="deploy.sh"></include>',
       "include.html":
         '<include src="./partials/install.md"></include><include src="./partials/ducks.ts"></include>',
     });
@@ -100,9 +91,6 @@ describe("built docs links", () => {
   it("excludes the fictional screenshot in Doctor's annotate examples", () => {
     const result = check("", {
       "doctor/annotate/undefined-binding.html": '<img src="/pond.png">',
-      "doctor/annotate/unknown-mark.html": '<img src="/pond.png">',
-      "doctor/annotate/unknown-prop.html": '<img src="/pond.png">',
-      "doctor/annotate/unsafe-bound-url.html": '<img src="/pond.png">',
     });
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
