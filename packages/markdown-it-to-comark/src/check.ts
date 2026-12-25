@@ -12,7 +12,7 @@ import { literal, type Literal } from "./literal.ts";
 import type { RuleChange } from "./plugins/options.ts";
 import type { Code } from "./diagnostics.ts";
 import { rewriteSource } from "./rewrite.ts";
-import { mentions, scanSource, type Host, type Setup } from "./scan.ts";
+import { GENERATED, mentions, scanSource, type Host, type Setup } from "./scan.ts";
 import type { SetupOptions } from "./setup.ts";
 
 export interface Finding {
@@ -48,6 +48,7 @@ export const IGNORE = [
   "**/.output/**",
   "**/build/**",
   "**/.git/**",
+  ...GENERATED,
 ];
 
 export const nodeReader = (root: string): ProjectReader => ({
