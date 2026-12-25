@@ -1,6 +1,8 @@
 // Reads one build folder into chunks, their import graph, and the bytes each package takes in them: every JavaScript
 // chunk, measured here, its imports of other chunks, and its sourcemap when the build wrote one.
 
+import { nodeImport } from "../../../shared/disk.ts";
+
 export type Size = { raw: number; gzip: number; brotli: number };
 
 export type Chunk = Size & {
@@ -137,7 +139,7 @@ async function compressor(): Promise<Compress> {
   let zlib: typeof import("node:zlib");
   let crypto: typeof import("node:crypto");
   try {
-    [zlib, crypto] = await Promise.all([import("node:zlib"), import("node:crypto")]);
+    [zlib, crypto] = await Promise.all([nodeImport("node:zlib"), nodeImport("node:crypto")]);
   } catch {
     throw new Unreadable(
       "measuring a build folder needs Node's zlib, so render the document with Node",
