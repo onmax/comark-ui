@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { mount } from "svelte";
 import { createApp, h, ref } from "vue";
 import { typesetCss } from "../../src/client.ts";
-import react from "../../src/react.ts";
+import react from "../../src/react-browser.ts";
 import vue from "../../src/vue.ts";
 import SvelteDiagram from "./Mermaid.svelte";
 

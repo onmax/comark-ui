@@ -15,6 +15,7 @@ import { build, type Rolldown } from "vite";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { createSSRApp, h, type Component } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
+import { mermaidServer } from "./mermaid-app.ts";
 import html, { mermaidScript, type PresetOptions } from "../src/html.ts";
 import react from "../src/react.ts";
 import vue, { components as vueComponents } from "../src/vue.ts";
@@ -701,6 +702,85 @@ describe("comark-ui", () => {
     expect(pele.length).toBeGreaterThan(0);
     for (const chunk of pele) expect(loaded).not.toContain(chunk.fileName);
   });
+
+  it("loads Pele in React's browser entry only when a document has a diagram, and in its server entry up front", async () => {
+    const graph = async (entry: string, ssr: boolean) => {
+      const result = await build({
+        configFile: false,
+        logLevel: "error",
+        build: {
+          write: false,
+          minify: false,
+          ...(ssr ? { ssr: entry } : { lib: { entry, formats: ["es"] } }),
+          rollupOptions: { external: [/^react(?:\/|$)/, /^node:/] },
+        },
+        ...(ssr ? { ssr: { noExternal: true } } : {}),
+      });
+      // SAFETY: `write: false` gives the output, in an array of one for the one format.
+      const { output } = (Array.isArray(result) ? result[0] : result) as Rolldown.RolldownOutput;
+      const chunks = output.filter((file) => file.type === "chunk");
+      const loaded = new Set<string>();
+      const load = (name: string) => {
+        if (loaded.has(name)) return;
+        loaded.add(name);
+        chunks.find((chunk) => chunk.fileName === name)?.imports.forEach(load);
+      };
+      for (const chunk of chunks) if (chunk.isEntry) load(chunk.fileName);
+      return chunks
+        .filter((chunk) => chunk.moduleIds.some((id) => id.includes("/pele/dist/")))
+        .map((chunk) => loaded.has(chunk.fileName));
+    };
+    const entry = (name: string) => fileURLToPath(new URL(`../src/${name}.ts`, import.meta.url));
+    // `comark-ui/react` is Pele up front for a server, so `renderToString` draws the diagram...
+    const server = await graph(entry("react"), true);
+    expect(server.length).toBeGreaterThan(0);
+    expect(server).not.toContain(false);
+    // ...and a chunk of its own for a browser.
+    const browser = await graph(entry("react-browser"), false);
+    expect(browser.length).toBeGreaterThan(0);
+    expect(browser).not.toContain(true);
+  });
+
+  it("draws a diagram in renderToString from the server entry, and shows its source from the browser entry", async () => {
+    const markdown = "```mermaid\nflowchart LR\n  Draft --> Review\n```";
+    const draw = async (components: Record<string, unknown>) => {
+      const preset = react(offline);
+      const value = await parseMarkdown(markdown, { plugins: preset.plugins });
+      return renderReact(createElement(ReactDocument, { value, components: components as never }));
+    };
+    expect(await draw(react(offline).components)).toContain(
+      '<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart"',
+    );
+    const browser = (await import("../src/react-browser.ts")).default(offline);
+    const out = await draw(browser.components);
+    expect(out).not.toContain("<svg xmlns=");
+    expect(out).toContain('<pre class="pele-source"><code>flowchart LR\n  Draft --&gt; Review');
+    expect(out).toContain('<div class="cmm-bar">');
+  });
+
+  // Svelte's own `worker` condition comes before `browser`, so only a set that has it renders Svelte on a server.
+  it.each([
+    ["Wrangler and Vite's Cloudflare build", ["workerd", "worker", "browser"], ["react", "svelte"]],
+    ["Vercel Edge", ["edge-light", "browser"], ["react"]],
+    ["Nitro on Cloudflare", ["workerd", "browser"], ["react"]],
+  ])(
+    "draws a diagram on the server for %s",
+    async (_, conditions, renderers) => {
+      const render = await mermaidServer(conditions);
+      for (const renderer of renderers) {
+        const out = render(renderer, "flowchart LR\n  Draft --> Review");
+        expect(out).toContain("<svg xmlns=");
+        expect(out).toContain('class="cmm-bar"');
+      }
+    },
+    60_000,
+  );
+
+  it("shows the source on a server that resolves only `browser`", async () => {
+    const out = (await mermaidServer(["browser"]))("react", "flowchart LR\n  Draft --> Review");
+    expect(out).toContain('<pre class="pele-source">');
+    expect(out).not.toContain("<svg xmlns=");
+  }, 60_000);
 
   it("loads Pele in HTML only when a document has a diagram", async () => {
     const result = await build({

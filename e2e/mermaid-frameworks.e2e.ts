@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { mermaidApp } from "../packages/ui/test/mermaid-app.ts";
 import { mermaidBundle } from "../packages/ui/test/mermaid-bundle.ts";
+import { type App, openApp } from "./mermaid-app.ts";
 
 let bundle: string;
 test.beforeAll(async () => {
@@ -96,3 +98,96 @@ for (const renderer of ["react", "vue", "svelte"]) {
     expect(errors).toEqual([]);
   });
 }
+
+// Pele loads when a document has a diagram, so the card shows its source until it has.
+test.describe("while Pele loads", () => {
+  let app: Awaited<ReturnType<typeof mermaidApp>>;
+  test.beforeAll(async () => {
+    app = await mermaidApp();
+  });
+
+  test("svelte shows the latest source when Pele fails after the content changed", async ({
+    page,
+  }) => {
+    const control = await openApp(page, app, "");
+    const release = control.hold();
+    control.dropped = true;
+    await page.evaluate(
+      (small) =>
+        (window as unknown as App).app.svelte(document.querySelector("#root")!, small, false),
+      small,
+    );
+    await expect(page.locator(".pele-source")).toHaveText(small);
+    await page.evaluate((long) => (window as unknown as App).app.updateSvelte(long), long);
+    await expect(page.locator(".pele-source")).toHaveText(long);
+    release();
+    await expect.poll(() => control.requests).toBe(1);
+    await page.waitForTimeout(250);
+    await expect(page.locator(".pele-source")).toHaveText(long);
+    await expect(page.locator(".cmm")).toHaveAttribute("data-source", long);
+  });
+
+  for (const renderer of ["react", "svelte"] as const) {
+    test(`${renderer} shows the source in the card and then draws it`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const control = await openApp(page, app, "");
+      const release = control.hold();
+      await page.evaluate(
+        ([renderer, small]) =>
+          (window as unknown as App).app[renderer](document.querySelector("#root")!, small, false),
+        [renderer, small] as const,
+      );
+      const card = page.locator(".cmm");
+      await expect(card.locator(".pele-source")).toHaveText(small);
+      await expect(card).toHaveAttribute("data-source", small);
+      await expect(card.getByRole("button", { name: "Copy source" })).toBeAttached();
+      // Nothing to copy yet, so the image button isn't offered.
+      await expect(card.getByRole("button", { name: "Copy image" })).toBeHidden();
+      expect(control.requests).toBe(1);
+      release();
+      await expect(card.locator("svg").first()).toBeVisible();
+      await expect(card.locator(".pele-source")).toHaveCount(0);
+      await expect(card).toHaveAttribute("data-wide", "");
+      expect(errors).toEqual([]);
+    });
+
+    test(`${renderer} keeps the source readable when Pele doesn't arrive, and asks again for the next diagram`, async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const control = await openApp(page, app, "");
+      control.dropped = true;
+      const show = (target: string, content: string) =>
+        page.evaluate(
+          ([renderer, target, content]) =>
+            (window as unknown as App).app[renderer](
+              document.querySelector(target)!,
+              content!,
+              false,
+            ),
+          [renderer, target, content] as const,
+        );
+      await page.evaluate(() =>
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<div id="first"></div><div id="second"></div>',
+        ),
+      );
+      await show("#first", small);
+      await expect.poll(() => control.requests).toBe(1);
+      await expect(page.locator("#first .pele-source")).toHaveText(small);
+      await expect(page.locator("#first .cmm-bar")).toBeAttached();
+      // The failure stays the first diagram's; it doesn't break the page.
+      await page.waitForTimeout(250);
+      await expect(page.locator("#first .pele-source")).toHaveText(small);
+
+      control.dropped = false;
+      await show("#second", long);
+      await expect(page.locator("#second svg").first()).toBeVisible();
+      expect(control.requests).toBe(2);
+      expect(errors).toEqual([]);
+    });
+  }
+});
