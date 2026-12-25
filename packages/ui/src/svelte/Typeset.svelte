@@ -1,7 +1,14 @@
 <!-- Writes the typeset styles with the document rather than on mount, so `@scope` styles its root and server renders
-     arrive styled. -->
+     arrive styled. Once mounted, they move to the one sheet the page shares. `{@html}` hides its element and a
+     `<style>` holds no markup for Svelte to hydrate, so an empty `<style>` beside it is the handle to it. -->
 <script>
+  import { onMount } from "svelte";
   import { typesetCss } from "comark-ui/client";
+  import { shareTypeset } from "comark-ui/framework";
+
+  let handle;
+  onMount(() => shareTypeset(handle.previousElementSibling));
 </script>
 
 {@html `<style data-comark-typeset>${typesetCss}</style>`}
+<svelte:element this={"style"} bind:this={handle} />
