@@ -35,11 +35,71 @@ interface Fence {
 
 const MARKERS = String.raw`<\d+>(?:\s*<\d+>)*`;
 // A comment that holds only markers goes whole; one with words keeps them and loses the markers.
+// `(?<!\s)` starts at the first space of a run, so a long run of spaces isn't scanned once per space.
 const ALONE = new RegExp(
-  String.raw`\s*(?:(?://|#|--|;|%)\s*(${MARKERS})|(?:/\*|<!--)\s*(${MARKERS})\s*(?:\*/|-->))\s*$`,
+  String.raw`(?<!\s)\s*(?:(?://|#|--|;|%)\s*(${MARKERS})|(?:/\*|<!--)\s*(${MARKERS})\s*(?:\*/|-->))\s*$`,
 );
-const AFTER_WORDS = new RegExp(String.raw`((?://|#|--|;|%).*?\S)\s+(${MARKERS})\s*$`);
-const BLOCK_WORDS = new RegExp(String.raw`^(.*?)(/\*|<!--)(.*?)\s+(${MARKERS})\s*(\*/|-->)\s*$`);
+const LINE_BREAK = /[\r\u2028\u2029]/g;
+
+/** The `<n>` markers that end `line.slice(0, end)`, and where the whitespace before each begins. */
+function markerRun(line: string, end: number) {
+  const run: { start: number; end: number; gap: number }[] = [];
+  let next = end;
+  for (const unit of [...line.slice(0, end).matchAll(/<\d+>/g)].reverse()) {
+    const start = unit.index;
+    const stop = start + unit[0].length;
+    if (/\S/.test(line.slice(stop, next))) break;
+    run.push({ start, end: stop, gap: start });
+    next = start;
+  }
+  run.reverse();
+  // Between two markers the whitespace begins where the one before ends.
+  for (const [index, unit] of run.entries())
+    unit.gap = index
+      ? (run[index - 1]?.end ?? unit.start)
+      : line.slice(0, unit.start).trimEnd().length;
+  return run;
+}
+
+// A line comment with words then markers: where the words end, and the markers.
+function afterWords(line: string) {
+  // Markers with no space before them have no words to keep.
+  const all = markerRun(line, line.trimEnd().length);
+  const run = all.filter((unit) => unit.gap > 0 && unit.gap < unit.start);
+  if (!run.length) return;
+  const breaks = [...line.matchAll(LINE_BREAK)].map((hit) => hit.index);
+  const comment = /\/\/|#|--|;|%/g;
+  let unit = 0;
+  let broken = 0;
+  for (let hit = comment.exec(line); hit; hit = comment.exec(line)) {
+    comment.lastIndex = hit.index + 1;
+    const from = hit.index + hit[0].length;
+    // The words are one line, ending in a character that isn't a space, before some marker's space.
+    while (run[unit] && run[unit].gap <= from) unit++;
+    const after = run[unit];
+    if (!after) return;
+    while ((breaks[broken] ?? Infinity) < from) broken++;
+    if ((breaks[broken] ?? Infinity) >= after.gap - 1)
+      return { end: after.gap, markers: line.slice(after.start, all.at(-1)?.end) };
+  }
+}
+
+// A block comment with words and markers: the line with the markers cut out, and the markers.
+function blockWords(line: string) {
+  const open = /\/\*|<!--/.exec(line);
+  const text = line.trimEnd();
+  const close = text.endsWith("*/") ? "*/" : text.endsWith("-->") ? "-->" : "";
+  if (!open || !close) return;
+  const from = open.index + open[0].length;
+  const run = markerRun(line, text.slice(0, -close.length).trimEnd().length);
+  const unit = run.find((candidate) => candidate.gap >= from && candidate.gap < candidate.start);
+  const lineBreak = line.search(LINE_BREAK);
+  if (!unit || (lineBreak !== -1 && lineBreak < unit.gap)) return;
+  return {
+    code: `${line.slice(0, open.index)}${open[0]}${line.slice(from, unit.gap).trimEnd()} ${close}`,
+    markers: line.slice(unit.start, run.at(-1)?.end),
+  };
+}
 
 const MARKDOWN = new Set(["md", "mdc", "markdown", "comark"]);
 const FENCE_ORDER = "data-cn-fence";
@@ -58,15 +118,15 @@ function strip(content: string) {
       markers.set(index, numbers(alone[1] ?? alone[2] ?? ""));
       return line.slice(0, alone.index);
     }
-    const block = BLOCK_WORDS.exec(line);
+    const block = blockWords(line);
     if (block) {
-      markers.set(index, numbers(block[4] ?? ""));
-      return `${block[1] ?? ""}${block[2] ?? ""}${(block[3] ?? "").trimEnd()} ${block[5] ?? ""}`;
+      markers.set(index, numbers(block.markers));
+      return block.code;
     }
-    const words = AFTER_WORDS.exec(line);
+    const words = afterWords(line);
     if (!words) return line;
-    markers.set(index, numbers(words[2] ?? ""));
-    return line.slice(0, words.index) + (words[1] ?? "");
+    markers.set(index, numbers(words.markers));
+    return line.slice(0, words.end);
   });
   return { code: lines.join("\n"), markers };
 }

@@ -9,7 +9,7 @@ import {
   provide,
   useId,
 } from "vue";
-import { Icon, type IconData } from "comark-icon/vue";
+import { Icon, type IconData } from "comark-icon/vue/renderers";
 import { css, start } from "./client.ts";
 
 export { default } from "./index.ts";

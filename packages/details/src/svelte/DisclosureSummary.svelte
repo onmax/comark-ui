@@ -1,6 +1,6 @@
 <!-- The summary of a disclosure for `@comark/svelte`. -->
 <script>
-  import { Icon } from "comark-icon/svelte";
+  import { Icon } from "comark-icon/svelte/renderers";
 
   let { icon = undefined, show = undefined, hide = undefined, children } = $props();
 </script>

@@ -78,9 +78,36 @@ async function bundle(entry: string, external: (string | RegExp)[], config: Inli
   };
 }
 
+/**
+ * An app that also parses documents puts each package's parse plugin in a chunk of its own. No chunk that draws a
+ * block may import one, or a page would download the parsers along with its first block.
+ */
+async function parsersLoadedByBlocks(
+  entry: string,
+  renderers: RegExp,
+  external: (string | RegExp)[],
+  config: InlineConfig = {},
+) {
+  const { chunks } = await bundle(entry, external, config);
+  const plugin = /\/packages\/(?!ui\/)[\w-]+\/dist\/(?:src-[\w-]+|index)\.mjs$/;
+  const drawing = chunks.filter((chunk) => chunk.moduleIds.some((id) => renderers.test(id)));
+  expect(drawing.length).toBeGreaterThan(30);
+  expect(chunks.some((chunk) => chunk.moduleIds.some((id) => plugin.test(id)))).toBe(true);
+  const loaded = new Set<string>();
+  const load = (name: string) => {
+    if (loaded.has(name)) return;
+    loaded.add(name);
+    chunks.find((chunk) => chunk.fileName === name)?.imports.forEach(load);
+  };
+  for (const chunk of drawing) load(chunk.fileName);
+  return chunks
+    .filter((chunk) => loaded.has(chunk.fileName))
+    .flatMap((chunk) => chunk.moduleIds.filter((id) => plugin.test(id)));
+}
+
 // A block package's renderer entry, and what Vega, Flint, and Pele bring.
 const block = (framework: string) =>
-  new RegExp(`/packages/(?!ui/)[\\w-]+/(?:dist|src)/${framework}[./]`);
+  new RegExp(`/packages/(?!ui/)[\\w-]+/(?:dist|src)/${framework}(?:-renderers)?[./]`);
 const heavy = /\/(?:vega(?:-lite)?|flint-chart|pele)\//;
 
 describe("comark-ui/react/lazy", () => {
@@ -121,6 +148,28 @@ describe("comark-ui/react/lazy", () => {
       chunks
         .filter((chunk) => chunk.exports.includes("default"))
         .flatMap((chunk) => chunk.moduleIds.filter((id) => block("react").test(id))),
+    ).toEqual([]);
+  });
+
+  it("loads no parse plugin with a block, in an app that parses documents elsewhere", async () => {
+    expect(
+      await parsersLoadedByBlocks(
+        "./fixtures/lazy-react-with-parser.ts",
+        /\/packages\/(?!ui\/)[\w-]+\/dist\/react(?:-renderers)?\.mjs$/,
+        [/^react(?:\/|$)/],
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("comark-ui/vue/lazy", () => {
+  it("loads no parse plugin with a block, in an app that parses documents elsewhere", async () => {
+    expect(
+      await parsersLoadedByBlocks(
+        "./fixtures/lazy-vue-with-parser.ts",
+        /\/packages\/(?!ui\/)[\w-]+\/dist\/vue(?:-renderers)?\.mjs$/,
+        [/^vue(?:\/|$)/],
+      ),
     ).toEqual([]);
   });
 });
@@ -196,6 +245,17 @@ describe("comark-ui/svelte/lazy", () => {
     ).toEqual([]);
     expect(modules.some((id) => block("svelte").test(id))).toBe(true);
     expect(modules.some((id) => ownBlock.test(id))).toBe(true);
+  });
+
+  it("loads no parse plugin with a block, in an app that parses documents elsewhere", async () => {
+    expect(
+      await parsersLoadedByBlocks(
+        "./fixtures/lazy-svelte-with-parser.ts",
+        /\/packages\/(?!ui\/)[\w-]+\/dist\/svelte\/(?:index|renderers)\.js$/,
+        [/^svelte(?:\/|$)/],
+        svelte("client"),
+      ),
+    ).toEqual([]);
   });
 });
 

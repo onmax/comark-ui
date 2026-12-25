@@ -1,7 +1,7 @@
 <!-- `:::tabs-item` for `@comark/svelte`. -->
 <script>
   import { getContext } from "svelte";
-  import { Icon } from "comark-icon/svelte";
+  import { Icon } from "comark-icon/svelte/renderers";
 
   let { label = undefined, icon = undefined, index = undefined, children } = $props();
   const id = getContext("comark-tabs") ?? "";

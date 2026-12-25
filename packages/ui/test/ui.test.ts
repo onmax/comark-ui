@@ -620,7 +620,7 @@ describe("comark-ui", () => {
       chunks.find((chunk) => chunk.fileName === name)?.imports.forEach(load);
     };
     for (const chunk of chunks) if (chunk.isEntry) load(chunk.fileName);
-    const blockPackage = /\/packages\/(?!ui\/)[\w-]+\/(?:dist|src)\/vue\./;
+    const blockPackage = /\/packages\/(?!ui\/)[\w-]+\/(?:dist|src)\/vue(?:-renderers)?\./;
     // The Mermaid wrapper's bar and styles and the typeset styles are about 19 kB a page renders without them.
     const ownBlock = /\/packages\/ui\/src\/(?:client|typeset-css|vue-mermaid|vue-typeset)\.ts$/;
     const eager = chunks

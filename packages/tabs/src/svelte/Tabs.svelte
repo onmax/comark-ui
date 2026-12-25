@@ -2,7 +2,7 @@
 <script>
   import { onMount, setContext } from "svelte";
   import { css, start } from "comark-tabs/client";
-  import { Icon } from "comark-icon/svelte";
+  import { Icon } from "comark-icon/svelte/renderers";
 
   let { labels = [], icons = [], sync = undefined, code = undefined, magic = undefined, children } = $props();
   const mode = $derived(magic === true ? "always" : magic === false ? "never" : magic);
