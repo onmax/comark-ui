@@ -143,6 +143,23 @@ describe("comark/broken-link", () => {
   it("is off without `file`", async () => {
     expect(await lint("[a](./missing.md) ![b](/missing.png)", site)).toEqual([]);
   });
+
+  it("finds each link in a large document without rescanning it", async () => {
+    const count = 3_000;
+    const markdown = Array.from(
+      { length: count },
+      (_, index) => `[item](./missing-${index}.md)`,
+    ).join("\n");
+    const indexOf = vi.spyOn(String.prototype, "indexOf");
+    const issues = await check(markdown);
+    const searches = indexOf.mock.calls.length;
+    indexOf.mockRestore();
+
+    expect(issues.map(({ line }) => line)).toEqual(
+      Array.from({ length: count }, (_, index) => index + 1),
+    );
+    expect(searches).toBeLessThan(count * 10);
+  });
 });
 
 describe("comark/broken-anchor across files", () => {
