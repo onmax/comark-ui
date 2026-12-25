@@ -161,3 +161,29 @@ test("a native Markdown table sizes its columns from the fitted image widths", a
   const controlNotes = (await control!.locator("tbody td").last().boundingBox())!;
   expect(notes.width).toBeCloseTo(controlNotes.width, 0);
 });
+
+test("a paragraph is tried against few of the typeset rules, not all of them", async ({
+  page,
+  browser,
+}) => {
+  const words = Array.from({ length: 200 }, (_, index) => `Paragraph ${index}.`);
+  const html = await render(words.join("\n\n"));
+  const category = "disabled-by-default-blink.debug";
+  await browser.startTracing(page, { categories: ["blink", "devtools.timeline", category] });
+  await fixture(page, html);
+  await expect(page.getByText("Paragraph 199.")).toHaveCSS("margin-top", "20px");
+  const { traceEvents } = JSON.parse((await browser.stopTracing()).toString("utf8")) as {
+    traceEvents: {
+      args?: {
+        selector_stats?: { selector_timings: { selector: string; match_attempts: number }[] };
+      };
+    }[];
+  };
+  const tried = traceEvents
+    .flatMap((event) => event.args?.selector_stats?.selector_timings ?? [])
+    .filter(({ selector }) => selector.includes("&"));
+  const attempts = tried.reduce((sum, { match_attempts }) => sum + match_attempts, 0);
+  // `p` and `h1 + *` are the rules a paragraph can match, so at least one try each and never the headings' or lists'.
+  expect(attempts).toBeGreaterThanOrEqual(words.length);
+  expect(attempts / words.length).toBeLessThan(5);
+});
