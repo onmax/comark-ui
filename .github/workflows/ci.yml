@@ -99,15 +99,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check
         run: pnpm check
-      - name: Test
-        run: pnpm test
       - name: Doctor
         run: pnpm run doctor
-      # Keep the full suite on the oldest Vite+ runtime as well as the current Node.
+
+  # The full suite runs on the current Node and on the oldest Vite+ runtime.
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["", 22.18.0]
+    name: test${{ matrix.node && format(' (Node {0})', matrix.node) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+      - run: corepack enable
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.18.0
-      - name: Test on Node 22.18
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Test
         run: node_modules/.bin/vp test
 
   e2e:
