@@ -2,11 +2,12 @@ import { mount, unmount } from "svelte";
 import Host from "./Host.svelte";
 // @ts-expect-error The store is a Svelte module with runes.
 import { store } from "./store.svelte.js";
-import { components, editorIn, type Fixture, upload } from "./types.ts";
+import { components, decorate, editorIn, type Fixture, upload } from "./types.ts";
 
 export const fixture: Fixture = {
   upload,
-  mount(host, { markdown }) {
+  decorate,
+  mount(host, { markdown, delay = 0 }) {
     const state = store(markdown) as { value: string };
     let changes = 0;
     const app = mount(Host, {
@@ -18,7 +19,8 @@ export const fixture: Fixture = {
         },
         set value(next: string) {
           changes++;
-          state.value = next;
+          if (delay) setTimeout(() => (state.value = next), delay);
+          else state.value = next;
         },
       },
     });

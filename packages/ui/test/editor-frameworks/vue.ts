@@ -1,10 +1,11 @@
 import { createApp, defineComponent, h, ref } from "vue";
 import { ComarkEditor } from "../../src/editor-vue.ts";
-import { components, editorIn, type Fixture, upload } from "./types.ts";
+import { components, decorate, editorIn, type Fixture, upload } from "./types.ts";
 
 export const fixture: Fixture = {
   upload,
-  mount(host, { markdown }) {
+  decorate,
+  mount(host, { markdown, delay = 0 }) {
     const value = ref(markdown);
     let changes = 0;
     const app = createApp(
@@ -17,7 +18,8 @@ export const fixture: Fixture = {
               components,
               "onUpdate:modelValue": (next: string) => {
                 changes++;
-                value.value = next;
+                if (delay) setTimeout(() => (value.value = next), delay);
+                else value.value = next;
               },
             },
             {

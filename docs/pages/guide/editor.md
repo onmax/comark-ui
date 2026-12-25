@@ -175,7 +175,7 @@ useComarkEditor(markdown, {
 
 `ComarkEditor` takes `components` as a prop and `field` as a slot: `<template #field="field">`. Pass `components: false` to draw components as bare elements.
 
-In React, `field` returns a `ReactNode` and `ComarkEditor` takes it as a prop. In Svelte it returns a component that takes the field as its `field` prop: `field={(field) => field.prop.type === "image" ? MediaPicker : undefined}`. A Svelte block's view doesn't copy the decoration classes ProseMirror puts on a node, such as a selection outline.
+In React, `field` returns a `ReactNode` and `ComarkEditor` takes it as a prop. In Svelte it returns a component that takes the field as its `field` prop: `field={(field) => field.prop.type === "image" ? MediaPicker : undefined}`.
 
 ### Use the view in your own editor
 

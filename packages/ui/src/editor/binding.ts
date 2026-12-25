@@ -29,10 +29,33 @@ export interface EditorBinding<Instance extends Editor> {
   readonly editable: boolean;
   /** The document's frontmatter, which the editor keeps beside the text and writes back on each save. */
   readonly frontmatter: Record<string, unknown>;
-  /** Shows `markdown`, unless it is what the editor wrote last, which the editor already has with its cursor. */
+  /** Shows `markdown`, unless it is one the editor wrote and hasn't seen come back, which the editor already has with its cursor. */
   sync(markdown: string): void;
   /** Destroys the editor and drops every load and save still running. */
   destroy(): void;
+}
+
+/**
+ * The Markdown an editor wrote that its parent hasn't handed back yet, oldest first. A parent can answer late, and
+ * after more edits, so any value on the list is an echo and not a change from outside: loading it would take the
+ * newer text away. A value that isn't on the list is a change from outside, and it clears the list.
+ */
+export class Echoes {
+  private pending: string[] = [];
+
+  wrote(markdown: string) {
+    this.pending.push(markdown);
+    // A parent that never hands the Markdown back would fill the list with whole documents.
+    if (this.pending.length > 16) this.pending.shift();
+  }
+
+  /** Whether `markdown` is an echo. It and the older ones come off the list, since parents may skip values. */
+  seen(markdown: string) {
+    const at = this.pending.indexOf(markdown);
+    if (at >= 0) this.pending.splice(0, at + 1);
+    else this.pending.length = 0;
+    return at >= 0;
+  }
 }
 
 /**
@@ -46,8 +69,8 @@ export function bindEditor<Icon, Instance extends Editor>(
   let editable = false;
   let frontmatter: Record<string, unknown> = {};
   let destroyed = false;
-  // What this editor last wrote, so a sync doesn't read its own save back and move the cursor.
-  let written: string | undefined;
+  // What this editor wrote and its parent hasn't handed back, so a sync doesn't read its own saves back and move the cursor.
+  const echoes = new Echoes();
   let loads = 0;
   let saves = 0;
 
@@ -55,7 +78,7 @@ export function bindEditor<Icon, Instance extends Editor>(
     const run = ++saves;
     const next = await toMarkdown(current.getJSON(), { frontmatter });
     if (run !== saves || destroyed) return;
-    written = next;
+    echoes.wrote(next);
     options.write(next);
   }
 
@@ -106,7 +129,7 @@ export function bindEditor<Icon, Instance extends Editor>(
       return frontmatter;
     },
     sync(markdown) {
-      if (markdown !== written && !destroyed) void load(markdown);
+      if (!destroyed && !echoes.seen(markdown)) void load(markdown);
     },
     destroy() {
       destroyed = true;

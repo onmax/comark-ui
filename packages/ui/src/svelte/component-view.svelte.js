@@ -18,6 +18,8 @@ class SvelteNodeView extends NodeView {
     this.body.setAttribute("data-node-view-content", "");
     this.body.style.whiteSpace = "pre-wrap";
     this.body.className = inline ? "cev-text" : "cev-body";
+    // The class is set once: ProseMirror adds a decoration's classes to this element and takes them off again.
+    this.root.classList.add(inline ? "cev-inline" : "cev-block");
     this.draw();
     this.root.append(this.body);
     const { options } = this.component;
@@ -38,7 +40,6 @@ class SvelteNodeView extends NodeView {
 
   draw() {
     const name = String(this.node.attrs.name);
-    this.root.className = this.node.isInline ? "cev-inline" : "cev-block";
     this.root.setAttribute(this.node.isInline ? "data-comark-inline" : "data-comark-block", name);
   }
 

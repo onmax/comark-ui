@@ -6,6 +6,8 @@ import {
   type ReactNodeViewProps,
 } from "@tiptap/react";
 import {
+  type ChangeEvent,
+  type ComponentProps,
   type ComponentType,
   createElement as h,
   type ReactNode,
@@ -47,6 +49,32 @@ const native =
   ({ nativeEvent }: { nativeEvent: Event }) =>
     handler(nativeEvent);
 
+/**
+ * An input for a prop's text. A node's props reach React in a later render than the keystroke, so a controlled input
+ * that waits for them puts the old text back and then the new, with the caret at the end. This one keeps what is typed
+ * until the document gives a different text.
+ */
+function PropInput({
+  value,
+  onChange,
+  ...rest
+}: { value: string } & Omit<ComponentProps<"input">, "value">) {
+  const [draft, setDraft] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    setDraft(value);
+  }
+  return h("input", {
+    ...rest,
+    value: draft,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      setDraft(event.currentTarget.value);
+      onChange?.(event);
+    },
+  });
+}
+
 function typedField(field: FieldModel<ReactNode>) {
   const { id, control, disabled, placeholder } = field;
   let content: ReactNode;
@@ -80,7 +108,7 @@ function typedField(field: FieldModel<ReactNode>) {
       onBlur: native(field.change),
     });
   else
-    content = h("input", {
+    content = h(PropInput, {
       id,
       type: control === "number" ? "number" : "text",
       value: field.text,
@@ -141,7 +169,7 @@ function ComponentView(props: ReactNodeViewProps & { options: ComponentViewOptio
         "div",
         { key: raw.key, className: "cev-field cev-raw" },
         h("label", { htmlFor: raw.id, className: "cev-code" }, raw.key),
-        h("input", {
+        h(PropInput, {
           id: raw.id,
           value: raw.text,
           disabled: raw.disabled,

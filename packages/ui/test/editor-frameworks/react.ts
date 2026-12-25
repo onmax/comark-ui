@@ -1,21 +1,24 @@
-import { createElement, StrictMode } from "react";
+import { createElement, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { flushSync } from "react-dom";
 import { ComarkEditor } from "../../src/editor-react.ts";
-import { components, editorIn, type Fixture, upload } from "./types.ts";
+import { components, decorate, editorIn, type Fixture, upload } from "./types.ts";
 
 // React 19 only runs the double mount of StrictMode in development, so the bundle is built for it.
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
-
 export const fixture: Fixture = {
   upload,
-  mount(host, { markdown, strict }) {
+  decorate,
+  mount(host, { markdown, strict, delay = 0 }) {
     const root = createRoot(host);
     let value = markdown;
     let changes = 0;
-    const draw = () => {
-      const editor = createElement(ComarkEditor, {
-        markdown: value,
+    let setValue: (next: string) => void = () => {};
+    // A parent as an app writes it: the Markdown is state, and an edit sets it.
+    function Parent() {
+      const [text, setText] = useState(markdown);
+      value = text;
+      setValue = setText;
+      return createElement(ComarkEditor, {
+        markdown: text,
         components,
         field: ({ prop, update }) =>
           prop.type === "image"
@@ -27,20 +30,17 @@ export const fixture: Fixture = {
             : undefined,
         onChange: (next: string) => {
           changes++;
-          value = next;
-          draw();
+          if (delay) setTimeout(() => setText(next), delay);
+          else setText(next);
         },
       });
-      flushSync(() => root.render(strict ? createElement(StrictMode, null, editor) : editor));
-    };
-    draw();
+    }
+    const parent = createElement(Parent);
+    root.render(strict ? createElement(StrictMode, null, parent) : parent);
     return {
       editor: () => editorIn(host),
       markdown: () => value,
-      set: (next) => {
-        value = next;
-        draw();
-      },
+      set: (next) => setValue(next),
       changes: () => changes,
       unmount: () => root.unmount(),
     };

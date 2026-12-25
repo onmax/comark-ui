@@ -23,7 +23,12 @@ test.beforeAll(async () => {
   for (const framework of frameworks) bundles[framework] = await clientBundle(framework);
 });
 
-async function open(page: Page, framework: Framework, markdown: string, strict = false) {
+async function open(
+  page: Page,
+  framework: Framework,
+  markdown: string,
+  options: { strict?: boolean; delay?: number } = {},
+) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -32,13 +37,13 @@ async function open(page: Page, framework: Framework, markdown: string, strict =
   await page_(page, `<div id="host"></div>`);
   await page.addScriptTag({ content: bundles[framework] });
   await page.evaluate(
-    ([source, strictMode]) => {
+    ([source, mountOptions]) => {
       window.handle = window.fixture.fixture.mount(document.getElementById("host")!, {
         markdown: source,
-        strict: strictMode,
+        ...mountOptions,
       });
     },
-    [markdown, strict] as const,
+    [markdown, options] as const,
   );
   await expect(page.locator(".ProseMirror")).toHaveCount(1);
   return errors;
@@ -186,7 +191,7 @@ for (const framework of frameworks) {
     });
 
     test("StrictMode's double mount leaves one working editor", async ({ page }) => {
-      const errors = await open(page, framework, source, true);
+      const errors = await open(page, framework, source, { strict: true });
       await expect(page.locator(".ProseMirror")).toHaveCount(1);
       await typeAtEnd(page, "xyz");
       await expect.poll(() => written(page)).toBe("# Titlexyz\n\nHello world\n");
@@ -207,6 +212,77 @@ for (const framework of frameworks) {
         process.off("unhandledRejection", track);
       }
       expect(rejected).toEqual([]);
+    });
+
+    test("a parent that answers late does not revert typing", async ({ page }) => {
+      await open(page, framework, source, { delay: 50 });
+      await typeAtEnd(page, "abcdefgh");
+      const typed = "# Titleabcdefgh\n\nHello world\n";
+      await expect.poll(() => written(page)).toBe(typed);
+      await page.waitForTimeout(400);
+      await expect(page.locator(".ProseMirror h1")).toHaveText("Titleabcdefgh");
+      expect(await caret(page)).toBe("Titleabcdefgh".length + 1);
+      expect(await written(page)).toBe(typed);
+    });
+
+    test("a value the parent resets to an older text loads, once the echoes are back", async ({
+      page,
+    }) => {
+      await open(page, framework, source, { delay: 50 });
+      await typeAtEnd(page, "x");
+      await expect.poll(() => written(page)).toBe("# Titlex\n\nHello world\n");
+      await page.waitForTimeout(400);
+      await page.keyboard.type("y");
+      await expect.poll(() => written(page)).toBe("# Titlexy\n\nHello world\n");
+      await page.waitForTimeout(400);
+      await page.evaluate(() => window.handle.set("# Titlex\n\nHello world\n"));
+      await expect(page.locator(".ProseMirror h1")).toHaveText("Titlex");
+    });
+
+    test("typing in the panel's inputs keeps the caret after the new text", async ({ page }) => {
+      await open(page, framework, `::card{title="Hello" extra="abcdef"}\nBody\n::\n`);
+      await page.locator(".cev-block .cev-props").click();
+      const panel = page.locator(".cev-block .cev-panel:popover-open");
+      for (const [label, start, edited, wrote] of [
+        ["Title", "Hello", "Hexyzllo", `title="Hexyzllo"`],
+        ["extra", "abcdef", "abcxyzdef", `extra="abcxyzdef"`],
+      ] as const) {
+        const input = panel.getByLabel(label, { exact: true });
+        await expect(input).toHaveValue(start);
+        await input.focus();
+        await page.keyboard.press("Home");
+        for (let step = 0; step < Math.floor(start.length / 2); step++)
+          await page.keyboard.press("ArrowRight");
+        await page.keyboard.type("xyz", { delay: 30 });
+        await expect.poll(() => written(page)).toContain(wrote);
+        await page.waitForTimeout(200);
+        await expect(input).toHaveValue(edited);
+        const caretAt = () => input.evaluate((element: HTMLInputElement) => element.selectionStart);
+        expect(await caretAt()).toBe(Math.floor(start.length / 2) + 3);
+      }
+    });
+
+    test("a node decoration's class shows on a component and goes away", async ({ page }) => {
+      await open(page, framework, `::card{title="Hi"}\nBody\n::\n`);
+      // ProseMirror puts the class on the node view's element: the block itself, or in React the element Tiptap wraps it in.
+      const flagged = page.locator(".ProseMirror .flagged");
+      const block = page.locator(".cev-block[data-comark-block='card']");
+      await page.evaluate(() => window.fixture.fixture.decorate(window.handle.editor()!, true));
+      await expect(flagged).toHaveCount(1);
+      await expect(
+        flagged.locator(
+          "xpath=self::*[contains(@class,'cev-block')] | .//*[contains(@class,'cev-block')]",
+        ),
+      ).toHaveCount(1);
+      // An edit of the node draws it again, which must keep the class.
+      await page.locator(".cev-block .cev-props").click();
+      await page.locator(".cev-block .cev-panel:popover-open").getByLabel("Title").fill("Hello");
+      await expect.poll(() => written(page)).toContain(`title="Hello"`);
+      await expect(flagged).toHaveCount(1);
+      await expect(block).toHaveClass(/\bcev-block\b/);
+      await page.evaluate(() => window.fixture.fixture.decorate(window.handle.editor()!, false));
+      await expect(flagged).toHaveCount(0);
+      await expect(block).toHaveClass(/\bcev-block\b/);
     });
 
     test("a custom block opens its panel, edits a prop, and fills a field from the host", async ({

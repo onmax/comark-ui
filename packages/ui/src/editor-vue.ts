@@ -22,6 +22,7 @@ import {
   watch,
 } from "vue";
 import { type ComponentField, type ComponentInfo, componentView } from "./editor/component-view.ts";
+import { Echoes } from "./editor/binding.ts";
 import { bindEditor, type ComarkKitOptions, type PageParser } from "./editor.ts";
 
 /**
@@ -113,12 +114,18 @@ export const ComarkEditor = defineComponent({
   slots: Object as SlotsType<{ field: ComponentField }>,
   setup(props, { attrs, emit, slots }) {
     const markdown = ref(props.modelValue);
+    // A parent can hand an edit back late, after newer ones: the ref must not go back to it.
+    const echoes = new Echoes();
     watch(
       () => props.modelValue,
-      (value) => (markdown.value = value),
+      (value) => {
+        if (!echoes.seen(value)) markdown.value = value;
+      },
     );
     watch(markdown, (value) => {
-      if (value !== props.modelValue) emit("update:modelValue", value);
+      if (value === props.modelValue) return;
+      echoes.wrote(value);
+      emit("update:modelValue", value);
     });
     const { editor, frontmatter } = useComarkEditor(markdown, {
       extensions: props.extensions,
