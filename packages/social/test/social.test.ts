@@ -47,7 +47,10 @@ beforeEach(() => {
     }),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("::post", () => {
   it("checks posts, quotes, and thread entries in the zone used to display them", async () => {
@@ -454,6 +457,40 @@ describe("fetch", () => {
       expect(meta.issues ?? []).toEqual([]);
     },
   );
+
+  it("asks hosts that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const post = "https://x.com/ada/status/931";
+    const api = "https://api.fxtwitter.com/i/status/931";
+    const avatar = "https://pbs.twimg.com/hung-avatar.png";
+    const hung = new Set([api, avatar]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        requests.push(url);
+        if (hung.has(url)) throw new DOMException("Timed out", "TimeoutError");
+        return url === api
+          ? json({ tweet: { url: post, text: "Hi", author: { name: "Ada", avatar_url: avatar } } })
+          : image()();
+      }),
+    );
+    const markdown = `::post{url="${post}"}\n::`;
+    await render(markdown, { fetch: true });
+    await render(markdown, { fetch: true });
+    expect(requests).toEqual([api]);
+
+    hung.delete(api);
+    vi.advanceTimersByTime(30_001);
+    await render(markdown, { fetch: true });
+    await render(markdown, { fetch: true });
+    expect(requests).toEqual([api, api, avatar]);
+
+    hung.clear();
+    vi.advanceTimersByTime(30_001);
+    expect((await render(markdown, { fetch: true })).html).toContain("data:image/png;base64,");
+    expect(requests).toEqual([api, api, avatar, avatar]);
+  });
 
   it("keeps non-allowlisted status and image destinations off the default transport", async () => {
     await expect(fetchPost("https://mastodon.example/@ada/123")).rejects.toThrow(

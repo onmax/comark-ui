@@ -1,6 +1,7 @@
 import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
+import { lapse } from "../../../shared/timeouts.ts";
 import { liveKey, resolveLive, ttls, type LiveResult } from "./live.ts";
 import { badgeKeys, badgeParams, badgeSvg, readBadge, type BadgeSpec } from "./svg.ts";
 import { text, clip } from "../../../shared/text.ts";
@@ -48,7 +49,8 @@ type Live = { node: ElementNode; spec: BadgeSpec };
 const svgImage = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
 // Keep at most 256 successful results across parses. Pending requests are separate so eviction
-// never starts a second request for a badge that's still being fetched.
+// never starts a second request for a badge that's still being fetched, and one that timed out stays there for a short
+// while, so the next parse doesn't wait for the same host again.
 const cacheLimit = 256;
 const fetched = new Map<string, { result: LiveResult; expires: number }>();
 const pending = new Map<string, Promise<LiveResult>>();
@@ -61,7 +63,8 @@ function fetchLive(spec: BadgeSpec) {
   const ongoing = pending.get(key);
   if (ongoing) return ongoing;
   const result = resolveLive(spec).then((value) => {
-    pending.delete(key);
+    if (value.timedOut) lapse(pending, key);
+    else pending.delete(key);
     if (!value.unavailable) {
       fetched.set(key, { result: value, expires: Date.now() + ttls[spec.source] * 1000 });
       if (fetched.size > cacheLimit) {

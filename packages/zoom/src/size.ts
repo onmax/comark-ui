@@ -1,3 +1,5 @@
+import { forget } from "../../../shared/timeouts.ts";
+
 /** A picture's or a video's size in pixels, as the browser lays it out before it scales it to the page. */
 export type Size = { width: number; height: number };
 
@@ -292,7 +294,7 @@ function decode(src: string) {
 }
 
 // Each file by URL, kept across parses, so a site that builds many pages reads each once. A failed read isn't kept, so
-// the next parse tries again.
+// the next parse tries again, except after a timeout, which is kept for a short while.
 const measured = new Map<string, Promise<Size | undefined>>();
 
 /**
@@ -315,7 +317,7 @@ export function measure(src: string, options?: { remote?: boolean }): Promise<Si
         return result;
       });
     measured.set(src, size);
-    size.catch(() => measured.delete(src));
+    size.catch((error: unknown) => forget(measured, src, error));
   }
   return size.catch(() => undefined);
 }

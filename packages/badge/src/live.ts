@@ -1,6 +1,12 @@
+import { timedOut } from "../../../shared/timeouts.ts";
 import type { BadgeSpec } from "./svg.ts";
 
-export type LiveResult = { value: string; color?: string; unavailable: boolean };
+export type LiveResult = {
+  value: string;
+  color?: string;
+  unavailable: boolean;
+  timedOut?: boolean;
+};
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
     ? // SAFETY: a non-null, non-array JSON object can be read by string keys; its field values remain unknown.
@@ -191,7 +197,7 @@ export async function resolveLive(
       } else throw new Error("Unknown workflow conclusion");
     }
     return { value, color, unavailable: false };
-  } catch {
-    return { value: "unavailable", color: "neutral", unavailable: true };
+  } catch (error) {
+    return { value: "unavailable", color: "neutral", unavailable: true, timedOut: timedOut(error) };
   }
 }

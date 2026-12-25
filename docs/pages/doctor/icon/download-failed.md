@@ -1,6 +1,6 @@
 An icon from a set that isn't in `collections` is downloaded from the Iconify API while the document is parsed. When the request fails, because the build is offline or the API answers with an error, the icon is left out of the page. The message gives the reason.
 
-A failed download isn't kept, so the next parse tries again. For a build that shouldn't depend on the network, install the set and pass it in `collections`:
+A failed download isn't kept, so the next parse tries again, unless the host timed out: that one is remembered for 30 seconds, so a build of many pages waits once. For a build that shouldn't depend on the network, install the set and pass it in `collections`:
 
 ```ts
 import { icons as lucide } from "@iconify-json/lucide";
