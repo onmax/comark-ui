@@ -9,7 +9,9 @@ import type { Fixture, Handle, Source } from "../packages/ui/test/typeset-framew
 import { fixture } from "./helpers.ts";
 
 // Every document draws its text styles, but a page of many documents, such as a chat, must hold one stylesheet for
-// them, not one 28 kB `<style>` each: the browser matches every element against all of them.
+// them, not one 28 kB `<style>` each: the browser matches every element against all of them. The first document
+// of a page keeps its `<style>`, since the move makes the browser style the whole page again. React's StrictMode mounts
+// twice in development, and by the second time the others share the sheet, so there the first one moves too.
 const frameworks: Framework[] = ["vue", "react", "svelte"];
 const bundles = {} as Record<Framework, string>;
 
@@ -72,6 +74,29 @@ const sheets = (page: Page, shadow = false) =>
     };
   }, shadow);
 
+// How many documents of a page that mounts several keep their `<style>`.
+const kept = (framework: Framework) => (framework === "react" ? 0 : 1);
+
+// A second app on the page, with one document.
+const mountBeside = (page: Page, source: Source) =>
+  page.evaluate(async (document_) => {
+    const host = document.createElement("div");
+    document.getElementById("host")!.after(host);
+    await (window as unknown as Bundle).fixture.fixture.mount(host, [document_]);
+  }, source);
+
+// Every computed style of every element, in document order.
+const looks = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("#host section *:not(style)")].map((element) => {
+      const style = getComputedStyle(element);
+      return [...style]
+        .sort()
+        .map((name) => `${name}:${style.getPropertyValue(name)}`)
+        .join(";");
+    }),
+  );
+
 // A server render of three documents in the page, then the framework hydrating it. `read` is taken before and after.
 async function hydrate<T>(
   page: Page,
@@ -97,7 +122,7 @@ async function hydrate<T>(
   await page.evaluate(() =>
     (window as unknown as Bundle).fixture.hydrate(document.getElementById("host")!),
   );
-  await expect.poll(async () => (await sheets(page)).withCss).toBe(0);
+  await expect.poll(async () => (await sheets(page)).withCss).toBe(kept(framework));
   const after = await read();
   return { errors, before, after };
 }
@@ -113,8 +138,43 @@ for (const framework of frameworks) {
       await expect(page.locator("h1")).toHaveCount(12);
       for (const heading of await page.locator("h1").all())
         await expect(heading).toHaveCSS("font-size", "28px");
-      expect(await sheets(page)).toEqual({ adopted: 1, page: 1, styles: 12, withCss: 0 });
+      await expect
+        .poll(() => sheets(page))
+        .toEqual({ adopted: 1, page: 1, styles: 12, withCss: kept(framework) });
       expect(errors).toEqual([]);
+    });
+
+    test("a document alone keeps its own styles, also when a second one mounts", async ({
+      page,
+    }) => {
+      const errors = await open(page, framework, [document_(0)]);
+      await expect(page.locator("h1")).toHaveCSS("font-size", "28px");
+      const before = await looks(page);
+      expect(await sheets(page)).toEqual({ adopted: 0, page: 0, styles: 1, withCss: 1 });
+      await page.evaluate(() => (window as unknown as Bundle).handle.update(0, "# Title 0\n\nNew"));
+      await expect(page.getByText("New")).toHaveCount(1);
+      expect(await sheets(page)).toMatchObject({ adopted: 0, withCss: 1 });
+
+      await mountBeside(page, document_(1));
+      await expect(page.locator("h1")).toHaveCount(2);
+      await expect.poll(() => sheets(page)).toEqual({ adopted: 1, page: 1, styles: 2, withCss: 1 });
+      expect((await looks(page)).slice(0, before.length)).toEqual(before);
+      await expect(page.locator("h1").last()).toHaveCSS("font-size", "28px");
+
+      await page.evaluate(() => (window as unknown as Bundle).handle.drop(0));
+      await expect(page.locator("h1")).toHaveCount(1);
+      await expect(page.locator("h1")).toHaveCSS("font-size", "28px");
+      expect(errors).toEqual([]);
+    });
+
+    test("a document that replaces the only one is alone too", async ({ page }) => {
+      await open(page, framework, [document_(0)]);
+      await expect(page.locator("h1")).toHaveCount(1);
+      await page.evaluate(() => (window as unknown as Bundle).handle.drop(0));
+      await expect(page.locator("h1")).toHaveCount(0);
+      await mountBeside(page, document_(1));
+      await expect(page.locator("h1")).toHaveCSS("font-size", "28px");
+      expect(await sheets(page)).toEqual({ adopted: 0, page: 0, styles: 1, withCss: 1 });
     });
 
     test("the others stay styled when the first document unmounts", async ({ page }) => {
@@ -130,6 +190,7 @@ for (const framework of frameworks) {
     test("a reply that streams in keeps its styles out of the DOM", async ({ page }) => {
       await open(page, framework, [document_(0), document_(1)]);
       await expect(page.locator("h1")).toHaveCount(2);
+      await expect.poll(async () => (await sheets(page)).withCss).toBe(kept(framework));
       const writes = await page.evaluate(() => {
         const seen: number[] = [];
         const observer = new MutationObserver((records) => seen.push(records.length));
@@ -152,7 +213,11 @@ for (const framework of frameworks) {
       expect(await page.evaluate(() => (window as unknown as { writes: number[] }).writes)).toEqual(
         [],
       );
-      expect(await sheets(page)).toMatchObject({ adopted: 1, styles: 2, withCss: 0 });
+      expect(await sheets(page)).toMatchObject({
+        adopted: 1,
+        styles: 2,
+        withCss: kept(framework),
+      });
     });
 
     test("a document without typeset stays plain beside styled ones", async ({ page }) => {
@@ -171,7 +236,12 @@ for (const framework of frameworks) {
       page,
     }) => {
       const { errors } = await hydrate(page, framework);
-      expect(await sheets(page)).toMatchObject({ adopted: 1, page: 1, styles: 3, withCss: 0 });
+      expect(await sheets(page)).toMatchObject({
+        adopted: 1,
+        page: 1,
+        styles: 3,
+        withCss: kept(framework),
+      });
       await expect(page.locator("h1").first()).toHaveCSS("font-size", "28px");
       expect(errors).toEqual([]);
     });
@@ -208,7 +278,9 @@ for (const framework of frameworks) {
       await expect(page.locator("h1")).toHaveCount(2);
       for (const heading of await page.locator("h1").all())
         await expect(heading).toHaveCSS("font-size", "28px");
-      expect(await sheets(page, true)).toEqual({ adopted: 1, page: 0, styles: 2, withCss: 0 });
+      await expect
+        .poll(() => sheets(page, true))
+        .toEqual({ adopted: 1, page: 0, styles: 2, withCss: kept(framework) });
     });
   });
 }
