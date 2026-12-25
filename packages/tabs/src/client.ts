@@ -20,10 +20,13 @@ export function start(css: string, createMotion = createCodeMotion): () => void 
   }
   const listeners = new AbortController();
   const signal = listeners.signal;
-  // The page may already carry the styles: the HTML renderer inlines them, and apps can import style.css.
-  const style = document.querySelector("style[data-comark-tabs],link[data-comark-tabs]")
-    ? null
-    : document.createElement("style");
+  // The page may already carry the styles: the HTML renderer inlines them, and an app that imports style.css has them
+  // as a `link` or a `style` with a final rule that declares the font `~tabs~`.
+  const style =
+    document.querySelector("style[data-comark-tabs],link[data-comark-tabs]") ||
+    [...(document.fonts ?? [])].some((face) => face.family.includes("~tabs~"))
+      ? null
+      : document.createElement("style");
   if (style) {
     style.setAttribute("data-comark-tabs", "");
     style.textContent = css;

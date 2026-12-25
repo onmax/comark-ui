@@ -151,7 +151,7 @@ describe("comark-time", () => {
       createRequire(import.meta.url).resolve("comark-time/style.css"),
       "utf8",
     );
-    expect(sheet).toBe(inline);
+    expect(sheet.startsWith(inline!)).toBe(true);
   });
 
   it("gives documents on one page different ids", async () => {

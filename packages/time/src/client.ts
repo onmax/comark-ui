@@ -29,10 +29,13 @@ export function start(css: string): () => void {
   }
   const listeners = new AbortController();
   const signal = listeners.signal;
-  // The page may already carry the styles: the HTML renderer inlines them, and apps can import style.css.
-  const style = document.querySelector("style[data-comark-time],link[data-comark-time]")
-    ? null
-    : document.createElement("style");
+  // The page may already carry the styles: the HTML renderer inlines them, and an app that imports style.css has them
+  // as a `link` or a `style` with a final rule that declares the font `~time~`.
+  const style =
+    document.querySelector("style[data-comark-time],link[data-comark-time]") ||
+    [...(document.fonts ?? [])].some((face) => face.family.includes("~time~"))
+      ? null
+      : document.createElement("style");
   if (style) {
     style.setAttribute("data-comark-time", "");
     style.textContent = css;

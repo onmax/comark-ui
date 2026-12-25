@@ -26,7 +26,13 @@ export function start(css: string): () => void {
     return running.stop;
   }
   const listeners = new AbortController();
-  if (css && !document.querySelector("style[data-comark-charts]")) {
+  // The page may already carry the styles: the HTML renderer inlines them, and an app that imports style.css has them
+  // as a `link` or a `style` with a final rule that declares the font `~charts~`.
+  if (
+    css &&
+    !document.querySelector("style[data-comark-charts],link[data-comark-charts]") &&
+    ![...(document.fonts ?? [])].some((face) => face.family.includes("~charts~"))
+  ) {
     const style = document.createElement("style");
     style.setAttribute("data-comark-charts", "");
     style.textContent = css;

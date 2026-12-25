@@ -1,3 +1,4 @@
+import { styleMarker } from "../../shared/styles.ts";
 import { definePackage } from "../../tsdown.shared.ts";
 import { css } from "./src/styles.ts";
 
@@ -9,7 +10,7 @@ export default definePackage({
     {
       name: "style-css",
       generateBundle() {
-        this.emitFile({ type: "asset", fileName: "style.css", source: css });
+        this.emitFile({ type: "asset", fileName: "style.css", source: css + styleMarker("chat") });
       },
     },
   ],

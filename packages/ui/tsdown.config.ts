@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { parseMarkdown } from "comark";
+import { styleMarker } from "../../shared/styles.ts";
 import { definePackage } from "../../tsdown.shared.ts";
 import { mermaidCss } from "./src/client.ts";
 import { issuesCss } from "./src/issues.ts";
@@ -69,8 +70,8 @@ const stylesheet = [
         ? [readFileSync(require.resolve(`${name}/style.css`), "utf8")]
         : [];
     }),
-  mermaidCss,
-  issuesCss,
+  mermaidCss + styleMarker("mermaid"),
+  issuesCss + styleMarker("issues"),
 ].join("\n");
 
 export default definePackage({

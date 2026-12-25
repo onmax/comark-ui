@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
 import { createMarkdownParser, defineComarkPlugin, type NodeHandler, parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
+import { styleMarker } from "../../../shared/styles.ts";
 import comments, { type CommentsOptions, components } from "../src/html.ts";
 
 // The renderer indents blocks, and every document carries the styles; the tests compare the markup alone.
@@ -104,7 +105,7 @@ describe("comark-comments", () => {
     const require = createRequire(import.meta.url);
     const stylesheet = readFileSync(require.resolve("comark-comments/style.css"), "utf8");
     const { css } = await import("comark-comments");
-    expect(stylesheet).toBe(inlined);
+    expect(stylesheet).toBe(inlined + styleMarker("comments"));
     expect(css).toBe(inlined);
     expect(stylesheet).not.toContain("comark-caveat;src");
   });
