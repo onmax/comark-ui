@@ -164,7 +164,7 @@ See [Code highlighting](https://comark-ui.onmax.me/getting-started#code-highligh
 
 ## Editor
 
-[Editor docs](https://comark-ui.onmax.me/guide/editor) cover setup, Vue bindings, file uploads, and collaborative rooms.
+[Editor docs](https://comark-ui.onmax.me/guide/editor) cover setup, the Vue, React, and Svelte bindings, file uploads, and collaborative rooms.
 
 `comark-ui/editor` is a [Tiptap](https://tiptap.dev) editor for Comark Markdown, with no DOM and no framework, so a server can convert documents with it too. Install `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-list`, `@tiptap/extension-image`, and `@tiptap/extension-table`.
 
@@ -177,7 +177,7 @@ See [Code highlighting](https://comark-ui.onmax.me/getting-started#code-highligh
 | `CodeHighlight` | Colors code blocks with the Shiki and themes the preset's `shiki` option takes, as decorations, so the Markdown stays plain. |
 | `createEditorCodec({ plugins })` | `{ extensions, split, join, fromMarkdown, toMarkdown, verify }` for a collaborative room, such as ViteHub Realtime's `editor` option. A room keeps the body as the editor's document and the frontmatter as its fields, so a text edit never overwrites the metadata. |
 
-`comark-ui/editor/vue` binds the editor to a Markdown string with `useComarkEditor(markdown)` or `<ComarkEditor v-model="markdown" />`. `CodeLanguageSelect` puts a language select on each code block. Run `pnpm playground` in this package to try it.
+`comark-ui/editor/vue` binds the editor to a Markdown string with `useComarkEditor(markdown)` or `<ComarkEditor v-model="markdown" />`. `comark-ui/editor/react` (needs `@tiptap/react`) has `useComarkEditor(markdown, { onChange })` and `<ComarkEditor markdown onChange />`, and `comark-ui/editor/svelte` has `createComarkEditor(() => markdown)` and `<ComarkEditor bind:value />`. All three share one `bindEditor` core. Only Vue has `CodeLanguageSelect`, a language select on each code block. Run `pnpm playground` in this package to try it.
 
 ## Agents
 

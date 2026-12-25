@@ -6,6 +6,7 @@ import { Properties } from "comark-properties/vue";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import {
   Comment,
+  type Component,
   defineComponent,
   Fragment,
   h,
@@ -21,14 +22,7 @@ import {
   watch,
 } from "vue";
 import { type ComponentField, type ComponentInfo, componentView } from "./editor/component-view.ts";
-import {
-  checkMarkdown,
-  ComarkKit,
-  type ComarkKitOptions,
-  fromMarkdown,
-  type PageParser,
-  toMarkdown,
-} from "./editor.ts";
+import { bindEditor, type ComarkKitOptions, type PageParser } from "./editor.ts";
 
 /**
  * Pass how the page parses Markdown, `plugins` and `registerDefaultPlugins` as given to Comark's parser, so the editor
@@ -54,63 +48,21 @@ export interface UseComarkEditorOptions extends PageParser {
 export function useComarkEditor(markdown: Ref<string>, options: UseComarkEditorOptions = {}) {
   const editor = shallowRef<Editor>();
   const editable = ref(false);
-  /** The document's frontmatter, which the editor keeps beside the text and writes back on each save. */
   const frontmatter = shallowRef<Record<string, unknown>>({});
-  // What this editor last wrote, so the watcher doesn't read its own save back and move the cursor.
-  let written: string | undefined;
-  let loads = 0;
-  let saves = 0;
-
-  async function save() {
-    const current = editor.value;
-    if (!current) return;
-    const run = ++saves;
-    const next = await toMarkdown(current.getJSON(), { frontmatter: frontmatter.value });
-    if (run !== saves) return;
-    written = next;
-    markdown.value = next;
-  }
-
-  async function load(source: string) {
-    const run = ++loads;
-    ++saves; // An external load supersedes serialization of the previous editor state.
-    const page = {
-      plugins: options.plugins,
-      registerDefaultPlugins: options.registerDefaultPlugins,
-    };
-    const [check, read] = await Promise.all([
-      checkMarkdown(source, page),
-      fromMarkdown(source, page),
-    ]);
-    if (run !== loads) return;
-    frontmatter.value = read.frontmatter;
-    editable.value = check.editable;
-    if (editor.value) {
-      editor.value.commands.setContent(read.doc, { emitUpdate: false });
-      editor.value.setEditable(check.editable, false);
-      return;
-    }
-    const { components = {}, field } = options;
-    const view = components === false ? undefined : componentView({ components, field });
-    editor.value = new Editor({
-      extensions: [
-        ComarkKit.configure({ componentView: view, ...options.kit }),
-        ...(options.extensions ?? []),
-      ],
-      content: read.doc,
-      editable: check.editable,
-      onUpdate: () => void save(),
-    });
-  }
-
-  watch(
-    markdown,
-    (value) => {
-      if (value !== written) void load(value);
+  const binding = bindEditor<Component, Editor>({
+    ...options,
+    view: (components) => componentView({ components, field: options.field }),
+    create: (config) => new Editor(config),
+    write: (next) => (markdown.value = next),
+    change: () => {
+      frontmatter.value = binding.frontmatter;
+      editable.value = binding.editable;
+      editor.value = binding.editor;
     },
-    { immediate: true },
-  );
-  onScopeDispose(() => editor.value?.destroy());
+  });
+
+  watch(markdown, (value) => binding.sync(value), { immediate: true });
+  onScopeDispose(() => binding.destroy());
 
   return { editor, editable, frontmatter };
 }

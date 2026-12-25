@@ -11,7 +11,7 @@ export interface ComarkKitOptions {
    */
   starterKit?: Partial<StarterKitOptions>;
   /**
-   * Draws block and inline components, such as `componentView()` from `comark-ui/editor/vue`. A node view only draws:
+   * Draws block and inline components, such as `componentView()` from `comark-ui/editor/vue`, `/react`, or `/svelte`. A node view only draws:
    * the schema and the Markdown stay the same, so a server's codec and its browsers share a room with or without it.
    */
   componentView?: NodeViewRenderer;

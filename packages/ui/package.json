@@ -36,6 +36,12 @@
     "./client": "./dist/client.mjs",
     "./editor": "./dist/editor.mjs",
     "./editor/props": "./dist/editor-props.mjs",
+    "./editor/react": "./dist/editor-react.mjs",
+    "./editor/svelte": {
+      "types": "./dist/svelte/editor.d.ts",
+      "svelte": "./dist/svelte/editor.js",
+      "default": "./dist/svelte/editor.js"
+    },
     "./editor/vue": "./dist/editor-vue.mjs",
     "./framework": "./dist/framework.mjs",
     "./html": "./dist/html.mjs",
@@ -149,6 +155,7 @@
     "@tiptap/extension-list": "catalog:",
     "@tiptap/extension-table": "catalog:",
     "@tiptap/pm": "catalog:",
+    "@tiptap/react": "catalog:",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/vue-3": "catalog:",
     "@tiptap/y-tiptap": "catalog:",
@@ -175,6 +182,7 @@
     "@tiptap/extension-list": "^3.31.0",
     "@tiptap/extension-table": "^3.31.0",
     "@tiptap/pm": "^3.31.0",
+    "@tiptap/react": "^3.31.0",
     "@tiptap/starter-kit": "^3.31.0",
     "@tiptap/vue-3": "^3.31.0",
     "comark": "^0.10.0",
@@ -201,6 +209,9 @@
       "optional": true
     },
     "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
       "optional": true
     },
     "@tiptap/starter-kit": {
