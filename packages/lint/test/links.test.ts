@@ -7,6 +7,7 @@ import { runProjectFixture } from "vite-doctor/testkit";
 import { lint, lintFiles, type LintOptions } from "../src/index.ts";
 import comark from "../src/doctor.ts";
 import icon from "../../icon/src/index.ts";
+import include from "../../include/src/index.ts";
 
 // A project in memory: paths are absolute under /site, and folders exist when a file sits in them.
 const project = (files: Record<string, string>) => {
@@ -188,6 +189,65 @@ describe("comark/broken-anchor across files", () => {
     expect(
       await lint("## Setup\n\n### Install\n\n[x](#setup-install)", { headingIds: "nested" }),
     ).toEqual([]);
+  });
+});
+
+describe("ids kept between calls", () => {
+  const counted = () => {
+    const seen = { parses: 0 };
+    return { seen, plugins: [{ name: "count", post: () => void seen.parses++ }] };
+  };
+
+  it("parses a linked file once, until its text changes", async () => {
+    const { seen, plugins } = counted();
+    const files: Record<string, string> = { "a.md": "## Setup\n" };
+    const run = () => lint("[x](./a.md#setup)", { ...project(files), file: "b.md", plugins });
+    expect(await run()).toEqual([]);
+    expect(await run()).toEqual([]);
+    expect(seen.parses).toBe(3);
+    files["a.md"] = "## Install\n";
+    expect(await run()).toHaveLength(1);
+    expect(seen.parses).toBe(5);
+  });
+
+  it("keeps them apart per plugins and `headingIds`", async () => {
+    const { seen, plugins } = counted();
+    const options = { ...project({ "a.md": "## Setup\n\n### Install\n" }), file: "b.md" };
+    expect(await lint("[x](./a.md#setup-install)", { ...options, plugins })).toHaveLength(1);
+    expect(
+      await lint("[x](./a.md#setup-install)", { ...options, plugins, headingIds: "nested" }),
+    ).toEqual([]);
+    expect(
+      await lint("[x](./a.md#setup-install)", { ...options, plugins: counted().plugins }),
+    ).toHaveLength(1);
+    expect(seen.parses).toBe(4);
+  });
+
+  it("parses a file that includes another one every time", async () => {
+    const files: Record<string, string> = {
+      "a.md": ':include{src="part.md"}\n',
+      "part.md": "## Setup\n",
+    };
+    const plugins = [include({ root: "/site", read: (path) => files[path] })];
+    const run = () => lint("[x](./a.md#setup)", { ...project(files), file: "b.md", plugins });
+    expect(await run()).toEqual([]);
+    files["part.md"] = "## Install\n";
+    expect(await run()).toHaveLength(1);
+  });
+
+  it("forgets the oldest of 500 files", async () => {
+    const { seen, plugins } = counted();
+    const files = Object.fromEntries(
+      Array.from({ length: 600 }, (_, index) => [`p${index}.md`, `## P${index}\n`]),
+    );
+    const link = (index: number) => `[x](./p${index}.md#p${index})`;
+    const run = (markdown: string) => lint(markdown, { ...project(files), file: "b.md", plugins });
+    await run(Array.from({ length: 600 }, (_, index) => link(index)).join("\n\n"));
+    seen.parses = 0;
+    await run(link(599));
+    expect(seen.parses).toBe(1);
+    await run(link(0));
+    expect(seen.parses).toBe(3);
   });
 });
 

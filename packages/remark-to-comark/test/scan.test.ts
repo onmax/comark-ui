@@ -540,4 +540,28 @@ export const C = () => <><Markdown remarkPlugins={[]} /><Markdown remarkPlugins=
       ),
     ).toEqual([["react-markdown", []]]);
   });
+
+  it.each(["\n", "\r\n"])("numbers lines for hits on the first and last line (%j)", (eol) => {
+    const source = [
+      'import { unified } from "unified";',
+      'import remarkParse from "remark-parse";',
+      "",
+      "export const first = unified().use(remarkParse);",
+      "",
+      "export const last = unified().use(remarkParse);",
+    ].join(eol);
+    expect(scanSource(source, "a.ts").map((setup) => setup.line)).toEqual([4, 6]);
+  });
+
+  it.each(["\n", "\r\n"])("numbers lines inside a component's template (%j)", (eol) => {
+    const source = [
+      "<script>",
+      'import remarkParse from "remark-parse";',
+      "</script>",
+      "<template>",
+      '  <Markdown :remark-plugins="[remarkParse]" />',
+      "</template>",
+    ].join(eol);
+    expect(scanSource(source, "Doc.vue").map((setup) => setup.line)).toEqual([5]);
+  });
 });

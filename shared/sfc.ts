@@ -38,6 +38,23 @@ export function scriptBlocks(source: string, file: string): ScriptBlock[] | unde
   return blocks;
 }
 
+/** Maps an offset to its 1-based line. The newlines are found once, so each lookup is a binary search. */
+export function lineCounter(source: string): (offset: number) => number {
+  const newlines: number[] = [];
+  for (let at = source.indexOf("\n"); at !== -1; at = source.indexOf("\n", at + 1))
+    newlines.push(at);
+  return (offset) => {
+    let low = 0;
+    let high = newlines.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (newlines[middle]! < offset) low = middle + 1;
+      else high = middle;
+    }
+    return low + 1;
+  };
+}
+
 /** The 1-based line a block starts on, so findings inside it point at the component file. */
 export const lineOffset = (source: string, block: ScriptBlock) =>
   source.slice(0, block.start).split("\n").length - 1;

@@ -131,125 +131,127 @@ const rules = `
   }
 }
 
+/* One tag, class, or attribute to a selector, before the &: browsers index a rule by it and try the rule on those
+   elements alone. A list such as :where(h1, h2)& is tried on every element of the page. */
 :scope *:not(${own}) {
-  &:where(p) { margin-block: var(--_ty-flow) 0; }
+  :where(p)& { margin-block: var(--_ty-flow) 0; }
 
-  &:where(h1, h2, h3, h4, h5, h6) {
+  :where(h1)&, :where(h2)&, :where(h3)&, :where(h4)&, :where(h5)&, :where(h6)& {
     color: var(--_comark-foreground);
     font-family: var(--comark-font-heading, var(--font-heading, inherit));
     font-weight: 600;
     margin-block-end: 0;
   }
-  &:where(h1) { font-size: 1.75em; line-height: 1.3; margin-block-start: var(--_ty-flow); }
-  &:where(h2) { font-size: 1.25em; line-height: 1.4; margin-block-start: calc(var(--_ty-flow) * 1.4); }
-  &:where(h3) { font-size: 1.125em; line-height: 1.45; margin-block-start: var(--_ty-flow); }
-  &:where(h4) { font-size: 1em; line-height: 1.5; margin-block-start: var(--_ty-flow); }
-  &:where(h5) {
+  :where(h1)& { font-size: 1.75em; line-height: 1.3; margin-block-start: var(--_ty-flow); }
+  :where(h2)& { font-size: 1.25em; line-height: 1.4; margin-block-start: calc(var(--_ty-flow) * 1.4); }
+  :where(h3)& { font-size: 1.125em; line-height: 1.45; margin-block-start: var(--_ty-flow); }
+  :where(h4)& { font-size: 1em; line-height: 1.5; margin-block-start: var(--_ty-flow); }
+  :where(h5)& {
     font-size: 0.875em; line-height: 1.5; font-weight: 500; color: var(--_ty-muted);
     margin-block-start: calc(var(--_ty-flow) / 0.875);
   }
-  &:where(h6) {
+  :where(h6)& {
     font-size: 0.8125em; line-height: 1.5; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--_ty-muted); margin-block-start: calc(var(--_ty-flow) / 0.8125);
   }
-  &:where([id]) { scroll-margin-block-start: var(--_ty-flow); }
+  :where([id])& { scroll-margin-block-start: var(--_ty-flow); }
   /* Headings own the space below them. */
-  &:where(h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + *) { margin-block-start: 1em; }
-  &:where(:is(h1, h2, h3, h4) code) { font-size: 0.9em; }
+  :where(:is(h1, h2, h3, h4, h5, h6) + *)& { margin-block-start: 1em; }
+  :where(:is(h1, h2, h3, h4) code)& { font-size: 0.9em; }
 
-  &:where(a) {
+  :where(a)& {
     color: inherit;
     font-weight: 500;
     text-decoration-line: underline;
     text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
   }
-  &:where(a:hover) { text-decoration-color: currentColor; }
-  &:where(a:focus-visible) { outline: 2px solid var(--_comark-ring); outline-offset: 2px; border-radius: 0.125em; }
-  &:where(:is(h1, h2, h3, h4, h5, h6) a) { font-weight: inherit; }
+  :where(a:hover)& { text-decoration-color: currentColor; }
+  :where(a:focus-visible)& { outline: 2px solid var(--_comark-ring); outline-offset: 2px; border-radius: 0.125em; }
+  :where(:is(h1, h2, h3, h4, h5, h6) a)& { font-weight: inherit; }
 
-  &:where(strong, b) { font-weight: 600; }
-  &:where(mark) {
+  :where(strong)&, :where(b)& { font-weight: 600; }
+  :where(mark)& {
     background-color: color-mix(in oklab, oklch(0.86 0.17 95) 40%, transparent);
     color: inherit; padding: 0.05em 0.15em; border-radius: 0.2em;
   }
-  &:where(abbr[title]) {
+  :where(abbr[title])& {
     text-decoration-line: underline; text-decoration-style: dotted; text-underline-offset: 0.2em; cursor: help;
   }
-  &:where(del, s) { color: var(--_ty-muted); text-decoration-line: line-through; }
-  &:where(sup, sub) { font-size: 0.75em; line-height: 0; position: relative; vertical-align: baseline; }
-  &:where(sup) { top: -0.5em; }
-  &:where(sub) { bottom: -0.25em; }
-  &:where(sup a) { text-decoration-line: none; font-weight: 500; }
+  :where(del)&, :where(s)& { color: var(--_ty-muted); text-decoration-line: line-through; }
+  :where(sup)&, :where(sub)& { font-size: 0.75em; line-height: 0; position: relative; vertical-align: baseline; }
+  :where(sup)& { top: -0.5em; }
+  :where(sub)& { bottom: -0.25em; }
+  :where(sup a)& { text-decoration-line: none; font-weight: 500; }
 
-  &:where(ul) { list-style-type: disc; }
-  &:where(ol) { list-style-type: decimal; }
-  &:where(ul ul) { list-style-type: circle; }
-  &:where(ul ul ul) { list-style-type: square; }
-  &:where(ol[type="a" i]) { list-style-type: lower-alpha; }
-  &:where(ol[type="i" i]) { list-style-type: lower-roman; }
-  &:where(ol[type="A" s]) { list-style-type: upper-alpha; }
-  &:where(ol[type="I" s]) { list-style-type: upper-roman; }
-  &:where(ul, ol) { margin-block: var(--_ty-flow) 0; padding-inline-start: 1.5em; }
-  &:where(li) { margin-block-start: 0.5em; padding-inline-start: 0.4em; }
-  &:where(li > p, li > ul, li > ol) { margin-block-start: 0.5em; }
-  &:where(ul > li, ol > li)::marker { color: var(--_ty-muted); }
-  &:where(ul.contains-task-list) { list-style-type: none; padding-inline-start: 0.25em; }
-  &:where(li.task-list-item > input[type="checkbox"]) {
+  :where(ul)& { list-style-type: disc; }
+  :where(ol)& { list-style-type: decimal; }
+  :where(ul ul)& { list-style-type: circle; }
+  :where(ul ul ul)& { list-style-type: square; }
+  :where(ol[type="a" i])& { list-style-type: lower-alpha; }
+  :where(ol[type="i" i])& { list-style-type: lower-roman; }
+  :where(ol[type="A" s])& { list-style-type: upper-alpha; }
+  :where(ol[type="I" s])& { list-style-type: upper-roman; }
+  :where(ul)&, :where(ol)& { margin-block: var(--_ty-flow) 0; padding-inline-start: 1.5em; }
+  :where(li)& { margin-block-start: 0.5em; padding-inline-start: 0.4em; }
+  :where(li > p)&, :where(li > ul)&, :where(li > ol)& { margin-block-start: 0.5em; }
+  :where(ul > li)&::marker, :where(ol > li)&::marker { color: var(--_ty-muted); }
+  :where(ul.contains-task-list)& { list-style-type: none; padding-inline-start: 0.25em; }
+  :where(li.task-list-item > input[type="checkbox"])& {
     margin-inline-end: 0.5em; vertical-align: -0.1em; accent-color: var(--_comark-primary);
   }
 
-  &:where(details) { margin-block: var(--_ty-flow) 0; }
-  &:where(summary) { cursor: pointer; font-weight: 500; }
-  &:where(summary)::marker { color: var(--_ty-muted); }
+  :where(details)& { margin-block: var(--_ty-flow) 0; }
+  :where(summary)& { cursor: pointer; font-weight: 500; }
+  :where(summary)&::marker { color: var(--_ty-muted); }
 
-  &:where(kbd) {
+  :where(kbd)& {
     font-family: inherit; font-size: 0.85em; font-weight: 500;
     border: 1px solid var(--_ty-rule); border-block-end-width: 2px; border-radius: 0.35em; padding: 0.0625em 0.35em;
   }
 
-  &:where(dl) { margin-block: var(--_ty-flow) 0; }
-  &:where(dt) { font-weight: 500; margin-block-start: 1em; }
-  &:where(dt + dt) { margin-block-start: 0.25em; }
-  &:where(dd) { margin-block-start: 0.25em; margin-inline-start: 0; padding-inline-start: 1em; color: var(--_ty-muted); }
+  :where(dl)& { margin-block: var(--_ty-flow) 0; }
+  :where(dt)& { font-weight: 500; margin-block-start: 1em; }
+  :where(dt + dt)& { margin-block-start: 0.25em; }
+  :where(dd)& { margin-block-start: 0.25em; margin-inline-start: 0; padding-inline-start: 1em; color: var(--_ty-muted); }
 
-  &:where(:not(pre) > code) {
+  :where(:not(pre) > code)& {
     background-color: var(--_ty-surface); font-family: var(--_ty-mono); font-size: 0.85em;
     border-radius: 0.35em; padding: 0.125em 0.3em;
   }
-  &:where(pre) {
+  :where(pre)& {
     background-color: var(--_ty-surface); font-family: var(--_ty-mono); font-size: 0.875em; line-height: 1.5;
     tab-size: 2; direction: ltr; border-radius: var(--_ty-radius); padding: 0.75em 1em; overflow-x: auto;
     margin-block: calc(var(--_ty-flow) / 0.875) 0;
   }
-  &:where(pre code) { background-color: transparent; font-family: inherit; font-size: inherit; padding: 0; border-radius: 0; }
+  :where(pre code)& { background-color: transparent; font-family: inherit; font-size: inherit; padding: 0; border-radius: 0; }
 
-  &:where(blockquote) {
+  :where(blockquote)& {
     border-inline-start: 2px solid var(--_ty-rule); padding-inline-start: 1em; margin-block: var(--_ty-flow) 0;
     margin-inline: 0;
   }
 
-  &:where(hr) { border: 0; border-block-start: 1px solid var(--_ty-rule); margin-block: calc(var(--_ty-flow) * 2.4) 0; }
-  &:where(hr + h1, hr + h2, hr + h3, hr + h4) { margin-block-start: var(--_ty-flow); }
+  :where(hr)& { border: 0; border-block-start: 1px solid var(--_ty-rule); margin-block: calc(var(--_ty-flow) * 2.4) 0; }
+  :where(hr + h1)&, :where(hr + h2)&, :where(hr + h3)&, :where(hr + h4)& { margin-block-start: var(--_ty-flow); }
 
   /* comark-footnotes opens the section with its own rule and heading, so the section adds none. */
-  &:where(.footnotes, [data-footnotes]) {
+  :where(.footnotes)&, :where([data-footnotes])& {
     margin-block-start: calc(var(--_ty-flow) * 2); font-size: 0.875em; color: var(--_ty-muted);
   }
-  &:where(.footnotes > hr:first-child) { margin-block-start: 0; }
-  &:where(.footnote-ref a, .footnote-backref) { text-decoration-line: none; }
+  :where(.footnotes > hr:first-child)& { margin-block-start: 0; }
+  :where(.footnote-ref a)&, :where(.footnote-backref)& { text-decoration-line: none; }
 
-  &:where(math[display="block"]) {
+  :where(math[display="block"])& {
     margin-block: var(--_ty-flow) 0; overflow-x: auto; overflow-y: hidden; padding-block: 0.25em;
   }
 
-  &:where(img, video) { border-radius: var(--_ty-radius); max-width: 100%; height: auto; margin-block: var(--_ty-flow) 0; }
+  :where(img)&, :where(video)& { border-radius: var(--_ty-radius); max-width: 100%; height: auto; margin-block: var(--_ty-flow) 0; }
   /* An image in a line of text sits on the text; a block's top margin would push it below. */
-  &:where(:is(p, li, td, th, a) img) { margin-block-start: 0; }
+  :where(:is(p, li, td, th, a) img)& { margin-block-start: 0; }
   /* Cap prose images, not the images inside a block's frame. */
-  &:where(${imageParent} > img, ${imageParent} > ${inline} img) {
+  :where(${imageParent} > img)&, :where(${imageParent} > ${inline} img)& {
     --_ty-image-height: min(70svh, 40rem);
     max-height: var(--_ty-image-height); object-fit: contain;
-    &:where([width][height]) {
+    :where([width][height])& {
       --_ty-image-width: min(calc(var(--_ty-image-w) * 1px), calc(var(--_ty-image-height) * var(--_ty-image-w) / var(--_ty-image-h)));
       width: var(--_ty-image-width, revert-layer);
       @supports (opacity: attr(width type(<number>))) {
@@ -259,40 +261,40 @@ const rules = `
     }
   }
   /* A captioned image is centered over its caption once it's narrower than the column. */
-  &:where(figure > img, figure > a > img) { display: block; margin-inline: auto; }
-  &:where(figure) { margin-block: var(--_ty-flow) 0; margin-inline: 0; }
-  &:where(figcaption, caption) {
+  :where(figure > img)&, :where(figure > a > img)& { display: block; margin-inline: auto; }
+  :where(figure)& { margin-block: var(--_ty-flow) 0; margin-inline: 0; }
+  :where(figcaption)&, :where(caption)& {
     color: var(--_ty-muted); font-size: 0.875em; text-align: center; margin-block-start: calc(0.75em / 0.875);
   }
-  &:where(caption) { caption-side: bottom; }
+  :where(caption)& { caption-side: bottom; }
 
   /* A table scrolls inside the column when it can't fit, as on GitHub, and its headers wrap like its cells. Separators
      sit on cells, not on the last row, so appending a row keeps them. */
-  &:where(table) {
+  :where(table)& {
     display: block; width: max-content; max-width: 100%; overflow-x: auto; font-size: 1em; line-height: 1.5;
     font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0;
     border-block-end: 1px solid var(--_ty-rule); margin-block: var(--_ty-flow) 0;
   }
-  &:where(thead th) { font-weight: 500; text-align: start; padding: 0.65em 1em; }
-  &:where(:is(tbody, tfoot) :is(td, th)) {
+  :where(thead th)& { font-weight: 500; text-align: start; padding: 0.65em 1em; }
+  :where(:is(tbody, tfoot) td)&, :where(:is(tbody, tfoot) th)& {
     padding: 0.75em 1em; text-align: start; vertical-align: top; border-block-start: 1px solid var(--_ty-rule);
   }
-  &:where(tbody th, tfoot th) { font-weight: 500; }
-  &:where(th:first-child, td:first-child) { padding-inline-start: 0; }
-  &:where(th[align="center"], td[align="center"]) { text-align: center; }
-  &:where(th[align="right"], td[align="right"]) { text-align: end; }
+  :where(tbody th)&, :where(tfoot th)& { font-weight: 500; }
+  :where(th:first-child)&, :where(td:first-child)& { padding-inline-start: 0; }
+  :where(th[align="center"])&, :where(td[align="center"])& { text-align: center; }
+  :where(th[align="right"])&, :where(td[align="right"])& { text-align: end; }
 
   /* Blocks inside list items keep the list's tighter rhythm. */
-  &:where(li > blockquote, li > table, li > figure) { margin-block-start: 0.5em; }
-  &:where(li > pre) { margin-block-start: calc(0.5em / 0.875); }
+  :where(li > blockquote)&, :where(li > table)&, :where(li > figure)& { margin-block-start: 0.5em; }
+  :where(li > pre)& { margin-block-start: calc(0.5em / 0.875); }
 
   @media print {
-    &:where(pre, table, blockquote, figure) { break-inside: avoid; }
-    &:where(h1, h2, h3, h4) { break-after: avoid; }
+    :where(pre)&, :where(table)&, :where(blockquote)&, :where(figure)& { break-inside: avoid; }
+    :where(h1)&, :where(h2)&, :where(h3)&, :where(h4)& { break-after: avoid; }
   }
   /* Forced colors strips the code background, so give it a border. */
   @media (forced-colors: active) {
-    &:where(:not(pre) > code) { border: 1px solid; }
+    :where(:not(pre) > code)& { border: 1px solid; }
   }
 }
 

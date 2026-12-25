@@ -303,4 +303,15 @@ export async function render(md: string) {
     expect(code).toContain("html = await renderHtml(text, comarkOptions());");
     expect(code).not.toContain(`from "marked"`);
   });
+
+  it.each(["\n", "\r\n"])("numbers lines for hits on the first and last line (%j)", (eol) => {
+    const source = [
+      "export const first = (md) => marked.parse(md);",
+      "",
+      "",
+      'import { marked } from "marked";',
+      "export const last = (md) => marked.parse(md);",
+    ].join(eol);
+    expect(scanSource(source, "a.ts")[0]?.calls.map((call) => call.line)).toEqual([1, 5]);
+  });
 });

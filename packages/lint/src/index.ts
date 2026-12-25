@@ -215,6 +215,20 @@ async function lintAll(
   });
 }
 
+type KeptIds = { markdown: string; headingIds: HeadingIdsOption | undefined; ids: Set<string> };
+
+// An editor lints one file per call, and each call would parse every file it links to for its headings again. The
+// ids of a linked file are kept across calls, by plugins, for as long as its text is the same, and the oldest of
+// KEPT go first.
+const KEPT = 500;
+type Plugins = NonNullable<LintOptions["plugins"]>;
+const keptByPlugins = new WeakMap<Plugins, Map<string, KeptIds>>();
+const keptFor = (plugins: Plugins) => {
+  let kept = keptByPlugins.get(plugins);
+  if (!kept) keptByPlugins.set(plugins, (kept = new Map()));
+  return kept;
+};
+
 function createContext(
   options: LintOptions,
   parseDoc: LintParser,
@@ -260,8 +274,19 @@ function createContext(
       if (!ids) {
         ids = files.read(path).then(async (markdown) => {
           if (markdown === undefined) return undefined;
+          const kept = options.plugins && keptFor(options.plugins);
+          const { headingIds } = options;
+          const hit = kept?.get(path);
+          if (hit?.markdown === markdown && hit.headingIds === headingIds) return hit.ids;
           const { parsed } = await prepare(markdown, parseDoc);
-          return parsed && idsOf(parsed);
+          const found = parsed && idsOf(parsed);
+          // An `:include` pastes other files, whose changes this text doesn't show.
+          const { includes } = parsed?.document.meta ?? {};
+          if (kept && found && !(Array.isArray(includes) && includes.length)) {
+            kept.set(path, { markdown, headingIds, ids: found });
+            if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+          }
+          return found;
         });
         index.set(path, ids);
       }

@@ -54,7 +54,13 @@
     "./html/vue": "./dist/html-vue.mjs",
     "./info": "./dist/info.mjs",
     "./nuxt-ui": "./dist/nuxt-ui.mjs",
-    "./react": "./dist/react.mjs",
+    "./react": {
+      "workerd": "./dist/react.mjs",
+      "edge-light": "./dist/react.mjs",
+      "worker": "./dist/react.mjs",
+      "browser": "./dist/react-browser.mjs",
+      "default": "./dist/react.mjs"
+    },
     "./react/lazy": "./dist/react-lazy.mjs",
     "./react/plugins": "./dist/react-plugins.mjs",
     "./svelte": {
@@ -72,7 +78,13 @@
     "./vue/lazy": "./dist/vue-lazy.mjs",
     "./vue/plugins": "./dist/vue-plugins.mjs",
     "./package.json": "./package.json",
-    "./pele": "./dist/pele.mjs",
+    "./pele": {
+      "workerd": "./dist/pele.mjs",
+      "edge-light": "./dist/pele.mjs",
+      "worker": "./dist/pele.mjs",
+      "browser": "./dist/pele-browser.mjs",
+      "default": "./dist/pele.mjs"
+    },
     "./shiki": "./dist/highlighter.mjs",
     "./skills": "./dist/skills.mjs",
     "./skills/*": "./dist/skills/*",

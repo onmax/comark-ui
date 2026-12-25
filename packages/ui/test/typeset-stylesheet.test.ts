@@ -14,7 +14,7 @@ it("ships the typeset styles as a stylesheet scoped to .comark-typeset", () => {
   expect(css).toContain("@layer comark{@layer typeset{@scope (.comark-typeset){");
   expect(css).toContain(":where(:scope){--_comark-background:var(--comark-background,");
   expect(css).toContain("calc(var(--typeset-size,1em) * 1.125)");
-  expect(css).toContain("&:where(.footnotes,[data-footnotes])");
+  expect(css).toContain(":where(.footnotes)&,:where([data-footnotes])&");
   // Standalone consumers do not load comark-code's styles.
   for (const selector of [".shiki:where(.dark *) span", ".shiki:not(:where(.light *)) span"]) {
     expect(css).toContain(`${selector}[style*="--shiki-dark:"]{color:var(--shiki-dark)!important}`);
@@ -26,7 +26,7 @@ it("ships the typeset styles as a stylesheet scoped to .comark-typeset", () => {
     );
   }
   expect(css).toContain("@media(prefers-color-scheme:dark){.shiki:not(:where(.light *)) span");
-  expect(css).toContain("&:where(:is(p,li,td,th,a) img){margin-block-start:0;}");
+  expect(css).toContain(":where(:is(p,li,td,th,a) img)&{margin-block-start:0;}");
 });
 
 it("scopes the same styles to a class of the app's choosing, from the client entry too", () => {

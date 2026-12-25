@@ -1,4 +1,4 @@
-import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
+import { lineCounter, lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseSync, type MemberExpression, type Node } from "oxc-parser";
@@ -121,9 +121,10 @@ function scanMarkup(
   const setups: Setup[] = [];
   const pattern =
     /(?:\b(remarkPlugins|rehypePlugins)=\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}|:(remark-plugins|rehype-plugins|remarkPlugins|rehypePlugins)="([^"]*)")/g;
+  const lineOf = lineCounter(source);
   for (const match of markup.matchAll(pattern)) {
     const expression = match[2] ?? match[4] ?? "";
-    const line = source.slice(0, match.index).split("\n").length;
+    const line = lineOf(match.index);
     try {
       for (const setup of scanScript(
         `const props = { remarkPlugins: ${expression} };`,
@@ -146,7 +147,7 @@ function scanMarkup(
 
 function scanScript(source: string, file: string, shared?: Map<string, string>): Setup[] {
   const { program } = parseSync(file, source);
-  const lineOf = (offset: number) => source.slice(0, offset).split("\n").length;
+  const lineOf = lineCounter(source);
   const text = (node: Node) => source.slice(node.start, node.end);
   const imports = new Map<string, string>(shared);
   walk(program, (node) => {
