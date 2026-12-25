@@ -39,6 +39,7 @@ export const components = {
     props: {
       title: { label: "Title" },
       image: { type: "image", label: "Image" },
+      cover: { type: "image", label: "Cover" },
       open: { type: "boolean", label: "Open" },
     },
   },

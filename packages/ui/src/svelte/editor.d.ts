@@ -29,7 +29,8 @@ export interface ComponentViewOptions {
 /** The node view `ComarkKit`'s `componentView` option takes. */
 export function componentView(options?: ComponentViewOptions): NodeViewRenderer;
 
-export interface CreateComarkEditorOptions extends PageParser, ComponentViewOptions {
+export interface CreateComarkEditorOptions
+  extends PageParser, Omit<ComponentViewOptions, "components"> {
   /** Added after ComarkKit, such as a placeholder. */
   extensions?: AnyExtension[];
   kit?: ComarkKitOptions;

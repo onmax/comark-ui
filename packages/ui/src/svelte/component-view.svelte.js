@@ -9,8 +9,8 @@ class SvelteNodeView extends NodeView {
   mount() {
     const inline = this.node.isInline;
     const tag = inline ? "span" : "div";
-    const state = $state.raw({ node: this.node });
-    this.state = state;
+    let drawn = $state.raw(this.node);
+    this.setDrawn = (node) => (drawn = node);
     this.root = document.createElement(tag);
     this.body = document.createElement(tag);
     this.root.setAttribute("data-node-view-wrapper", "");
@@ -29,10 +29,12 @@ class SvelteNodeView extends NodeView {
       anchor: inline ? undefined : this.body,
       props: {
         get node() {
-          return state.node;
+          return drawn;
         },
         editor: this.editor,
         options,
+        // `this.node` is the document's node as soon as `update` receives it, before the view draws.
+        live: () => this.node,
         update: (props) => this.updateAttributes({ props }),
       },
     });
@@ -54,7 +56,7 @@ class SvelteNodeView extends NodeView {
   update(node) {
     if (node.type !== this.node.type) return false;
     this.node = node;
-    this.state.node = node;
+    this.setDrawn(node);
     this.draw();
     return true;
   }

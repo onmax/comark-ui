@@ -3,9 +3,9 @@
   import { onMount } from "svelte";
   import { CHROME, PropsPanel } from "comark-ui/editor";
 
-  let { node, editor, options, update } = $props();
+  let { node, editor, options, live, update } = $props();
   let drawn = $state(0);
-  const panel = new PropsPanel({ editor, options, update, redraw: () => drawn++ });
+  const panel = new PropsPanel({ editor, options, live, update, redraw: () => drawn++ });
   const view = $derived.by(() => {
     void drawn;
     return panel.model(node);

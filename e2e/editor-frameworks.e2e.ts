@@ -285,6 +285,33 @@ for (const framework of frameworks) {
       await expect(block).toHaveClass(/\bcev-block\b/);
     });
 
+    test("two edits of different props in one tick both reach the Markdown", async ({ page }) => {
+      await open(page, framework, `::card{title="Hi"}\nBody\n::\n`);
+      await page.locator(".cev-block .cev-props").click();
+      const panel = page.locator(".cev-block .cev-panel:popover-open");
+      await expect(panel.locator(".pick")).toHaveCount(2);
+      // A host field keeps its callback, so each picker's `update` runs before the view has drawn the other's edit.
+      await page.evaluate(() => {
+        for (const button of document.querySelectorAll<HTMLElement>(".cev-panel .pick"))
+          button.click();
+      });
+      await expect.poll(() => written(page)).toContain(`image="picked.png"`);
+      expect(await written(page)).toContain(`cover="picked.png"`);
+      expect(await written(page)).toContain(`title="Hi"`);
+    });
+
+    test("a text the editor wrote loads again after a different one", async ({ page }) => {
+      // The parent never hands the edit back, so the text stays on the list of what the editor wrote.
+      await open(page, framework, source, { delay: 60000 });
+      await typeAtEnd(page, "x");
+      await expect.poll(() => changes(page)).toBe(1);
+      const wrote = "# Titlex\n\nHello world\n";
+      await page.evaluate(() => window.handle.set("# Other\n\nSecond text\n"));
+      await expect(page.locator(".ProseMirror h1")).toHaveText("Other");
+      await page.evaluate((text) => window.handle.set(text), wrote);
+      await expect(page.locator(".ProseMirror h1")).toHaveText("Titlex");
+    });
+
     test("a custom block opens its panel, edits a prop, and fills a field from the host", async ({
       page,
     }) => {
@@ -297,7 +324,7 @@ for (const framework of frameworks) {
       await expect(panel).toBeVisible();
       await panel.getByLabel("Title").fill("Hello");
       await expect.poll(() => written(page)).toContain(`title="Hello"`);
-      await panel.locator(".pick").click();
+      await panel.locator(".pick").first().click();
       await expect.poll(() => written(page)).toContain(`image="picked.png"`);
       expect(await written(page)).toContain(`:badge[New]{color="info"}`);
     });

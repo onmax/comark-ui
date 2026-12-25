@@ -126,9 +126,17 @@ export interface PanelModel<Icon, Content> {
   add?: AddModel;
 }
 
+/** The node at `getPos` in the editor's document, or `drawn` when the view has no position yet. */
+export const nodeAt = (editor: Editor, getPos: () => number | undefined, drawn: ProseNode) => {
+  const pos = getPos();
+  return (pos === undefined ? undefined : editor.state.doc.nodeAt(pos)) ?? drawn;
+};
+
 export interface PanelHost<Icon, Content> {
   editor: Editor;
   options: ComponentViewOptions<Icon, Content>;
+  /** The node as the document holds it now, which a view that draws after the transaction hasn't received yet. */
+  live(): ProseNode;
   /** Writes the node's `props` attribute through a transaction. */
   update: (props: Props | null) => void;
   /** The panel's state changed and its view has to draw again. */
@@ -176,7 +184,6 @@ export class PropsPanel<Icon = never, Content = never> {
   panel: HTMLElement | undefined;
   // `isEditable` isn't reactive, so the panel reads it each time it opens.
   private editable: boolean;
-  private node!: ProseNode;
   private adding = { key: "", value: "" };
   private editing: { field: string; prop: string } | undefined;
   // JSON commits on change, so document transactions must leave even an incomplete draft intact.
@@ -217,9 +224,10 @@ export class PropsPanel<Icon = never, Content = never> {
   }
 
   private setProps(update: (current: Props) => Props | undefined) {
-    // A host field can keep its callback while a picker is open and other props change.
+    // Two edits in one tick, or a host field that keeps its callback while other props change, must each start from
+    // the document's node and not from the one the view last drew.
     // SAFETY: the node's `props` attribute is the `Props` record or null, as the schema declares.
-    const current = this.node.attrs.props as Props | null;
+    const current = this.host.live().attrs.props as Props | null;
     if (this.host.editor.isEditable) this.host.update(update(current ?? {}) ?? null);
   }
 
@@ -230,7 +238,6 @@ export class PropsPanel<Icon = never, Content = never> {
   }
 
   model(node: ProseNode): PanelModel<Icon, Content> {
-    this.node = node;
     const { id } = this;
     const name = String(node.attrs.name);
     const current: Props = node.attrs.props ?? {};

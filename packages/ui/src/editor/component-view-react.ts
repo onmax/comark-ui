@@ -24,6 +24,7 @@ import {
   type ComponentViewOptions as CoreOptions,
   componentViewCss,
   type FieldModel,
+  nodeAt,
   PropsPanel,
   stopEvent,
 } from "./component-model.ts";
@@ -137,6 +138,7 @@ function ComponentView(props: ReactNodeViewProps & { options: ComponentViewOptio
       new PropsPanel<ComponentIcon, ReactNode>({
         editor: props.editor,
         options: props.options,
+        live: () => nodeAt(props.editor, props.getPos, props.node),
         update: (next) => props.updateAttributes({ props: next }),
         redraw,
       }),

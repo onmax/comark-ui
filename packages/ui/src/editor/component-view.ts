@@ -22,6 +22,7 @@ import {
   type ComponentViewOptions as CoreOptions,
   componentViewCss,
   type FieldModel,
+  nodeAt,
   PropsPanel,
   stopEvent,
 } from "./component-model.ts";
@@ -92,6 +93,7 @@ const ComponentView = defineComponent({
     const panel = new PropsPanel<Component, VNodeChild>({
       editor: props.editor,
       options: props.options,
+      live: () => nodeAt(props.editor, props.getPos, props.node),
       update: (next) => props.updateAttributes({ props: next }),
       redraw: () => drawn.value++,
     });
