@@ -1,7 +1,7 @@
 <!-- Each entry of a `::file-tree` for `@comark/svelte`. -->
 <script>
   import { glyphs, marks } from "comark-file-tree/client";
-  import { Icon } from "comark-icon/svelte";
+  import { Icon } from "comark-icon/svelte/renderers";
 
   let {
     type = undefined,

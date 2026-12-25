@@ -1,5 +1,5 @@
 import { Rolldown } from "tsdown";
-import { definePackage } from "../../tsdown.shared.ts";
+import { definePackage, rendererTwins } from "../../tsdown.shared.ts";
 
 // The HTML renderer inlines the motion layer as one script, so the build bundles it with Comark's effects first. Every
 // other entry imports `@vite-hub/ui/motion/core`, which the build also bundles, so no app installs `@vite-hub/ui`.
@@ -20,4 +20,5 @@ export default definePackage({
     ),
   },
   copy: [{ from: "src/svelte", to: "dist" }],
+  plugins: [rendererTwins()],
 });
