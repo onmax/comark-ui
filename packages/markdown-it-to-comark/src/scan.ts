@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseSync, type Node } from "oxc-parser";
 import { glob } from "tinyglobby";
 import { mapPlugin, type Mapping } from "./map.ts";
-import { lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
+import { lineCounter, lineOffset, scriptBlocks } from "../../../shared/sfc.ts";
 import { isString, keyName, walk } from "../../../shared/migration-scan.ts";
 
 export { keyName, walk };
@@ -135,7 +135,7 @@ export function scanSource(source: string, file: string): Setup[] {
 
 function scanScript(source: string, file: string): Setup[] {
   const { program } = parseSync(file, source);
-  const lineOf = (offset: number) => source.slice(0, offset).split("\n").length;
+  const lineOf = lineCounter(source);
   const text = (node: Node) => source.slice(node.start, node.end);
   const imports = new Map<string, string>();
   // Names bound by `const x = require("y")`, which count as declarations too.
@@ -602,6 +602,14 @@ function scanScript(source: string, file: string): Setup[] {
   return setups;
 }
 
+/** Folders VitePress and VuePress write while building, so their output is never a setup the project wrote. */
+export const GENERATED = [
+  "**/.vitepress/cache/**",
+  "**/.vitepress/.temp/**",
+  "**/.vuepress/.cache/**",
+  "**/.vuepress/.temp/**",
+];
+
 /** Scans a project's JavaScript and TypeScript for markdown-it setups. */
 export async function scan(root: string): Promise<Setup[]> {
   const files = await glob(["**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue,svelte}"], {
@@ -618,6 +626,7 @@ export async function scan(root: string): Promise<Setup[]> {
       "**/__tests__/**",
       "**/*.{test,spec}.*",
       "**/.git/**",
+      ...GENERATED,
     ],
   });
   const setups: Setup[] = [];

@@ -82,15 +82,22 @@ export function findAny(
     after,
   }: { nth?: number; from?: number; to?: number; attribute?: boolean; after?: RegExp } = {},
 ): { line: number; column: number } | undefined {
+  // An HTML attribute is matched by one RegExp, built here once rather than for every line.
+  const forms = needles.map((needle) => {
+    const html = /^(\w+)=(["'])(.*)\2$/.exec(needle);
+    const escaped = html?.[3]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return {
+      needle,
+      pattern: html && new RegExp(`${html[1]}\\s*=\\s*(["'])${escaped}\\1`, "gi"),
+      longer: needles.filter((other) => other !== needle && other.length > needle.length),
+    };
+  });
   const matches: { line: number; column: number }[] = [];
   for (let index = from; index < Math.min(to, source.prose.length); index++) {
     const line = source.prose[index]!;
-    for (const needle of needles) {
-      const html = /^(\w+)=(["'])(.*)\2$/.exec(needle);
-      if (html) {
-        const escaped = html[3]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const re = new RegExp(`${html[1]}\\s*=\\s*(["'])${escaped}\\1`, "gi");
-        for (const match of line.matchAll(re)) {
+    for (const { needle, pattern, longer } of forms) {
+      if (pattern) {
+        for (const match of line.matchAll(pattern)) {
           const at = match.index!;
           if (after && !after.test(line.slice(at + match[0].length))) continue;
           if (!attribute || /["'=(<]/.test(line[at - 1] ?? ""))
@@ -100,15 +107,7 @@ export function findAny(
       }
       for (let at = line.indexOf(needle); at !== -1; at = line.indexOf(needle, at + 1)) {
         if (after && !after.test(line.slice(at + needle.length))) continue;
-        if (
-          [...needles].some(
-            (other) =>
-              other !== needle &&
-              other.length > needle.length &&
-              line.slice(at, at + other.length) === other,
-          )
-        )
-          continue;
+        if (longer.some((other) => line.slice(at, at + other.length) === other)) continue;
         if (/[/\w-]/.test(line[at + needle.length] ?? "") && /[/\w-]$/.test(needle)) continue;
         if (attribute && !/["'=(<]/.test(line[at - 1] ?? "")) continue;
         matches.push({ line: index + 1, column: at + 1 });

@@ -49,22 +49,20 @@ function literalLinks(source: string): LiteralLink[] {
   return links;
 }
 
+// What remark-gfm needs before it can link: `www.`, a `http(s)://` scheme, or an email (`mailto:` and `xmpp:` links hold one),
+// which has an atext character before its `@` and a domain character after it.
+const mayHoldLiteralLink = /www\.|https?:\/\/|[\w.+-]@[\w.-]/i;
+
 /** Use the source parser's literal-link recognizer, including its TLD and scheme boundaries. */
 export const gfmLinks = (): ComarkPlugin => ({
   name: "remark-to-comark:gfm-links",
   markdownItPlugins: [
     (md: MarkdownExit) => {
-      let previous = "";
-      let links: LiteralLink[] = [];
-      const match = (source: string) => {
-        if (source !== previous) {
-          previous = source;
-          links = /www\.|https?:\/\/|@|(?:mailto|xmpp):/i.test(source) ? literalLinks(source) : [];
-        }
-        return links;
-      };
+      const match = (source: string) =>
+        mayHoldLiteralLink.test(source) ? literalLinks(source) : [];
       md.linkify.match = match;
-      md.linkify.test = (source) => match(source).length > 0;
+      // markdown-it tests a whole inline's source, then each text token, then matches the ones that pass.
+      md.linkify.test = (source) => mayHoldLiteralLink.test(source);
       md.linkify.matchAtStart = (source) => {
         // Inline protocol recognition needs only the first whitespace-delimited candidate.
         const first = match(source.match(/^\S*/)?.[0] ?? "")[0];
