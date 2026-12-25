@@ -870,8 +870,8 @@ function idsOf(parsed: Parsed): Set<string> | undefined {
 // A plugin can derive a URL the writer never wrote, such as an embed's player or a chip's avatar; those aren't
 // found in the source and aren't checked. A web URL is matched in prose too, since Comark links a bare one.
 function linksOf(elements: readonly ElementNode[], source: Source): Link[] {
-  const counts = new Map<string, number>();
-  const links: Link[] = [];
+  const written: { key: string; value: string; attribute: boolean; forms: string[] }[] = [];
+  const wanted = { web: [] as string[], other: [] as string[] };
   for (const [tag, attributes] of elements)
     for (const key of ["href", "src"]) {
       const value = rawText(
@@ -879,14 +879,24 @@ function linksOf(elements: readonly ElementNode[], source: Source): Link[] {
       );
       if (!value || value.startsWith("#") || value.startsWith("data:")) continue;
       const attribute = !/^https?:/i.test(value);
-      for (const needle of new Set([value, decode(value)])) {
-        const nth = counts.get(needle) ?? 0;
-        const at = find(source, needle, { nth, from: source.body, attribute });
-        if (!at) continue;
-        counts.set(needle, nth + 1);
-        links.push({ key, value, ...at });
-        break;
-      }
+      const forms = [...new Set([value, decode(value)])];
+      written.push({ key, value, attribute, forms });
+      wanted[attribute ? "other" : "web"].push(...forms);
+    }
+  const indexed = {
+    web: locations(source, wanted.web, false),
+    other: locations(source, wanted.other, true),
+  };
+  const counts = new Map<string, number>();
+  const links: Link[] = [];
+  for (const { key, value, attribute, forms } of written)
+    for (const needle of forms) {
+      const nth = counts.get(needle) ?? 0;
+      const at = indexed[attribute ? "other" : "web"].get(needle)?.[nth];
+      if (!at) continue;
+      counts.set(needle, nth + 1);
+      links.push({ key, value, ...at });
+      break;
     }
   return links;
 }
