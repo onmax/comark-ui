@@ -1,3 +1,4 @@
+import { forget } from "../../../shared/timeouts.ts";
 import { request, type SocialRequest } from "./request.ts";
 
 /** A picture inlined as a data URI, or why it wasn't: an SVG, past the size cap, or a failed download. */
@@ -41,7 +42,7 @@ async function download(url: URL, limit: number, transport?: SocialRequest): Pro
   }
 }
 
-// Per process, so every document that shows a post downloads its pictures once. A failed download isn't kept.
+// Per process, so every document that shows a post downloads its pictures once. A failed download isn't kept, except a timeout, for a short while.
 const cache = new Map<string, Promise<Inlined>>();
 
 /** Downloads a picture and inlines it, unless it's larger than `limit` bytes. Never throws. */
@@ -54,7 +55,7 @@ export function inline(url: URL, limit: number, transport?: SocialRequest): Prom
       (error: unknown): Inlined => {
         if (error instanceof Svg) return { svg: true };
         if (error instanceof TooLarge) return { large: true };
-        if (!transport) cache.delete(key);
+        if (!transport) forget(cache, key, error);
         return { error: error instanceof Error ? error.message : String(error) };
       },
     );

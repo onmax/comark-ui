@@ -270,13 +270,12 @@ describe("measure", () => {
     });
   });
 
-  it.each(["http", "format", "timeout"])("retries after a %s failure", async (failure) => {
+  it.each(["http", "format"])("retries after a %s failure", async (failure) => {
     const fetch = vi
       .fn()
       .mockImplementationOnce(async () => {
         if (failure === "http") return new Response("unavailable", { status: 503 });
-        if (failure === "format") return new Response("not media");
-        throw new DOMException("Timed out", "TimeoutError");
+        return new Response("not media");
       })
       .mockImplementation(async () => new Response(png));
     vi.stubGlobal("fetch", fetch);
@@ -284,6 +283,47 @@ describe("measure", () => {
     expect(await measure(src, { remote: true })).toBeUndefined();
     expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("comark-zoom hung hosts", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const connect = (code: string) =>
+    new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+  it.each([
+    ["the signal", new DOMException("Timed out", "TimeoutError")],
+    ["undici's connect timeout", connect("UND_ERR_CONNECT_TIMEOUT")],
+    ["undici's headers timeout", connect("UND_ERR_HEADERS_TIMEOUT")],
+    ["the system", connect("ETIMEDOUT")],
+  ])("asks a host that timed out by %s once in 30 seconds, then again", async (name, failure) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(failure)
+      .mockImplementation(async () => new Response(png));
+    vi.stubGlobal("fetch", fetch);
+    const src = `https://example.com/hung-${name.replaceAll(/\W/g, "")}.png`;
+    expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
+    expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries again at once after a dropped connection", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(connect("ECONNRESET"))
+      .mockImplementation(async () => new Response(png));
+    vi.stubGlobal("fetch", fetch);
+    const src = "https://example.com/reset.png";
+    expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
   });
 });
 

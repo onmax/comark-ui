@@ -4,6 +4,7 @@ import { sanitizeSvg } from "./sanitize.ts";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
+import { forget } from "../../../shared/timeouts.ts";
 
 export { sanitizeSvg } from "./sanitize.ts";
 
@@ -101,7 +102,7 @@ function sized(svg: string): string {
 }
 
 // Each diagram by server, type, and source, kept across parses and instances, so a site that builds many pages draws
-// each once. A failed one isn't kept, so the next parse tries again.
+// each once. A failed one isn't kept, so the next parse tries again, except a timeout, which is kept for a short while.
 const drawings = new Map<string, Promise<string>>();
 
 async function draw(server: string, type: string, source: string): Promise<Drawn> {
@@ -110,7 +111,7 @@ async function draw(server: string, type: string, source: string): Promise<Drawn
   if (!pending) {
     pending = request(server, type, source);
     drawings.set(key, pending);
-    pending.catch(() => drawings.delete(key));
+    pending.catch((error: unknown) => forget(drawings, key, error));
   }
   try {
     return { svg: await pending };

@@ -4,6 +4,7 @@ import { iconToSVG } from "@iconify/utils/lib/svg/build";
 import { iconToHTML } from "@iconify/utils/lib/svg/html";
 import { svgToData } from "@iconify/utils/lib/svg/url";
 import { errorText } from "../../../shared/text.ts";
+import { forget } from "../../../shared/timeouts.ts";
 
 /**
  * An icon set: an Iconify set as `@iconify-json/*` exports it, such as `icons` from `@iconify-json/lucide`, or SVG
@@ -95,7 +96,7 @@ function request(api: string, prefix: string, names: string[]) {
     for (const name of batch) {
       const key = `${api}/${prefix}:${name}`;
       downloaded.set(key, set);
-      set.catch(() => downloaded.delete(key));
+      set.catch((error: unknown) => forget(downloaded, key, error));
     }
   }
 }

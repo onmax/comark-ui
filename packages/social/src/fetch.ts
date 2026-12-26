@@ -1,4 +1,5 @@
 import { PLATFORM, platformOf, type Count, type Platform } from "./platforms.ts";
+import { forget } from "../../../shared/timeouts.ts";
 import { request, type SocialRequest } from "./request.ts";
 
 /** A picture or a video's still in a post, at its address on the platform. */
@@ -54,6 +55,7 @@ async function json(url: string, options: FetchPostOptions): Promise<unknown> {
   } catch (error) {
     throw new FetchPostError(
       `${new URL(url).host} didn't answer (${error instanceof Error ? error.message : String(error)})`,
+      { cause: error },
     );
   }
   if (!response.ok) {
@@ -64,8 +66,8 @@ async function json(url: string, options: FetchPostOptions): Promise<unknown> {
   }
   try {
     return await response.json();
-  } catch {
-    throw new FetchPostError(`${new URL(url).host} didn't answer with JSON`);
+  } catch (error) {
+    throw new FetchPostError(`${new URL(url).host} didn't answer with JSON`, { cause: error });
   }
 }
 
@@ -375,7 +377,7 @@ const cache = new Map<string, Promise<FetchedPost>>();
 /**
  * Fetches a public post from X (through api.fxtwitter.com), Bluesky (public.api.bsky.app), or a Mastodon server, by its
  * address. A Mastodon server outside the default allowlist requires a host-provided `request`. Default requests are
- * cached per process, except for failures and requests with a caller-supplied signal.
+ * cached per process. Timeouts stay cached for 30 seconds. Other failures and requests with a caller-supplied signal are never cached.
  */
 export function fetchPost(address: string, options: FetchPostOptions = {}): Promise<FetchedPost> {
   let url: URL;
@@ -399,7 +401,9 @@ export function fetchPost(address: string, options: FetchPostOptions = {}): Prom
   let found = cache.get(key);
   if (!found) {
     found = fetcher(url, options);
-    found.catch(() => cache.delete(key));
+    found.catch((error: unknown) =>
+      forget(cache, key, error instanceof FetchPostError ? error.cause : error),
+    );
     cache.set(key, found);
   }
   return found;

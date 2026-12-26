@@ -1,3 +1,5 @@
+import { forget } from "../../../shared/timeouts.ts";
+
 /** An image ready to draw, or the HTTP status of one that doesn't exist. */
 export type Image = { src: string } | { status: number };
 
@@ -52,56 +54,81 @@ async function download(url: string) {
 }
 
 // Each image by URL, kept across parses and instances, so a site that builds many pages downloads each once. A failed
-// download isn't kept, so the next parse tries again.
+// download isn't kept, so the next parse tries again, except a timeout, which is kept for a short while.
 const downloaded = new Map<string, Promise<string>>();
 
-type Stored = Record<string, { src: string; at: number }>;
-type Files = typeof import("node:fs/promises");
+type Stored = { src: string; at: number };
 
-// The specifier is a variable so that bundlers for the browser leave it alone; there the import fails and parsing
+// SAFETY: only this package writes the files these come from; anything else is dropped as a missing image.
+const storedOf = (value: unknown) =>
+  value instanceof Object && "src" in value && "at" in value ? (value as Stored) : undefined;
+
+// The specifiers are variables so that bundlers for the browser leave them alone; there the import fails and parsing
 // keeps only the cache in memory.
-const FS = "node:fs/promises";
-let files: Promise<Files | undefined> | undefined;
-const loadFiles = () =>
-  // SAFETY: FS is the literal "node:fs/promises", so the module is that one whenever the import succeeds.
-  (files ??= (import(/* @vite-ignore */ FS) as Promise<Files>).catch(() => undefined));
+const FS = "node:fs";
+const CRYPTO = "node:crypto";
+type Node = [typeof import("node:fs"), typeof import("node:crypto")];
+let node: Promise<Node | undefined> | undefined;
+const loadNode = () =>
+  // SAFETY: the specifiers are the literals above, so the modules are those whenever the imports succeed.
+  (node ??= (
+    Promise.all([import(/* @vite-ignore */ FS), import(/* @vite-ignore */ CRYPTO)]) as Promise<Node>
+  ).catch(() => undefined));
 
-// Each cache folder's images, read once per process.
-const folders = new Map<string, Promise<Stored>>();
-let writes = 0;
-
-function read(folder: string) {
-  let stored = folders.get(folder);
-  if (!stored) {
-    stored = loadFiles().then(async (fs) => {
-      try {
-        const parsed: unknown = JSON.parse(
-          (await fs?.readFile(`${folder}/images.json`, "utf8")) ?? "{}",
-        );
-        // SAFETY: the file is only written by `write` below; anything else is dropped as an empty cache.
-        return parsed instanceof Object && !Array.isArray(parsed) ? (parsed as Stored) : {};
-      } catch {
-        return {};
-      }
-    });
-    folders.set(folder, stored);
+function attempt<T>(run: () => T): T | undefined {
+  try {
+    return run();
+  } catch {
+    return undefined;
   }
-  return stored;
 }
 
-// Written to a temporary file and renamed, so a build that stops halfway or runs beside another never leaves a file
-// that doesn't parse.
-async function write(folder: string, stored: Stored) {
-  const fs = await loadFiles();
-  if (!fs) return;
-  const temporary = `${folder}/images.json.${globalThis.process?.pid ?? 0}-${writes++}`;
-  try {
-    await fs.mkdir(folder, { recursive: true });
-    await fs.writeFile(temporary, JSON.stringify(stored));
-    await fs.rename(temporary, `${folder}/images.json`);
-  } catch {
-    await fs.rm(temporary, { force: true }).catch(() => {});
-  }
+// One file per image, so a new image writes itself and not the whole cache, and two builds that share the folder keep
+// each other's. The calls are synchronous: each file is small, and a page with thousands of links opens one at a time.
+function openFolder(folder: string, [fs, crypto]: Node) {
+  const images = new Map<string, Stored | undefined>();
+  const read = (file: string) => attempt((): unknown => JSON.parse(fs.readFileSync(file, "utf8")));
+  const fileOf = (url: string) =>
+    `${folder}/${crypto.createHash("sha256").update(url).digest("hex")}.json`;
+  // Up to 0.19 the folder held every image in this one file. It's still read, since people commit the folder.
+  let single: Map<string, unknown> | undefined;
+  return {
+    get(url: string) {
+      if (!images.has(url))
+        images.set(
+          url,
+          storedOf(read(fileOf(url))) ??
+            storedOf(
+              (single ??= new Map(Object.entries(read(`${folder}/images.json`) ?? {}))).get(url),
+            ),
+        );
+      return images.get(url);
+    },
+    set(url: string, image: Stored) {
+      images.set(url, image);
+      const file = fileOf(url);
+      // Renamed into place, so a build that stops halfway never leaves half an image.
+      const temporary = `${file}.${crypto.randomUUID()}`;
+      const stored = attempt(() => {
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(temporary, JSON.stringify(image));
+        fs.renameSync(temporary, file);
+        return true;
+      });
+      if (!stored) attempt(() => fs.rmSync(temporary, { force: true }));
+    },
+  };
+}
+
+// Each cache folder, whose files are read once per process.
+const folders = new Map<string, ReturnType<typeof openFolder>>();
+
+async function folderAt(path: string) {
+  const modules = await loadNode();
+  if (!modules) return undefined;
+  let folder = folders.get(path);
+  if (!folder) folders.set(path, (folder = openFolder(path, modules)));
+  return folder;
 }
 
 /**
@@ -115,26 +142,23 @@ export async function inline(
   cache?: string | false,
 ): Promise<Map<string, Image>> {
   const unique = [...new Set(urls)];
-  const stored = cache ? await read(cache) : {};
+  const folder = cache ? await folderAt(cache) : undefined;
   const now = Date.now();
-  let changed = false;
-  const images = new Map(
+  return new Map(
     await Promise.all(
       unique.map(async (url): Promise<[string, Image]> => {
-        const kept = stored[url];
+        const kept = folder?.get(url);
         if (kept && now - kept.at < FRESH) return [url, { src: kept.src }];
         let pending = downloaded.get(url);
         if (!pending) {
           pending = download(url);
           downloaded.set(url, pending);
-          pending.catch(() => downloaded.delete(url));
+          pending.catch((error: unknown) => forget(downloaded, url, error));
         }
         try {
           const src = await pending;
-          if (cache) {
-            stored[url] = { src, at: now };
-            changed = true;
-          }
+          // Pages parsed at the same time share the download, and the first of them stores it.
+          if (folder?.get(url) === kept) folder?.set(url, { src, at: now });
           return [url, { src }];
         } catch (error) {
           const status = error instanceof Missing ? error.status : undefined;
@@ -144,6 +168,4 @@ export async function inline(
       }),
     ),
   );
-  if (cache && changed) await write(cache, stored);
-  return images;
 }

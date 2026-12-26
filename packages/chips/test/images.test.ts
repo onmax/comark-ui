@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
@@ -14,13 +14,51 @@ beforeEach(() => {
     vi.fn(() => Promise.reject(new Error("unexpected download"))),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 async function render(url: string, cache: string | false = false) {
   const document = await parseMarkdown(`[Avatar](https://example.com){avatar="${url}"}`, {
     plugins: [chips({ cache })],
   });
   return { html: await renderHtmlFromDocument(document, { components }), meta: document.meta };
+}
+
+async function withFolder(run: (folder: string) => Promise<void>) {
+  const parent = join(import.meta.dirname, "../node_modules/.cache");
+  await mkdir(parent, { recursive: true });
+  const folder = await mkdtemp(join(parent, "comark-chips-images-"));
+  try {
+    await run(folder);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+const image = () => new Response(PNG, { headers: { "content-type": "image/png" } });
+
+/** A new module is a new build: nothing is left in memory. */
+async function build() {
+  vi.resetModules();
+  const chip = await import("../src/html.ts");
+  return async (url: string, cache: string) =>
+    renderHtmlFromDocument(
+      await parseMarkdown(`[Avatar](https://example.com){avatar="${url}"}`, {
+        plugins: [chip.default({ cache })],
+      }),
+      { components: chip.components },
+    );
+}
+
+async function contents(folder: string) {
+  const names = await readdir(folder);
+  return new Map(
+    await Promise.all(
+      names.map(async (name) => [name, await readFile(join(folder, name), "utf8")] as const),
+    ),
+  );
 }
 
 function stream(sizes: number[], headers: Record<string, string> = {}, status = 200) {
@@ -159,6 +197,20 @@ describe("chip downloads", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("asks a host that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const url = "https://images.example/hung.png";
+    vi.mocked(fetch)
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValue(new Response(PNG, { headers: { "content-type": "image/png" } }));
+    expect((await render(url)).html).toContain(`src="${url}"`);
+    expect((await render(url)).html).toContain(`src="${url}"`);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
+    expect((await render(url)).html).toContain(`src="${DATA}"`);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a URL after a stream error and retries even when cancellation rejects", async () => {
     const url = "https://images.example/broken-stream.png";
     const body = new ReadableStream<Uint8Array>({
@@ -207,16 +259,85 @@ describe("chip downloads", () => {
           new Response(PNG, { headers: { "content-type": "image/png" } }),
         );
         expect((await render(url, cache)).html).toContain(`src="${DATA}"`);
-        expect(JSON.parse(await readFile(join(cache, "images.json"), "utf8"))).toEqual({
-          [url]: { src: DATA, at: expect.any(Number) },
-        });
-        expect(JSON.parse(await readFile(join(cache, "images.json"), "utf8"))).not.toEqual(stored);
         expect(fetch).toHaveBeenCalledTimes(2);
         await render(url, cache);
+        expect(await (await build())(url, cache)).toContain(`src="${DATA}"`);
         expect(fetch).toHaveBeenCalledTimes(2);
       } finally {
         await rm(cache, { recursive: true, force: true });
       }
     },
   );
+});
+
+describe("chip cache folder", () => {
+  const one = "https://images.example/one.png";
+  const two = "https://images.example/two.png";
+
+  it("writes only the new image when a page adds one", async () => {
+    await withFolder(async (folder) => {
+      vi.mocked(fetch).mockImplementation(async () => image());
+      const page = await build();
+      await page(one, folder);
+      const before = await contents(folder);
+      await page(two, folder);
+      const after = await contents(folder);
+      expect(after.size).toBe(before.size + 1);
+      for (const [name, text] of before) expect(after.get(name)).toBe(text);
+    });
+  });
+
+  it("keeps the images of two builds that share the folder", async () => {
+    await withFolder(async (folder) => {
+      vi.mocked(fetch).mockImplementation(async () => image());
+      const first = await build();
+      const second = await build();
+      await first("https://images.example/shared.png", folder);
+      await second("https://images.example/shared.png", folder);
+      await first(one, folder);
+      await second(two, folder);
+      vi.mocked(fetch).mockClear();
+      const next = await build();
+      expect(await next(one, folder)).toContain(`src="${DATA}"`);
+      expect(await next(two, folder)).toContain(`src="${DATA}"`);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  it("uses a fresh image from the images.json that earlier versions wrote", async () => {
+    await withFolder(async (folder) => {
+      const stored = JSON.stringify({ [one]: { src: DATA, at: Date.now() } });
+      await writeFile(join(folder, "images.json"), stored);
+      expect(await (await build())(one, folder)).toContain(`src="${DATA}"`);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(await contents(folder)).toEqual(new Map([["images.json", stored]]));
+    });
+  });
+
+  it.each(["", '{"src":"data:image/png;ba', "null", "{}"])(
+    "downloads an image again when its file holds %j",
+    async (broken) => {
+      await withFolder(async (folder) => {
+        vi.mocked(fetch).mockImplementation(async () => image());
+        await (
+          await build()
+        )(one, folder);
+        for (const name of await readdir(folder)) await writeFile(join(folder, name), broken);
+        await writeFile(join(folder, "images.json"), broken);
+        expect(await (await build())(one, folder)).toContain(`src="${DATA}"`);
+        expect(await (await build())(one, folder)).toContain(`src="${DATA}"`);
+        expect(fetch).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
+
+  it("still inlines images when the folder can't be written", async () => {
+    await withFolder(async (folder) => {
+      vi.mocked(fetch).mockImplementation(async () => image());
+      const file = join(folder, "file");
+      await writeFile(file, "");
+      expect(await (await build())(one, join(file, "cache"))).toContain(`src="${DATA}"`);
+      expect(await readdir(folder)).toEqual(["file"]);
+    });
+  });
 });

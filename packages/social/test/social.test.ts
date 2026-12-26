@@ -47,7 +47,10 @@ beforeEach(() => {
     }),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("::post", () => {
   it("checks posts, quotes, and thread entries in the zone used to display them", async () => {
@@ -454,6 +457,84 @@ describe("fetch", () => {
       expect(meta.issues ?? []).toEqual([]);
     },
   );
+
+  it("remembers a timeout reading the post body for 30 seconds but retries invalid JSON", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const post = "https://x.com/ada/status/932";
+    const api = "https://api.fxtwitter.com/i/status/932";
+    answers.set(
+      api,
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new DOMException("Timed out", "TimeoutError"));
+            },
+          }),
+        ),
+    );
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer with JSON");
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer with JSON");
+    expect(requests).toEqual([api]);
+
+    vi.advanceTimersByTime(30_001);
+    answers.set(api, new Response("{"));
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer with JSON");
+    answers.set(api, json({ tweet: { url: post, text: "Hi", author: { name: "Ada" } } }));
+    expect((await fetchPost(post)).text).toBe("Hi");
+    expect(requests).toEqual([api, api, api]);
+  });
+
+  it("asks hosts that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const post = "https://x.com/ada/status/931";
+    const api = "https://api.fxtwitter.com/i/status/931";
+    const avatar = "https://pbs.twimg.com/hung-avatar.png";
+    const hung = new Set([api, avatar]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        requests.push(url);
+        if (hung.has(url)) throw new DOMException("Timed out", "TimeoutError");
+        return url === api
+          ? json({ tweet: { url: post, text: "Hi", author: { name: "Ada", avatar_url: avatar } } })
+          : image()();
+      }),
+    );
+    const markdown = `::post{url="${post}"}\n::`;
+    await render(markdown, { fetch: true });
+    await render(markdown, { fetch: true });
+    expect(requests).toEqual([api]);
+
+    hung.delete(api);
+    vi.advanceTimersByTime(30_001);
+    await render(markdown, { fetch: true });
+    await render(markdown, { fetch: true });
+    expect(requests).toEqual([api, api, avatar]);
+
+    hung.clear();
+    vi.advanceTimersByTime(30_001);
+    expect((await render(markdown, { fetch: true })).html).toContain("data:image/png;base64,");
+    expect(requests).toEqual([api, api, avatar, avatar]);
+  });
+
+  it("remembers a post host that timed out in the connection for 30 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi.fn(async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const post = "https://x.com/ada/status/933";
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
+    await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 
   it("keeps non-allowlisted status and image destinations off the default transport", async () => {
     await expect(fetchPost("https://mastodon.example/@ada/123")).rejects.toThrow(

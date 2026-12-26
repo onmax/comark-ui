@@ -10,6 +10,7 @@ const render = createHtmlRenderer({ plugins: [badge()], components });
 describe("image badges", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
   it("renders static badges locally while keeping prose badges unchanged", async () => {
     const html = await render(
@@ -236,6 +237,21 @@ describe("image badges", () => {
     fetch.mockResolvedValue(new Response(JSON.stringify({ latest: "1.0.0" })));
     const src = /src="data:image\/svg\+xml,([^"]+)"/.exec(await render(markdown))![1]!;
     expect(decodeURIComponent(src)).toContain("v1.0.0");
+  });
+  it("asks an upstream that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockImplementation(async () => new Response(JSON.stringify({ latest: "1.0.0" })));
+    vi.stubGlobal("fetch", fetch);
+    const markdown = ':badge{source="npm-version" package="hung-badge-package"}';
+    expect(await render(markdown)).toContain("https://comark-ui.onmax.me/badge.svg?");
+    expect(await render(markdown)).toContain("https://comark-ui.onmax.me/badge.svg?");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
+    expect(await render(markdown)).toContain("data:image/svg+xml,");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
   it("uses a custom HTTPS endpoint", async () => {
     const custom = createHtmlRenderer({

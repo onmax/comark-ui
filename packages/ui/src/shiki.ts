@@ -1,17 +1,145 @@
 import type { Node } from "comark";
+import type { GrammarState } from "shiki/core";
 import { defineComarkPlugin } from "comark";
 import { childrenOf, codeBlocks, isElement } from "../../../shared/nodes.ts";
 import { report, type Issue } from "../../../shared/issues.ts";
 
 type Token = { content: string; color?: string; htmlStyle?: Record<string, string> };
+type Themes = { light: string; dark?: string };
 
-/** What the preset needs of a Shiki highlighter: a `HighlighterCore` from `shiki/core` fits it. */
+/**
+ * What the preset needs of a Shiki highlighter: a `HighlighterCore` from `shiki/core` fits it. A highlighter that also
+ * returns `grammarState` and takes it back lets a fence that grows, as in a streamed reply, highlight only its new
+ * lines. `getLoadedLanguages` tells the preset when a grammar loaded, since a block can embed another language.
+ */
 export type ShikiHighlighter = {
   codeToTokens(
     code: string,
-    options: { lang: string; themes: { light: string; dark?: string } },
-  ): { tokens: Token[][] };
+    options: { lang: string; themes: Themes; grammarState?: GrammarState },
+  ): { tokens: Token[][]; grammarState?: GrammarState };
+  getLoadedLanguages?(): readonly string[];
 };
+
+/** One highlighted fence. `head` holds the lines before its last line break, and the state they end in. */
+type Entry = {
+  key: string;
+  bucket: string;
+  code: string;
+  lines: Token[][];
+  head?: { end: number; lines: Token[][]; state: GrammarState };
+};
+
+/** What one highlighter has highlighted, the newest last. */
+type Store = {
+  entries: Map<string, Entry>;
+  /** The newest fence of each language and themes, which a longer one may continue. */
+  growing: Map<string, Entry>;
+  chars: number;
+  languages: number;
+  /** Buckets whose highlighter returned no grammar state, so a split would only add a call. */
+  stateless: Set<string>;
+};
+
+const MAX_ENTRIES = 256;
+// Tokens take about 120 bytes per character of code, so this holds about 25 MB.
+const MAX_CHARS = 200_000;
+const stores = new WeakMap<object, Store>();
+
+/** The last line break in `code`, where Shiki ends a line: `\n` or `\r\n`. */
+function lastBreak(code: string) {
+  const at = code.lastIndexOf("\n");
+  if (at < 0) return undefined;
+  return { start: code[at - 1] === "\r" ? at - 1 : at, end: at + 1 };
+}
+
+/**
+ * Highlights `code` as `shiki.codeToTokens` would and remembers the result. A fence that only grew since the last one
+ * of its language and themes tokenizes just its new lines, from the grammar state the earlier ones ended in.
+ */
+function highlight(shiki: ShikiHighlighter, language: string, themes: Themes, code: string) {
+  let store = stores.get(shiki);
+  if (!store) {
+    store = {
+      entries: new Map(),
+      growing: new Map(),
+      chars: 0,
+      languages: 0,
+      stateless: new Set(),
+    };
+    stores.set(shiki, store);
+  }
+  // A grammar that loads later can color what an earlier block embedded without it.
+  const languages = shiki.getLoadedLanguages?.().length ?? 0;
+  if (languages !== store.languages) {
+    store.entries.clear();
+    store.growing.clear();
+    store.stateless.clear();
+    store.chars = 0;
+    store.languages = languages;
+  }
+  const bucket = `${language}\0${themes.light}\0${themes.dark ?? ""}`;
+  const key = `${bucket}\0${code}`;
+  const known = store.entries.get(key);
+  if (known) {
+    store.entries.delete(key);
+    store.entries.set(key, known);
+    return known.lines;
+  }
+
+  const options = { lang: language, themes };
+  const grew = store.growing.get(bucket);
+  const extended = grew !== undefined && code.startsWith(grew.code);
+  // A fence that doesn't continue the last one is tokenized whole, so it costs one call, as before.
+  const cut = extended && !store.stateless.has(bucket) ? lastBreak(code) : undefined;
+  let head: Entry["head"];
+  if (cut) {
+    const old = grew?.head;
+    if (old && cut.end === old.end) {
+      head = old;
+    } else {
+      const from = old?.end ?? 0;
+      const added = shiki.codeToTokens(code.slice(from, cut.start), {
+        ...options,
+        grammarState: old?.state,
+      });
+      if (added.grammarState) {
+        head = {
+          end: cut.end,
+          lines: (old?.lines ?? []).concat(added.tokens),
+          state: added.grammarState,
+        };
+      } else {
+        store.stateless.add(bucket);
+      }
+    }
+  }
+  let lines: Token[][];
+  if (head) {
+    const rest = shiki.codeToTokens(code.slice(head.end), { ...options, grammarState: head.state });
+    lines = head.lines.concat(rest.tokens);
+  } else {
+    lines = shiki.codeToTokens(code, options).tokens;
+  }
+
+  if (extended) forget(store, grew);
+  if (code.length <= MAX_CHARS) {
+    const entry: Entry = { key, bucket, code, lines, head };
+    store.entries.set(key, entry);
+    store.growing.set(bucket, entry);
+    store.chars += code.length;
+    for (const old of store.entries.values()) {
+      if (store.entries.size <= MAX_ENTRIES && store.chars <= MAX_CHARS) break;
+      forget(store, old);
+    }
+  }
+  return lines;
+}
+
+function forget(store: Store, entry: Entry) {
+  if (!store.entries.delete(entry.key)) return;
+  store.chars -= entry.code.length;
+  if (store.growing.get(entry.bucket) === entry) store.growing.delete(entry.bucket);
+}
 
 export type ShikiOptions = {
   /**
@@ -87,7 +215,7 @@ export default defineComarkPlugin<ShikiOptions, Meta>((options) => ({
 
       let tokens: Token[][];
       try {
-        tokens = shiki.codeToTokens(text, { lang: language, themes }).tokens;
+        tokens = highlight(shiki, language, themes, text);
       } catch {
         continue;
       }

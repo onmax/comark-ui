@@ -37,7 +37,10 @@ const stripStyles = (html: string) =>
     .replace(/ <\/p>/g, "</p>")
     .trim();
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("comark-icon", () => {
   it("keeps CSS icons when the host allows spans but not img tags", async () => {
@@ -135,6 +138,25 @@ describe("comark-icon", () => {
     expect(
       new Set(urls.flatMap((url) => new URL(url).searchParams.get("icons")?.split(","))),
     ).toHaveProperty("size", 62);
+  });
+
+  it("asks an API that timed out once in 30 seconds, then again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ prefix: "ph", icons: { hung: { body: "<g/>" } } })),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const markdown = ':icon{name="ph:hung"}';
+    expect(await issues(markdown)).toHaveLength(1);
+    expect(await issues(markdown)).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30_001);
+    expect(await issues(markdown)).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("asks an API of your own, or none", async () => {

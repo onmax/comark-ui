@@ -2,3 +2,4 @@
 // entries through this bundled entry. It stays clear of `client.ts`, whose styles a lazy page loads with the block.
 export { runScripts } from "./html-scripts.ts";
 export { lazyBlocks } from "./lazy.ts";
+export { shareTypeset } from "./typeset-sheet.ts";
