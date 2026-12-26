@@ -20,10 +20,13 @@ export function start(css: string): () => void {
   }
   const listeners = new AbortController();
   const signal = listeners.signal;
-  // The page may already carry the styles: the HTML renderer inlines them, and apps can import style.css.
-  const style = document.querySelector("style[data-comark-sources],link[data-comark-sources]")
-    ? null
-    : document.createElement("style");
+  // The page may already carry the styles: the HTML renderer inlines them, and an app that imports style.css has them
+  // as a `link` or a `style` with a final rule that declares the font `~sources~`.
+  const style =
+    document.querySelector("style[data-comark-sources],link[data-comark-sources]") ||
+    [...(document.fonts ?? [])].some((face) => face.family.includes("~sources~"))
+      ? null
+      : document.createElement("style");
   if (style) {
     style.setAttribute("data-comark-sources", "");
     style.textContent = css;

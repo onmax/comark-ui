@@ -6,6 +6,7 @@ import autoprefixer from "autoprefixer";
 import { mermaidCss } from "comark-ui/client";
 import { issuesCss } from "comark-ui/html";
 import { transform } from "lightningcss";
+import { styleMarker } from "../../../shared/styles.ts";
 import postcss from "postcss";
 import { expect, it } from "vite-plus/test";
 
@@ -27,6 +28,18 @@ it("holds every document plugin's styles, the Mermaid wrapper's, and the issues 
   for (const name of styled) expect(css, name).toContain(read(`${name}/style.css`));
   expect(css).toContain(mermaidCss);
   expect(css).toContain(issuesCss);
+});
+
+// A bundler's `link` has no `data-comark-<name>`, so each package's sheet ends with the rule its components look for.
+it("ends every package's styles with the rule that tells its components the page has them", () => {
+  for (const name of styled) {
+    const marker = styleMarker(name.replace(/^comark-/, ""));
+    expect(read(`${name}/style.css`).endsWith(marker), name).toBe(true);
+    expect(css, name).toContain(marker);
+  }
+  expect(css).toContain(styleMarker("mermaid"));
+  expect(css).toContain(styleMarker("issues"));
+  expect(read("comark-chat/style.css").endsWith(styleMarker("chat"))).toBe(true);
 });
 
 it("ships chat styles separately from the document styles", () => {

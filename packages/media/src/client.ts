@@ -100,10 +100,13 @@ export function start(css: string): () => void {
   }
   const listeners = new AbortController();
   const signal = listeners.signal;
-  // The page may already carry the styles: the HTML renderer inlines them, and apps can import style.css.
-  const style = document.querySelector("style[data-comark-media],link[data-comark-media]")
-    ? null
-    : document.createElement("style");
+  // The page may already carry the styles: the HTML renderer inlines them, and an app that imports style.css has them
+  // as a `link` or a `style` with a final rule that declares the font `~media~`.
+  const style =
+    document.querySelector("style[data-comark-media],link[data-comark-media]") ||
+    [...(document.fonts ?? [])].some((face) => face.family.includes("~media~"))
+      ? null
+      : document.createElement("style");
   if (style) {
     style.setAttribute("data-comark-media", "");
     style.textContent = css;

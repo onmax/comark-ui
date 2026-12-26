@@ -24,8 +24,12 @@ export function start(css: string): () => void {
     return running.stop;
   }
   const listeners = new AbortController();
-  // The page may already carry the styles: the HTML renderer inlines them, and apps can import style.css.
-  if (!document.querySelector("style[data-comark-table],link[data-comark-table]")) {
+  // The page may already carry the styles: the HTML renderer inlines them, and an app that imports style.css has them
+  // as a `link` or a `style` with a final rule that declares the font `~table~`.
+  if (
+    !document.querySelector("style[data-comark-table],link[data-comark-table]") &&
+    ![...(document.fonts ?? [])].some((face) => face.family.includes("~table~"))
+  ) {
     const style = document.createElement("style");
     style.setAttribute("data-comark-table", "");
     style.textContent = css;

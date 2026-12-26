@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseSync, type ExportNamedDeclaration } from "oxc-parser";
 import { defineConfig, type Rolldown, type UserConfig } from "tsdown";
+import { styleMarker } from "./shared/styles.ts";
 
 /** Lists every npm package whose code ended up in the bundle, with its licence text, since bundling drops its LICENSE. */
 const thirdPartyLicenses = (): Rolldown.Plugin => ({
@@ -179,6 +180,8 @@ export const definePackage = (config: UserConfig) =>
     plugins: [thirdPartyLicenses(), config.plugins],
   });
 
+const manifest: { name: string } = JSON.parse(readFileSync("package.json", "utf8"));
+
 /** A package with a renderer per framework: `html`, `client`, `vue`, `react`, and `svelte`, plus `style.css`. `config` adds to these options. */
 export const defineComponentsPackage = (
   css: string,
@@ -193,10 +196,15 @@ export const defineComponentsPackage = (
     plugins: [
       rendererTwins(),
       {
-        // For apps that load the styles with their CSS, so server-rendered pages don't shift when the styles arrive.
+        // For apps that load the styles with their CSS, so server-rendered pages don't shift when the styles arrive. The
+        // marker tells the components the page has them, which the bundler's `link` doesn't.
         name: "style-css",
         generateBundle() {
-          this.emitFile({ type: "asset", fileName: "style.css", source: css });
+          this.emitFile({
+            type: "asset",
+            fileName: "style.css",
+            source: css + styleMarker(manifest.name.replace(/^comark-/, "")),
+          });
         },
       },
       config.plugins,
