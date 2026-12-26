@@ -64,6 +64,27 @@ test("a linked style.css keeps the components from adding their styles again", a
   expect(await mount(page)).toBe(0);
 });
 
+test("with a linked style.css, a component that mounts doesn't search the page for its styles", async ({
+  page,
+}) => {
+  await open(page, { marker: true });
+  await page.waitForFunction(() => document.styleSheets.length === 1);
+  // No `style` is ever added, so that search would scan the whole page for each of a page's many links and chips.
+  const searches = await page.evaluate(() => {
+    let count = 0;
+    const search = document.querySelector.bind(document);
+    document.querySelector = ((selector: string) => {
+      count++;
+      return search(selector);
+    }) as typeof document.querySelector;
+    const linked = window as unknown as { Linked: { addLinksStyles: () => void } };
+    for (let i = 0; i < 100; i++) linked.Linked.addLinksStyles();
+    Reflect.deleteProperty(document, "querySelector");
+    return count;
+  });
+  expect(searches).toBe(0);
+});
+
 test("a page with no style.css gets one copy of each package's styles", async ({ page }) => {
   await page.goto("/");
   await page.addScriptTag({ content: bundle });
