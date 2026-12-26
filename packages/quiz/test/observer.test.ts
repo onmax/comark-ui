@@ -50,15 +50,13 @@ it("sets up blocks that arrive after the script, however they arrive", async () 
   await settle();
   expect(ids()).toEqual([]);
   streamed.append(parts.actions());
-  await settle();
-  expect(ids()).toEqual(["streamed"]);
+  await expect.poll(ids).toEqual(["streamed"]);
 
   document.body.append(whole("whole"));
   const wrapper = document.createElement("section");
   wrapper.append(document.createElement("p"), whole("wrapped"));
   document.body.append(wrapper);
-  await settle();
-  expect(ids()).toEqual(["streamed", "whole", "wrapped"]);
+  await expect.poll(ids).toEqual(["streamed", "whole", "wrapped"]);
 
   const moved = document.body.querySelector<HTMLElement>("[data-quiz-id=whole]")!;
   const target = document.createElement("div");
@@ -69,8 +67,7 @@ it("sets up blocks that arrive after the script, however they arrive", async () 
   expect(moved.dataset.state).toBeDefined();
 
   moved.remove();
-  await settle();
-  expect(ids()).toEqual(["streamed", "wrapped"]);
+  await expect.poll(ids).toEqual(["streamed", "wrapped"]);
 });
 
 it("scans only what was added when a page grows after its quiz", async () => {
@@ -79,7 +76,7 @@ it("scans only what was added when a page grows after its quiz", async () => {
     const page = document.createElement("main");
     document.body.append(page);
     page.append(whole("first"));
-    await settle();
+    await expect.poll(ids).toContain("first");
     spy.mockClear();
 
     const fragment = document.createDocumentFragment();
@@ -87,9 +84,8 @@ it("scans only what was added when a page grows after its quiz", async () => {
     page.append(fragment);
     for (let i = 0; i < 50; i++) page.append(document.createElement("p"));
     page.append(whole("last"));
-    await settle();
+    await expect.poll(ids).toContain("last");
 
-    expect(ids()).toContain("last");
     const scanned = spy.mock.contexts.map((el) => (el as Element).childElementCount);
     expect(Math.max(...scanned)).toBeLessThan(10);
   } finally {
