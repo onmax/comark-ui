@@ -12,13 +12,14 @@ export const styleMarker = (name: string): string =>
 /**
  * Adds a package's styles to the page once, unless the page already carries them: as a `style` or a `link` with
  * `data-comark-<name>`, which is how the HTML renderer inlines them, or as the package's `style.css`, which ends with
- * `styleMarker(name)`. A sheet still loading doesn't count yet, so the styles are added as before.
+ * `styleMarker(name)`. A sheet still loading doesn't count yet, so the styles are added as before. The marker is
+ * checked first: with a linked sheet no `style` is ever added, and looking for one scans the whole page on every call.
  */
 export function addStyles(name: string, css: string): void {
   const attribute = `data-comark-${name}`;
   if (
-    document.querySelector(`style[${attribute}],link[${attribute}]`) ||
-    [...(document.fonts ?? [])].some((face) => face.family.includes(`~${name}~`))
+    [...(document.fonts ?? [])].some((face) => face.family.includes(`~${name}~`)) ||
+    document.querySelector(`style[${attribute}],link[${attribute}]`)
   )
     return;
   const style = document.createElement("style");
