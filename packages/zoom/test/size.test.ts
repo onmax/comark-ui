@@ -286,6 +286,161 @@ describe("measure", () => {
   });
 });
 
+describe("measure, while a file arrives", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const exif = bytes(
+    "MM",
+    be(42, 2),
+    be(8, 4),
+    be(1, 2),
+    be(0x0112, 2),
+    be(3, 2),
+    be(1, 4),
+    [0, 6],
+  );
+  const ispe = (width: number, height: number) =>
+    box("ispe", [0, 0, 0, 0], be(width, 4), be(height, 4));
+  const pixels = bytes(ebml([0xb0], be(1440, 2)), ebml([0xba], be(1080, 2)));
+  const shown = bytes(ebml([0x54, 0xb0], be(1920, 2)), ebml([0x54, 0xba], be(1080, 2)));
+  const video = ebml([0xae], ebml([0xe0], bytes(pixels, shown)));
+  const files = {
+    png,
+    gif: bytes("GIF89a", le(1920, 2), le(1080, 2)),
+    webp: bytes("RIFF", Array(4).fill(0), "WEBPVP8X", Array(8).fill(0), le(1919, 3), le(1079, 3)),
+    jpeg: bytes(
+      [0xff, 0xd8, 0xff, 0xe1],
+      be(exif.length + 14, 2),
+      "Exif\0\0",
+      exif,
+      Array(6).fill(0),
+      [0xff, 0xc0],
+      be(17, 2),
+      [8],
+      be(3000, 2),
+      be(4000, 2),
+      Array(12).fill(0),
+    ),
+    svg: bytes('<svg width="1920" height="1080" viewBox="0 0 16 9">'),
+    // The tiles come before the picture, and the display size after the pixels.
+    avif: bytes(
+      box("ftyp", "avif", [0, 0, 0, 0]),
+      box("meta", [0, 0, 0, 0], ispe(512, 512), ispe(2048, 1536)),
+    ),
+    webm: bytes(ebml([0x1a, 0x45, 0xdf, 0xa3], []), ebml([0x16, 0x54, 0xae, 0x6b], video)),
+    mp4: bytes(
+      box("ftyp", "isom", [0, 0, 0, 0]),
+      box("moov", box("trak", tkhd(0, 0)), box("trak", tkhd(1920, 1080))),
+    ),
+  };
+
+  // Sends `file` a byte at a time, then never ends, as a slow server does before the timeout.
+  const trickle = (file: Uint8Array, cancel: () => void, status = 200) => {
+    let at = 0;
+    return new Response(
+      new ReadableStream({
+        pull: (controller) =>
+          at < file.length ? controller.enqueue(file.slice(at, ++at)) : new Promise(() => {}),
+        cancel,
+      }),
+      { status },
+    );
+  };
+
+  it.each(Object.entries(files))(
+    "reads a %s as soon as its size is known, and no wrong size before",
+    async (type, file) => {
+      const cancel = vi.fn();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => trickle(file, cancel)),
+      );
+      const size = await measure(`https://example.com/trickle.${type}`, { remote: true });
+      expect(size).toBeDefined();
+      expect(size).toEqual(await sizeOf(file));
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    },
+  );
+
+  it("reads the rest of a range after the size, so its connection can be used again", async () => {
+    const cancel = vi.fn();
+    let ended = false;
+    const parts = [png, new Uint8Array(1000), new Uint8Array(1000)];
+    const body = new ReadableStream(
+      {
+        pull: (controller) => {
+          const part = parts.shift();
+          if (part) return controller.enqueue(part);
+          ended = true;
+          controller.close();
+        },
+        cancel,
+      },
+      { highWaterMark: 0 },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status: 206 })),
+    );
+    expect(await measure("https://example.com/range.png", { remote: true })).toEqual({
+      width: 2560,
+      height: 1600,
+    });
+    await vi.waitFor(() => expect(ended).toBe(true));
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("keeps a newer read of a URL when an older one the cache dropped fails", async () => {
+    const src = "https://example.com/dropped.png";
+    const older = Promise.withResolvers<Response>();
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(() => older.promise)
+      .mockImplementation(async () => new Response(png));
+    vi.stubGlobal("fetch", fetch);
+    const first = measure(src, { remote: true });
+    // The cache holds 512 files.
+    await Promise.all(
+      Array.from({ length: 512 }, (_, i) =>
+        measure(`https://example.com/other-${i}.png`, { remote: true }),
+      ),
+    );
+    await measure(src, { remote: true });
+    older.resolve(new Response("unavailable", { status: 503 }));
+    expect(await first).toBeUndefined();
+    const calls = fetch.mock.calls.length;
+    expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });
+    expect(fetch).toHaveBeenCalledTimes(calls);
+  });
+
+  it("reads a long data URI wherever its first part is cut", async () => {
+    const svg = '<svg width="10" height="20"><title>';
+    // Each pad moves the cut to another place in the escapes of a character.
+    for (let pad = 0; pad < 12; pad++) {
+      const text = `${svg}${"x".repeat(pad)}${"😀".repeat(20_000)}`;
+      expect(await measure(`data:image/svg+xml,${encodeURIComponent(text)}`)).toEqual({
+        width: 10,
+        height: 20,
+      });
+    }
+    // A photo's EXIF block can hold the size back past the first part.
+    const photo = bytes([0xff, 0xd8, 0xff, 0xe1], be(20_002, 2), Array(20_000).fill(0), [
+      0xff,
+      0xc0,
+      ...be(17, 2),
+      8,
+      ...be(3000, 2),
+      ...be(4000, 2),
+      ...Array(12).fill(0),
+    ]);
+    expect(
+      await measure(`data:image/jpeg;base64,${Buffer.from(photo).toString("base64")}`),
+    ).toEqual({ width: 4000, height: 3000 });
+  });
+});
+
 describe("comark-zoom hung hosts", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

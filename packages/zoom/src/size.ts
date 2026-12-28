@@ -6,6 +6,8 @@ export type Size = { width: number; height: number };
 
 // Every format here says its size in its first bytes, except an MP4 whose index sits after the video.
 const HEAD = 65_536;
+// Enough for every format but a photo with a long EXIF block or a video.
+const PEEK = 4096;
 const TIMEOUT = 5_000;
 
 const ascii = (bytes: Uint8Array, at: number, length: number) =>
@@ -22,15 +24,20 @@ const sized = (width: number, height: number, turned = false): Size | undefined 
 };
 
 function png(bytes: Uint8Array) {
-  return ascii(bytes, 12, 4) === "IHDR" ? sized(u32(bytes, 16), u32(bytes, 20)) : undefined;
+  return bytes.length >= 24 && ascii(bytes, 12, 4) === "IHDR"
+    ? sized(u32(bytes, 16), u32(bytes, 20))
+    : undefined;
 }
 
 function gif(bytes: Uint8Array) {
-  return sized(le16(bytes, 6), le16(bytes, 8));
+  return bytes.length >= 10 ? sized(le16(bytes, 6), le16(bytes, 8)) : undefined;
 }
 
 function webp(bytes: Uint8Array) {
+  // A lossless header ends at 25 bytes, the others at 30.
+  if (bytes.length < 25) return undefined;
   const chunk = ascii(bytes, 12, 4);
+  if (chunk !== "VP8L" && bytes.length < 30) return undefined;
   if (chunk === "VP8X") return sized(le24(bytes, 24) + 1, le24(bytes, 27) + 1);
   if (chunk === "VP8 ") return sized(le16(bytes, 26) & 0x3fff, le16(bytes, 28) & 0x3fff);
   if (chunk !== "VP8L") return undefined;
@@ -148,7 +155,14 @@ function trackSize(bytes: Uint8Array, start: number, end: number): Size | undefi
 function ispe(bytes: Uint8Array) {
   let best: Size | undefined;
   for (let i = 0; i + 16 <= bytes.length; i++) {
-    if (ascii(bytes, i, 4) !== "ispe") continue;
+    // Compared as bytes, since a string for each offset makes this loop many times slower.
+    if (
+      bytes[i] !== 0x69 ||
+      bytes[i + 1] !== 0x73 ||
+      bytes[i + 2] !== 0x70 ||
+      bytes[i + 3] !== 0x65
+    )
+      continue;
     const size = sized(u32(bytes, i + 8), u32(bytes, i + 12));
     if (size && (!best || size.width * size.height > best.width * best.height)) best = size;
   }
@@ -159,6 +173,7 @@ function ispe(bytes: Uint8Array) {
 async function isoBmff(
   bytes: Uint8Array,
   more?: (from: number) => Promise<Uint8Array | undefined>,
+  partial = false,
 ) {
   let base = 0;
   let chunk = bytes;
@@ -176,7 +191,9 @@ async function isoBmff(
     const content = chunk.subarray(next.start - base, next.end - base);
     if (next.type === "moov") return trackSize(content, 0, content.length);
     // An AVIF or HEIC picture says its size in an `ispe` property inside `meta`.
-    if (next.type === "meta") return ispe(content);
+    // Its tiles can come first, so the biggest isn't known until the whole box is here.
+    if (next.type === "meta")
+      return partial && next.end > base + chunk.length ? undefined : ispe(content);
     if (!Number.isFinite(next.end)) return undefined;
     at = next.end;
   }
@@ -213,13 +230,15 @@ const SIDES = new Map<number, Side>([
 ]);
 
 // The first video track's display size, or its pixels when it has none.
-function webm(bytes: Uint8Array) {
+function webm(bytes: Uint8Array, partial = false) {
   const found: Partial<Record<Side, number>> = {};
+  let end: number | undefined;
   for (let at = 0; at < bytes.length;) {
     const id = vint(bytes, at, true);
     const size = id && vint(bytes, at + id.width, false);
     if (!id || !size) break;
     const start = at + id.width + size.width;
+    if (id.value === VIDEO) end ??= size.unknown ? Infinity : start + size.value;
     const side = SIDES.get(id.value);
     if (side && found[side] === undefined) {
       if (size.unknown || size.value < 1 || size.value > 8 || size.value > bytes.length - start)
@@ -231,6 +250,8 @@ function webm(bytes: Uint8Array) {
     // A parent's children follow its header; anything else is skipped whole.
     at = PARENTS.has(id.value) || size.unknown ? start : start + size.value;
   }
+  // The display size can come after the pixels.
+  if (partial && (end === undefined || end > bytes.length)) return undefined;
   return (
     sized(found["display-width"] ?? 0, found["display-height"] ?? 0) ??
     sized(found.width ?? 0, found.height ?? 0)
@@ -247,51 +268,82 @@ export async function sizeOf(
   bytes: Uint8Array,
   more?: (from: number) => Promise<Uint8Array | undefined>,
 ): Promise<Size | undefined> {
+  return parse(bytes, more);
+}
+
+// With `partial`, more bytes follow, so a size they could still change is nothing.
+async function parse(
+  bytes: Uint8Array,
+  more?: (from: number) => Promise<Uint8Array | undefined>,
+  partial = false,
+): Promise<Size | undefined> {
   if (bytes[0] === 0x89 && ascii(bytes, 1, 3) === "PNG") return png(bytes);
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return jpeg(bytes);
   if (ascii(bytes, 0, 4) === "GIF8") return gif(bytes);
   if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return webp(bytes);
-  if (u32(bytes, 0) === 0x1a45dfa3) return webm(bytes);
+  if (u32(bytes, 0) === 0x1a45dfa3) return webm(bytes, partial);
   // A QuickTime file can start with its media or index, without `ftyp`.
-  if (BMFF.has(ascii(bytes, 4, 4))) return isoBmff(bytes, more);
-  return svg(bytes.subarray(0, 4096));
+  if (BMFF.has(ascii(bytes, 4, 4))) return isoBmff(bytes, more, partial);
+  return svg(bytes.subarray(0, PEEK));
 }
 
-/** Up to `HEAD` bytes from `from`, by a range request; a server that ignores the range sends the file from its start. */
+// A range is short, so reading its `left` bytes keeps the connection open for the host's next file. The rest of a file
+// that ignored the range isn't needed, and cancelling it closes the connection.
+async function finish(reader: ReadableStreamDefaultReader<Uint8Array>, left: number) {
+  while (left > 0) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    left -= value.length;
+  }
+  await reader.cancel();
+}
+
+/**
+ * The bytes from `from` that say the size, or up to `HEAD` when they don't, by a range request. A server that ignores the
+ * range sends the file from its start.
+ */
 async function download(src: string, from: number) {
   const response = await fetch(src, {
     headers: { range: `bytes=${from}-${from + HEAD - 1}` },
     signal: AbortSignal.timeout(TIMEOUT),
   });
   const reader = response.body?.getReader();
+  let size = 0;
   try {
     if (!response.ok || (from > 0 && response.status !== 206)) return undefined;
     const bytes = new Uint8Array(HEAD);
-    let size = 0;
     while (reader && size < HEAD) {
       const { done, value } = await reader.read();
       if (done) break;
       const part = value.subarray(0, HEAD - size);
       bytes.set(part, size);
       size += part.length;
+      // A slow server that ignores the range could take past the timeout to send the rest.
+      if (await parse(bytes.subarray(0, size), undefined, true)) break;
     }
     return bytes.subarray(0, size);
   } finally {
-    // The rest of a file that ignored the range isn't needed; cancelling can stay pending without holding up the size.
-    if (reader) {
-      void reader.cancel().catch(() => {});
-      reader.releaseLock();
-    } else void response.body?.cancel().catch(() => {});
+    // Neither can hold up the size: a cancel can stay pending, and a range can still be arriving.
+    if (reader) void finish(reader, response.status === 206 ? HEAD - size : 0).catch(() => {});
+    else void response.body?.cancel().catch(() => {});
   }
 }
 
-function decode(src: string) {
-  const comma = src.indexOf(",");
-  const head = src.slice(comma + 1, comma + 1 + Math.ceil((HEAD * 4) / 3));
-  if (!/;base64$/i.test(src.slice(0, comma)))
+/** The first `limit` bytes of a data URI, or a few less. */
+function decode(src: string, limit: number) {
+  const start = src.indexOf(",") + 1;
+  if (!/;base64$/i.test(src.slice(0, start - 1))) {
+    // The cut can land inside an escape, or between the escapes of one character, which would throw.
+    const head = src
+      .slice(start, start + limit * 3)
+      .replace(/(?:%[c-f][0-9a-f](?:%[89ab][0-9a-f]){0,2})?(?:%[0-9a-f]?)?$/i, "");
     return new TextEncoder().encode(decodeURIComponent(head));
+  }
+  const head = src.slice(start, start + Math.ceil((limit * 4) / 3));
   const binary = atob(head.slice(0, head.length - (head.length % 4)));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
 
 // Each file by URL, kept across parses, so a site that builds many pages reads each once. A failed read isn't kept, so
@@ -306,19 +358,22 @@ const measured = new Map<string, Promise<Size | undefined>>();
 export function measure(src: string, options?: { remote?: boolean }): Promise<Size | undefined> {
   if (src.startsWith("data:"))
     return Promise.resolve(src)
-      .then((data) => sizeOf(decode(data)))
+      .then(
+        async (data) =>
+          (await parse(decode(data, PEEK), undefined, true)) ?? parse(decode(data, HEAD)),
+      )
       .catch(() => undefined);
   if (options?.remote !== true || !/^https?:\/\//i.test(src)) return Promise.resolve(undefined);
-  let size = measured.get(src);
-  if (!size) {
-    const read = (from: number) => unlessHung(src, () => download(src, from));
-    size = read(0)
-      .then((bytes) => (bytes ? sizeOf(bytes, read) : undefined))
-      .then((result) => {
-        if (!result) measured.delete(src);
-        return result;
-      });
-    keep(measured, src, size);
-  }
+  const cached = measured.get(src);
+  if (cached) return cached.catch(() => undefined);
+  const read = (from: number) => unlessHung(src, () => download(src, from));
+  const size = read(0)
+    .then((bytes) => (bytes ? parse(bytes, read) : undefined))
+    .then((result) => {
+      // The cache may have dropped this read and hold a newer one.
+      if (!result && measured.get(src) === size) measured.delete(src);
+      return result;
+    });
+  keep(measured, src, size);
   return size.catch(() => undefined);
 }
