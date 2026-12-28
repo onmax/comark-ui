@@ -892,6 +892,8 @@ export function script(config: ScriptConfig): void {
       const open = button.getAttribute("aria-expanded") !== "true";
       button.setAttribute("aria-expanded", String(open));
       setBool(part(model, ".cqz-hint"), "hidden", !open);
+      // Its button goes at the host's next update, not now, while the reader's focus is on it.
+      if (!open && (model.result === "correct" || model.result === "revealed")) model.painted = "";
     } else if (action === "change") {
       model.changing = true;
       paint(model, false);
