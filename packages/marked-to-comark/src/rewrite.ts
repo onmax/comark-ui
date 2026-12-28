@@ -346,7 +346,7 @@ function rewriteScript(
   const nodes = new Map<number, Node>();
   const find = (node: Node) => {
     if (node.type === "CallExpression") nodes.set(node.start * 1e7 + node.end, node);
-    for (const [, child] of children(node)) find(child);
+    for (const child of children(node)) find(child);
   };
   find(program);
   const code = new MagicString(source);

@@ -129,20 +129,29 @@ export async function plan(
       wanted.set(finding.file, changes);
     }
   }
+  const declared = new Map<string, Set<string>>();
+  for (const { migrator, uses } of detected.libraries)
+    for (const { manifest } of uses) {
+      const migrators = declared.get(manifest) ?? new Set();
+      declared.set(manifest, migrators.add(migrator));
+    }
   const changes: Change[] = [];
   const conflicts: Plan["conflicts"] = [];
   for (const [file, list] of [...wanted].sort(([a], [b]) => a.localeCompare(b))) {
-    const owned = list.length === 1 ? list[0] : owner(file, list, detected);
+    const owned = list.length === 1 ? list[0] : owner(file, list, declared);
     if (owned) changes.push(owned);
     else conflicts.push({ file, migrators: [...new Set(list.map((change) => change.migrator))] });
   }
   // A content file another migrator owns, or no one does, stays unescaped, so its setup can't switch either.
+  const writes = new Map<string, Set<string>>();
+  for (const { file, migrator } of changes)
+    writes.set(migrator, (writes.get(migrator) ?? new Set()).add(file));
   for (const change of changes.filter((change) => change.requires)) {
-    const waiting = change.requires!.filter(
-      (file) => !changes.some((other) => other.file === file && other.migrator === change.migrator),
-    );
+    const files = writes.get(change.migrator)!;
+    const waiting = change.requires!.filter((file) => !files.has(file));
     if (!waiting.length) continue;
     changes.splice(changes.indexOf(change), 1);
+    files.delete(change.file);
     held.push({ file: change.file, migrator: change.migrator, waiting });
   }
   return { detected, reports, changes, conflicts, held };
@@ -153,11 +162,11 @@ export async function plan(
  * package.json uses, such as a VitePress site's own package. A package.json that declares several of them decides
  * nothing.
  */
-function owner(file: string, list: Change[], detected: Detected): Change | undefined {
-  const declared = new Map<string, Set<string>>();
-  for (const { migrator, uses } of detected.libraries)
-    for (const { manifest } of uses)
-      declared.set(manifest, new Set([...(declared.get(manifest) ?? []), migrator]));
+function owner(
+  file: string,
+  list: Change[],
+  declared: Map<string, Set<string>>,
+): Change | undefined {
   for (let dir = dirname(file); ; dir = dirname(dir)) {
     const manifest = dir === "." ? "package.json" : `${dir}/package.json`;
     const competing = list.filter((change) => declared.get(manifest)?.has(change.migrator));

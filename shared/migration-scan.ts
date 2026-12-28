@@ -6,20 +6,15 @@ import {
   type StringLiteral,
 } from "oxc-parser";
 
-const NODE_TYPES = new Set<unknown>(Object.keys(visitorKeys));
-const isNode = (value: unknown): value is Node =>
-  value instanceof Object && "type" in value && NODE_TYPES.has(value.type);
-
-/** Visit nodes in source property order, keeping the parent through arrays. */
-export function walk(node: unknown, visit: (node: Node, parent?: Node) => void, parent?: Node) {
-  if (Array.isArray(node)) {
-    for (const child of node) walk(child, visit, parent);
-    return;
-  }
-  if (!isNode(node)) return;
+/** Visit a node and everything under it, each before its children. */
+export function walk(node: Node, visit: (node: Node, parent?: Node) => void, parent?: Node) {
   visit(node, parent);
-  for (const [key, value] of Object.entries(node)) {
-    if (key !== "type") walk(value, visit, node);
+  for (const key of visitorKeys[node.type] ?? []) {
+    // SAFETY: visitorKeys names, for each node type, exactly the properties that hold a child node, null, or a list of them.
+    const value = Reflect.get(node, key) as Node | null | undefined | (Node | null)[];
+    if (Array.isArray(value)) {
+      for (const child of value) if (child) walk(child, visit, node);
+    } else if (value) walk(value, visit, node);
   }
 }
 

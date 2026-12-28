@@ -25,14 +25,20 @@ export interface Facts {
   parent: WeakMap<Node, Node>;
 }
 
-/** Each child of `node` with the property that holds it. */
-export function children(node: Node): [string, Node][] {
-  const found: [string, Node][] = [];
+/** Calls `visit` with each child of `node` and the property that holds it. */
+function eachChild(node: Node, visit: (child: Node, key: string) => void) {
   for (const key of visitorKeys[node.type] ?? []) {
     // SAFETY: visitorKeys names, for each node type, exactly the properties that hold a child node, null, or a list of them.
-    const value = Reflect.get(node, key) as Node | null | (Node | null)[];
-    for (const child of Array.isArray(value) ? value : [value]) if (child) found.push([key, child]);
+    const value = Reflect.get(node, key) as Node | null | undefined | (Node | null)[];
+    if (Array.isArray(value)) {
+      for (const child of value) if (child) visit(child, key);
+    } else if (value) visit(value, key);
   }
+}
+
+export function children(node: Node): Node[] {
+  const found: Node[] = [];
+  eachChild(node, (child) => found.push(child));
   return found;
 }
 
@@ -120,10 +126,13 @@ export function facts(program: Program): Facts {
           key === "key" &&
           !parent.computed &&
           !("shorthand" in parent && parent.shorthand));
-      if (!isKey && !bindings.has(node))
-        result.references.set(name, [...(result.references.get(name) ?? []), node]);
+      if (!isKey && !bindings.has(node)) {
+        const references = result.references.get(name);
+        if (references) references.push(node);
+        else result.references.set(name, [node]);
+      }
     }
-    for (const [childKey, child] of children(node)) visit(child, node, childKey);
+    eachChild(node, (child, childKey) => visit(child, node, childKey));
   };
   for (const node of program.body) visit(node, program);
   return result;
