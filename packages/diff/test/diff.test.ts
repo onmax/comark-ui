@@ -92,19 +92,19 @@ describe("::diff", () => {
   });
 
   it("falls back to whole lines after spending the word budget across separate changes", async () => {
-    const common = "shared ".repeat(300);
-    const before = Array.from({ length: 40 }, (_, i) =>
-      [`before${i} ${common}endBefore${i}`, `anchor ${i}`].join("\n"),
-    ).join("\n");
-    const after = Array.from({ length: 40 }, (_, i) =>
-      [`after${i} ${common}endAfter${i}`, `anchor ${i}`].join("\n"),
-    ).join("\n");
+    // Every other word changes, so matching the words of 40 such lines costs more than the budget.
+    const line = (side: string, i: number) =>
+      `${side}${i} ` + Array.from({ length: 300 }, (_, j) => `shared ${side}${j}`).join(" ");
+    const block = (side: string) =>
+      Array.from({ length: 40 }, (_, i) => `${line(side, i)}\nanchor ${i}`).join("\n");
+    const before = block("b");
+    const after = block("a");
     const { issues, html } = await run(diff(before, after));
     expect(issues).toEqual([]);
-    expect(html).toContain("<del>before0</del>");
-    expect(html).toContain("<ins>after0</ins>");
-    expect(html).toContain(`<td class="cd-line">before39 ${common}endBefore39</td>`);
-    expect(html).toContain(`<td class="cd-line">after39 ${common}endAfter39</td>`);
+    expect(html).toContain('<td class="cd-line"><del>b0</del> shared <del>b0</del> shared ');
+    expect(html).toContain('<td class="cd-line"><ins>a0</ins> shared <ins>a0</ins> shared ');
+    expect(html).toContain(`<td class="cd-line">${line("b", 39)}</td>`);
+    expect(html).toContain(`<td class="cd-line">${line("a", 39)}</td>`);
     const rendered = rows(html);
     expect(rendered).toHaveLength(120);
     expect(
@@ -156,6 +156,16 @@ describe("::diff", () => {
     expect(issues.at(-1)).toContain("before and after are the same");
     expect(rows(html)).toHaveLength(2100);
     expect(rows(html).every((row) => row.startsWith("same "))).toBe(true);
+  });
+
+  it("matches small edits across a file of 2,500 lines, and marks their words", async () => {
+    const before = Array.from({ length: 2500 }, (_, i) => `const value${i} = old(${i})`);
+    const edits = new Set([0, 3, 1250, 1251, 2000, 2499]);
+    const after = before.map((line, i) => (edits.has(i) ? line.replace("old", "next") : line));
+    const { html } = await run(diff(before.join("\n"), after.join("\n")));
+    expect(rows(html).filter((row) => row.startsWith("same "))).toHaveLength(2494);
+    expect(html.match(/<del>old<\/del>/g)).toHaveLength(6);
+    expect(html.match(/<ins>next<\/ins>/g)).toHaveLength(6);
   });
 
   it("keeps both sides complete when line matching exceeds the budget", async () => {
