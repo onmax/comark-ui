@@ -4,6 +4,7 @@ import { renderHtmlFromDocument } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import chips, { components } from "../src/html.ts";
+import { inline } from "../src/images.ts";
 
 const DATA = "data:image/png;base64,iVBORw==";
 const PNG = new Uint8Array([137, 80, 78, 71]);
@@ -203,12 +204,35 @@ describe("chip downloads", () => {
     vi.mocked(fetch)
       .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
       .mockResolvedValue(new Response(PNG, { headers: { "content-type": "image/png" } }));
+    const other = "https://images.example/not-hung.png";
     expect((await render(url)).html).toContain(`src="${url}"`);
     expect((await render(url)).html).toContain(`src="${url}"`);
+    expect((await render(other)).html).toContain(`src="${other}"`);
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
     expect((await render(url)).html).toContain(`src="${DATA}"`);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks one host for 12 images at a time, and the rest at once when it hangs", async () => {
+    let running = 0;
+    let most = 0;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("hung.")) throw new DOMException("Timed out", "TimeoutError");
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      running--;
+      return image();
+    });
+    const urls = (host: string) => Array.from({ length: 50 }, (_, i) => `https://${host}/${i}.png`);
+    const images = await inline([...urls("burst.example"), ...urls("hung.example")]);
+    expect(most).toBe(12);
+    expect(urls("burst.example").map((url) => images.get(url))).toEqual(
+      Array.from({ length: 50 }, () => ({ src: DATA })),
+    );
+    expect(urls("hung.example").every((url) => "src" in images.get(url)!)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(50 + 12);
   });
 
   it("keeps a URL after a stream error and retries even when cancellation rejects", async () => {

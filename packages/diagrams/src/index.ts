@@ -4,7 +4,8 @@ import { sanitizeSvg } from "./sanitize.ts";
 import { errorText, text } from "../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
-import { forget } from "../../../shared/timeouts.ts";
+import { keep } from "../../../shared/cache.ts";
+import { timedOut, unlessHung } from "../../../shared/timeouts.ts";
 
 export { sanitizeSvg } from "./sanitize.ts";
 
@@ -55,14 +56,14 @@ class Refused extends Error {
   }
 }
 
-// kroki.io sometimes stalls, drops, or fails a request it answers the next time, and one failed diagram fails a site's
-// build, so each gets a second try. A 4xx is the source's fault and would fail again.
+// kroki.io sometimes drops or fails a request it answers the next time, and one failed diagram fails a site's build, so
+// each gets a second try. A 4xx is the source's fault and would fail again, and a timeout already took 15 seconds.
 async function request(server: string, type: string, source: string): Promise<string> {
   try {
-    return await attempt(server, type, source);
+    return await unlessHung(server, () => attempt(server, type, source));
   } catch (error) {
-    if (error instanceof Refused && error.status < 500) throw error;
-    return attempt(server, type, source);
+    if (timedOut(error) || (error instanceof Refused && error.status < 500)) throw error;
+    return unlessHung(server, () => attempt(server, type, source));
   }
 }
 
@@ -102,7 +103,7 @@ function sized(svg: string): string {
 }
 
 // Each diagram by server, type, and source, kept across parses and instances, so a site that builds many pages draws
-// each once. A failed one isn't kept, so the next parse tries again, except a timeout, which is kept for a short while.
+// each once. A failed one isn't kept, so the next parse tries again.
 const drawings = new Map<string, Promise<string>>();
 
 async function draw(server: string, type: string, source: string): Promise<Drawn> {
@@ -110,8 +111,7 @@ async function draw(server: string, type: string, source: string): Promise<Drawn
   let pending = drawings.get(key);
   if (!pending) {
     pending = request(server, type, source);
-    drawings.set(key, pending);
-    pending.catch((error: unknown) => forget(drawings, key, error));
+    keep(drawings, key, pending);
   }
   try {
     return { svg: await pending };

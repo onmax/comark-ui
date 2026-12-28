@@ -1,5 +1,6 @@
-// How long a download that timed out is remembered, so a host that hangs is waited for once, not once per page.
+// How long a host that timed out is remembered, so a build waits for it once, not once per page or per file.
 const HUNG = 30_000;
+const HOSTS = 256;
 
 // The signal's own timeout, or undici's and the system's, which fetch reports as `TypeError: fetch failed` with the
 // code on its `cause`. Which one arrives first is a race, since undici's connect timeout is also 10 seconds.
@@ -12,19 +13,29 @@ export function timedOut(error: unknown, depth = 3): boolean {
   return depth > 0 && timedOut(error.cause, depth - 1);
 }
 
-/** Drops `key` after `HUNG`, so the next page fails at once until then. */
-export function lapse(cache: Map<string, unknown>, key: string) {
-  const timer: unknown = setTimeout(() => cache.delete(key), HUNG);
-  // A timer must not keep a finished build alive.
-  if (timer instanceof Object && "unref" in timer && typeof timer.unref === "function")
-    timer.unref();
-}
+/** The origin of `url`, or `url` itself when it's relative, as a browser may fetch. */
+export const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : url);
+
+const hung = new Map<string, { error: unknown; until: number }>();
 
 /**
- * Drops the entry of a failed download, except for a timeout, which `lapse` keeps for a while. Any other failure is
- * quick, so the next parse tries again.
+ * Runs a request to `url`, unless its origin timed out in the last 30 seconds: then it fails at once with that error.
+ * An HTTP error or a dropped connection is quick, so it's never remembered.
  */
-export function forget(cache: Map<string, unknown>, key: string, error: unknown) {
-  if (timedOut(error)) lapse(cache, key);
-  else cache.delete(key);
+export async function unlessHung<T>(url: string, run: () => Promise<T>): Promise<T> {
+  const origin = originOf(url);
+  const last = hung.get(origin);
+  if (last && last.until > Date.now()) throw last.error;
+  hung.delete(origin);
+  try {
+    return await run();
+  } catch (error) {
+    if (timedOut(error)) {
+      // A request that ran beside this one may have added it.
+      hung.delete(origin);
+      if (hung.size >= HOSTS) hung.delete(hung.keys().next().value!);
+      hung.set(origin, { error, until: Date.now() + HUNG });
+    }
+    throw error;
+  }
 }

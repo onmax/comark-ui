@@ -1,4 +1,5 @@
-import { forget } from "../../../shared/timeouts.ts";
+import { keep } from "../../../shared/cache.ts";
+import { originOf, unlessHung } from "../../../shared/timeouts.ts";
 
 /** An image ready to draw, or the HTTP status of one that doesn't exist. */
 export type Image = { src: string } | { status: number };
@@ -54,8 +55,29 @@ async function download(url: string) {
 }
 
 // Each image by URL, kept across parses and instances, so a site that builds many pages downloads each once. A failed
-// download isn't kept, so the next parse tries again, except a timeout, which is kept for a short while.
+// download isn't kept, so the next parse tries again.
 const downloaded = new Map<string, Promise<string>>();
+
+// Avatar and favicon hosts answer a burst with HTTP 429, so each gets a few requests at a time. The limit is per host,
+// so one that hangs doesn't hold up the others.
+const AT_ONCE = 12;
+const lanes = new Map<string, { running: number; waiting: (() => void)[] }>();
+
+async function inTurn<T>(url: string, run: () => Promise<T>): Promise<T> {
+  const origin = originOf(url);
+  const lane = lanes.get(origin) ?? { running: 0, waiting: [] };
+  lanes.set(origin, lane);
+  if (lane.running < AT_ONCE) lane.running++;
+  else await new Promise<void>((resolve) => lane.waiting.push(resolve));
+  try {
+    return await run();
+  } finally {
+    // The next in line takes over this one's place, so `running` only drops when no one waits.
+    const next = lane.waiting.shift();
+    if (next) next();
+    else if (!--lane.running) lanes.delete(origin);
+  }
+}
 
 type Stored = { src: string; at: number };
 
@@ -151,9 +173,8 @@ export async function inline(
         if (kept && now - kept.at < FRESH) return [url, { src: kept.src }];
         let pending = downloaded.get(url);
         if (!pending) {
-          pending = download(url);
-          downloaded.set(url, pending);
-          pending.catch((error: unknown) => forget(downloaded, url, error));
+          pending = inTurn(url, () => unlessHung(url, () => download(url)));
+          keep(downloaded, url, pending);
         }
         try {
           const src = await pending;
