@@ -177,6 +177,113 @@ test("inserted code blocks and character edits update Wrap", async ({ page }) =>
   await expect(wrap).toBeVisible();
 });
 
+for (const wrap of [false, true])
+  test(`streaming into one block leaves the others alone with wrap ${wrap ? "on" : "off"}`, async ({
+    page,
+  }) => {
+    await open(page, Array(4).fill(sh).join("\n\n"));
+    if (wrap) await page.locator(".ck-wrap").first().click();
+    await expect(page.locator(".ck-wrap").last()).toHaveAttribute("aria-pressed", String(wrap));
+    const touched = await page.evaluate(async () => {
+      const settle = async () => {
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+      };
+      await settle();
+      const blocks = [...document.querySelectorAll(".ck")];
+      const changed = new Set<number>();
+      const observer = new MutationObserver((records) => {
+        for (const { target } of records)
+          changed.add(blocks.findIndex((block) => block.contains(target)));
+      });
+      for (const block of blocks) observer.observe(block, { attributes: true, subtree: true });
+      const code = blocks.at(-1)!.querySelector("code")!;
+      for (let i = 0; i < 3; i++) {
+        code.append(`\nline ${i}`);
+        await settle();
+      }
+      observer.disconnect();
+      return [...changed];
+    });
+    expect(touched).toEqual([3]);
+    for (const block of await page.locator(".ck").all()) {
+      await expect(block).toHaveAttribute("data-code-overflow", "");
+      expect(await block.getAttribute("data-code-wrap")).toBe(wrap ? "" : null);
+    }
+  });
+
+test("a page of floating bars is measured in a few layouts, not one per block", async ({
+  page,
+}) => {
+  const count = 40;
+  await open(page, Array(count).fill(sh).join("\n\n"), { script: false });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Performance.enable");
+  const layouts = async () =>
+    (await session.send("Performance.getMetrics")).metrics.find(
+      ({ name }) => name === "LayoutCount",
+    )!.value;
+  const before = await layouts();
+  const script = /<script>([\s\S]*?)<\/script>/.exec(await render(sh))![1]!;
+  await page.addScriptTag({ content: script });
+  await expect(page.locator('.ck[style*="--_ck-bar-height"]')).toHaveCount(count);
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+  });
+  expect((await layouts()) - before).toBeLessThan(count / 2);
+  const heights = await page
+    .locator(".ck")
+    .evaluateAll((blocks) =>
+      blocks.map((block) => (block as HTMLElement).style.getPropertyValue("--_ck-bar-height")),
+    );
+  expect(new Set(heights).size).toBe(1);
+  expect(Number.parseFloat(heights[0]!)).toBeGreaterThan(24);
+});
+
+test("a wrap preference saved in another tab reaches every block", async ({ page }) => {
+  await open(page, `${sh}\n\n${sh}`);
+  const pressed = (value: string) =>
+    expect(page.locator(`.ck-wrap[aria-pressed="${value}"]`)).toHaveCount(2);
+  const store = (newValue: string | null) =>
+    page.evaluate(
+      (value) =>
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: "comark-code-wrap", newValue: value }),
+        ),
+      newValue,
+    );
+  await pressed("false");
+  await store("true");
+  await pressed("true");
+  await expect(page.locator(".ck[data-code-wrap]")).toHaveCount(2);
+  await store(null);
+  await pressed("false");
+  await expect(page.locator(".ck[data-code-wrap]")).toHaveCount(0);
+});
+
+test("a header's room for controls follows the blocks added to it and removed from it", async ({
+  page,
+}) => {
+  await open(page, `\`\`\`ts\nconst a = 1\n\`\`\`\n\n${sh}`);
+  await page.evaluate(() => {
+    const header = document.createElement("section");
+    header.setAttribute("data-code-header", "");
+    header.append(...document.querySelectorAll(".ck"));
+    document.body.append(header);
+  });
+  const room = () =>
+    page
+      .locator("section")
+      .evaluate((header) => Number.parseFloat(header.style.getPropertyValue("--ck-controls")) || 0);
+  await expect.poll(room).toBeGreaterThan(0);
+  const wide = await room();
+  // The second block has Run, so without it the first one needs less room.
+  await page.evaluate(() => document.querySelectorAll(".ck")[1]!.remove());
+  await expect.poll(room).toBeLessThan(wide);
+  expect(await room()).toBeGreaterThan(0);
+  await page.evaluate(() => document.querySelector(".ck")!.remove());
+  await expect.poll(room).toBe(0);
+});
+
 test("Wrap works when localStorage is unavailable", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
