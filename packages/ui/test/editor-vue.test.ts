@@ -10,9 +10,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../src/editor/kit.ts", () => ({ ComarkKit: { configure: () => ({}) } }));
 vi.mock("../src/editor/markdown.ts", () => ({
-  checkMarkdown: async () => ({ editable: true }),
-  fromMarkdown: async (source: string) => ({ doc: { source }, frontmatter: { status: source } }),
-  toMarkdown: mocks.serialize,
+  openMarkdown: async (source: string) => ({
+    read: { doc: { source }, frontmatter: { status: source } },
+    check: { editable: true },
+  }),
+  writeDocument: mocks.serialize,
 }));
 vi.mock("@tiptap/vue-3", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -22,9 +24,7 @@ vi.mock("@tiptap/vue-3", async (importOriginal) => ({
     constructor(options: { onUpdate: () => void }) {
       mocks.update = options.onUpdate;
     }
-    getJSON() {
-      return {};
-    }
+    state = { doc: {} };
     setEditable() {}
     destroy() {}
   },
@@ -68,7 +68,7 @@ it("returns the frontmatter it reads, and saves it back", async () => {
     await vi.waitFor(() => expect(binding.editor.value).toBeDefined());
     expect(binding.frontmatter.value).toEqual({ status: "Draft" });
     mocks.update();
-    expect(mocks.serialize).toHaveBeenLastCalledWith({}, { frontmatter: { status: "Draft" } });
+    expect(mocks.serialize).toHaveBeenLastCalledWith({}, { status: "Draft" });
     await vi.waitFor(() => expect(markdown.value).toBe("Saved"));
     expect(binding.frontmatter.value).toEqual({ status: "Draft" });
   } finally {

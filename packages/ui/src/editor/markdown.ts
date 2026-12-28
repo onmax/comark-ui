@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
+import type { Node as DocumentNode } from "@tiptap/pm/model";
 import type { ComarkPlugin, ElementNode, ElementNodeAttributes, Node as AstNode } from "comark";
-import { defineComarkPlugin, parseMarkdown } from "comark";
+import { createMarkdownParser, defineComarkPlugin, parseMarkdown } from "comark";
 import attributes from "comark/plugins/attributes";
 import components from "comark/plugins/components";
 import frontmatterPlugin from "comark/plugins/frontmatter";
@@ -15,12 +16,14 @@ import {
   footnoteReference,
   inlineComponent,
   own,
+  record,
   substitution,
   task,
   trailingLines,
+  verbatim,
   writeOptions,
 } from "./handlers.ts";
-import { blockStartsOf, SHORTHAND, SUBSTITUTION, syntax } from "./syntax.ts";
+import { blockStartsOf, SHORTHAND, SUBSTITUTION, syntax, TIGHT } from "./syntax.ts";
 import { hash, scalar } from "../../../../shared/text.ts";
 import { childrenOf, isElement } from "../../../../shared/nodes.ts";
 
@@ -30,7 +33,6 @@ type Mark = { type: string; attrs?: Record<string, unknown> };
 // Paragraphs stay explicit, so an element among blocks is a block (`::badge`) and one in a paragraph is inline
 // (`:badge`). Only the heading ids an author wrote are kept: an id derived from the text would go stale on an edit.
 const parseOptions = { autoUnwrap: false, headingIds: false } as const;
-const readOptions = { ...parseOptions, plugins: syntax };
 
 /**
  * How the page parses Markdown: the plugins it renders with, and `registerDefaultPlugins: false` when it leaves out
@@ -46,10 +48,20 @@ export interface PageParser {
 // which hold the components, tasks, and frontmatter its schema models.
 const followed = ["linkify", "html"];
 
-function readOptionsFor({ plugins = [], registerDefaultPlugins }: PageParser) {
-  if (registerDefaultPlugins !== false) return readOptions;
+type Parser = ReturnType<typeof createMarkdownParser>;
+const noPlugins: readonly ComarkPlugin[] = [];
+
+// Building a parser takes longer than reading a short document, so each page's is kept with its plugins.
+let defaultParser: Parser | undefined;
+const pageParsers = new WeakMap<object, Parser>();
+
+function parserFor({ plugins = noPlugins, registerDefaultPlugins }: PageParser): Parser {
+  if (registerDefaultPlugins !== false)
+    return (defaultParser ??= createMarkdownParser({ ...parseOptions, plugins: syntax }));
+  const known = pageParsers.get(plugins);
+  if (known) return known;
   const page = (name: string) => plugins.filter((plugin) => plugin.name === name);
-  return {
+  const parser = createMarkdownParser({
     ...parseOptions,
     registerDefaultPlugins: false,
     plugins: [
@@ -61,7 +73,9 @@ function readOptionsFor({ plugins = [], registerDefaultPlugins }: PageParser) {
       attributes(),
       ...syntax,
     ],
-  };
+  });
+  pageParsers.set(plugins, parser);
+  return parser;
 }
 
 const marks = new Map([
@@ -612,7 +626,9 @@ function writeTable(json: JSONContent, props: Props): ElementNode {
 }
 
 const sameMark = (a: Mark, b: Mark) =>
-  a.type === b.type && JSON.stringify(a.attrs ?? {}) === JSON.stringify(b.attrs ?? {});
+  a.type === b.type &&
+  // Text that shares a ProseMirror mark shares its attributes, so most pairs are the same object.
+  (a.attrs === b.attrs || JSON.stringify(a.attrs ?? {}) === JSON.stringify(b.attrs ?? {}));
 
 const criticDelimiters = new Map<string, [open: string, close: string]>([
   ["criticInsertion", ["{++", "++}"]],
@@ -722,14 +738,20 @@ function writeLeaf(json: JSONContent): AstNode[] {
 
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (!(a instanceof Object) || !(b instanceof Object) || Array.isArray(a) !== Array.isArray(b))
-    return false;
-  const left = Object.entries(a).filter(([, value]) => value !== undefined);
-  const right = new Map(Object.entries(b).filter(([, value]) => value !== undefined));
-  return (
-    left.length === right.size &&
-    left.every(([key, value]) => right.has(key) && equal(value, right.get(key)))
-  );
+  if (Array.isArray(a))
+    return (
+      Array.isArray(b) && a.length === b.length && a.every((value, index) => equal(value, b[index]))
+    );
+  if (!(a instanceof Object) || !(b instanceof Object) || Array.isArray(b)) return false;
+  // A key set to `undefined` counts as missing.
+  let unmatched = 0;
+  for (const value of Object.values(b)) if (value !== undefined) unmatched++;
+  for (const [key, value] of Object.entries(a)) {
+    if (value === undefined) continue;
+    if (!Object.hasOwn(b, key) || !equal(value, Reflect.get(b, key))) return false;
+    unmatched--;
+  }
+  return unmatched === 0;
 }
 
 export interface EditorDocument {
@@ -741,11 +763,41 @@ export interface EditorDocument {
   lossy: boolean;
 }
 
-function* lists(nodes: AstNode[]): Generator<ElementNode> {
+const isParagraph = (node: AstNode | undefined): node is ElementNode =>
+  isElement(node) && node[0] === "p";
+
+/**
+ * Whether a page shows this list item's text as a paragraph. Comark unwraps the first paragraph of a tight item, and
+ * then the only paragraph of any item, except inside a raw `<p>`.
+ */
+function opensWithParagraph(item: AstNode, inParagraph: boolean) {
+  if (!isElement(item)) return false;
+  const tight = TIGHT in item[1];
+  delete item[1][TIGHT];
+  let content = childrenOf(item);
+  const [first, ...after] = content;
+  if (tight && isParagraph(first) && !Object.keys(first[1]).length)
+    content = [...childrenOf(first), ...after];
+  if (!inParagraph) {
+    const [only, ...more] = content.filter((child) => !isText(child) || child.trim());
+    if (isParagraph(only) && !more.length) content = childrenOf(only);
+  }
+  return isParagraph(content[0]);
+}
+
+/** Finds the lists a page shows with paragraphs, and takes the marks off their items. */
+function findLooseLists(nodes: AstNode[], loose: Set<Props>, inParagraph = false) {
   for (const node of nodes) {
     if (!isElement(node)) continue;
-    if (node[0] === "ul" || node[0] === "ol") yield node;
-    yield* lists(childrenOf(node));
+    const [tag, props] = node;
+    const children = childrenOf(node);
+    // Every item, not the first that matches, since each one's mark comes off.
+    if (
+      (tag === "ul" || tag === "ol") &&
+      children.filter((item) => opensWithParagraph(item, inParagraph)).length
+    )
+      loose.add(props);
+    findLooseLists(children, loose, inParagraph || tag === "p");
   }
 }
 
@@ -758,24 +810,9 @@ export async function fromMarkdown(
 }
 
 async function read(markdown: string, page: PageParser) {
-  const options = readOptionsFor(page);
-  const tree = await parseMarkdown(markdown, options);
+  const tree = await parserFor(page)(markdown);
   const reading: Reading = { lossy: tree.meta.hasLinkDefinitions === true, looseLists: new Set() };
-  const wrapped = lists(tree.nodes);
-  let list = wrapped.next();
-  if (!list.done) {
-    const rendered = await parseMarkdown(markdown, { ...options, autoUnwrap: true });
-    for (const renderedList of lists(rendered.nodes)) {
-      if (list.done) break;
-      if (
-        childrenOf(renderedList).some(
-          (item) => isElement(item) && isElement(item[2]) && item[2][0] === "p",
-        )
-      )
-        reading.looseLists.add(list.value[1]);
-      list = wrapped.next();
-    }
-  }
+  findLooseLists(tree.nodes, reading.looseLists);
   const content = readBlocks(tree.nodes, reading);
   const document: EditorDocument = {
     doc: { type: "doc", content: content.length ? content : [{ type: "paragraph" }] },
@@ -807,34 +844,55 @@ function blocksOf(markdown: string, starts: number[]): WrittenBlock[] {
 async function keepWritten(previous: string, written: string, page: PageParser): Promise<string> {
   const frontmatter = readFrontmatter(previous);
   if (frontmatter.kind === "lost") return written;
-  const source = await read(frontmatter.kind === "kept" ? frontmatter.body : previous, page);
+  const body = frontmatter.kind === "kept" ? frontmatter.body : previous;
+  const source = await read(body, page);
   if (source.document.lossy) return written;
-  const [normal, next] = await Promise.all([
-    read(await toMarkdown(source.document.doc), page),
-    read(written, page),
-  ]);
+  const canonical = await toMarkdown(source.document.doc);
+  const normal = canonical === body ? source : await read(canonical, page);
   if (normal.blocks.length !== source.blocks.length) return written;
-  // What is written so far, ending in the blank line a block needs before it.
-  const apart = (text: string) =>
-    text === "" || text.endsWith("\n\n") ? text : `${text.trimEnd()}\n\n`;
+  const next = written === canonical ? normal : await read(written, page);
+  // Where each block text is in `normal`, last first, so the next one to use is at the end.
+  const places = new Map<string, number[]>();
+  for (const [index, { text }] of [...normal.blocks.entries()].reverse()) {
+    const at = places.get(text);
+    if (at) at.push(index);
+    else places.set(text, [index]);
+  }
   let from = 0;
   let last = -1;
+  // What is written so far. Only its end changes, so that part stays apart: a trim copies the string it runs on.
   let kept = "";
+  let end = "";
+  const add = (text: string) => {
+    if (text.trim()) {
+      kept += end;
+      end = text;
+    } else end += text;
+  };
+  // Ends what is written in the blank line a block needs before it.
+  const separate = () => {
+    if (end !== "" && !end.endsWith("\n\n")) end = `${end.trimEnd()}\n\n`;
+  };
   for (const block of next.blocks) {
-    const at = normal.blocks.findIndex(({ text }, index) => index >= from && text === block.text);
-    if (at === -1) {
-      kept = `${apart(kept)}${block.text}\n\n`;
+    const indexes = places.get(block.text);
+    while (indexes?.length && indexes.at(-1)! < from) indexes.pop();
+    const at = indexes?.pop();
+    if (at === undefined) {
+      separate();
+      add(`${block.text}\n\n`);
       last = -1;
       continue;
     }
     // After the block that came before it in `previous` too, the lines between the two stay as they were.
-    kept = `${last !== -1 && at === last + 1 ? kept : apart(kept)}${source.blocks[at]!.spaced}\n`;
+    if (last === -1 || at !== last + 1) separate();
+    add(`${source.blocks[at]!.spaced}\n`);
     from = at + 1;
     last = at;
   }
-  const markdown = kept.trim() ? `${kept.trim()}\n` : "";
+  kept = (kept + end).trim();
+  const markdown = kept ? `${kept}\n` : "";
   if (markdown === written) return written;
-  const again = await read(markdown, page);
+  const again = markdown === body ? source : await read(markdown, page);
   if (again.document.lossy || !equal(again.document.doc, next.document.doc)) return written;
   return (await samePage(written, markdown, page)) ? markdown : written;
 }
@@ -850,13 +908,54 @@ export interface WriteOptions {
   page?: PageParser;
 }
 
+async function writeNodes(nodes: AstNode[]): Promise<string> {
+  const markdown = await renderMarkdown({ nodes, frontmatter: {}, meta: {} }, writeOptions);
+  return markdown.trim() ? `${markdown.trimEnd()}\n` : "";
+}
+
+interface EditorBlock {
+  child: DocumentNode;
+  tag: string | null | undefined;
+  /** Its Markdown, once written. */
+  text?: string;
+  node?: AstNode;
+}
+
+// How each top-level block was written. ProseMirror keeps the nodes an edit leaves alone, so a save writes only the
+// blocks that changed.
+const writtenBlocks = new WeakMap<DocumentNode, EditorBlock>();
+
+const isList = (block: EditorBlock | undefined) => block?.tag === "ul" || block?.tag === "ol";
+
+/** `toMarkdown()` for the document an editor holds, which writes again only the blocks that changed since the last. */
+export async function writeDocument(
+  doc: DocumentNode,
+  frontmatter: Record<string, unknown>,
+): Promise<string> {
+  const blocks = doc.children.flatMap((child): EditorBlock[] => {
+    const known = writtenBlocks.get(child);
+    if (known) return [known];
+    return writeBlock(child.toJSON()).map((node) => ({
+      child,
+      node,
+      tag: isText(node) ? undefined : node[0],
+    }));
+  });
+  const nodes = blocks.flatMap((block, at): AstNode[] => {
+    const { child, node, tag, text } = block;
+    // A list next to another one changes its marker, so what it writes depends on more than itself.
+    if (isList(block) && (isList(blocks[at - 1]) || isList(blocks[at + 1])))
+      return node === undefined ? writeBlock(child.toJSON()) : [node];
+    if (text !== undefined) return [verbatim(text)];
+    if (!isElement(node)) return node === undefined ? [] : [node];
+    return [record(node, (written) => writtenBlocks.set(child, { child, tag, text: written }))];
+  });
+  return withFrontmatter(await writeNodes(nodes), frontmatter);
+}
+
 /** Writes the editor's document, such as `editor.getJSON()`, back to Markdown. */
 export async function toMarkdown(doc: JSONContent, options: WriteOptions = {}): Promise<string> {
-  const markdown = await renderMarkdown(
-    { nodes: writeBlocks(doc.content), frontmatter: {}, meta: {} },
-    writeOptions,
-  );
-  const written = markdown.trim() ? `${markdown.trimEnd()}\n` : "";
+  const written = await writeNodes(writeBlocks(doc.content));
   return withFrontmatter(
     options.previous === undefined
       ? written
@@ -902,7 +1001,7 @@ export function readFrontmatter(markdown: string): Frontmatter {
       kind: "lost",
       problem: `The frontmatter is a YAML ${Array.isArray(value) ? "list" : "scalar"}, which a save would rewrite; turn it into \`key: value\` lines to edit the document.`,
     };
-  const comments = hasComment(yaml);
+  const comments = hasComment(yaml, value);
   if (!Object.keys(data).length)
     return {
       kind: "lost",
@@ -936,27 +1035,36 @@ function hasProtoKey(value: unknown, seen = new Set<object>()): boolean {
 }
 
 /**
- * Whether the YAML has a comment. A `#` after a space may sit inside a quoted value, so each candidate counts only when
- * cutting the line there leaves the same data.
+ * Whether the YAML, which parses to `value`, has a comment. A `#` after a space may sit inside a quoted value, so each
+ * candidate counts only when cutting the line there leaves the same data.
  */
-function hasComment(yaml: string): boolean {
-  const lines = yaml.split("\n");
-  const data = (text: string) => {
+function hasComment(yaml: string, value: unknown): boolean {
+  if (!yaml.includes("#")) return false;
+  const data = (text: string) => parseFrontmatter(`---\n${text}\n---\n`).data;
+  // Tagging every candidate at once finds the ones inside a value with one parse: their tags show up in the data.
+  const hashes = /(?:^|[^\S\n])#/gm;
+  const tag = (index: number) => `\uE000${index}\uE000`;
+  let count = 0;
+  const tagged = yaml.replace(hashes, (match) => match + tag(count++));
+  if (!count) return false;
+  let values = "";
+  let original = "";
+  try {
+    // YAML escapes can decode to a tag already present before tagging.
+    original = JSON.stringify(value);
+    values = JSON.stringify(data(tagged));
+  } catch {
+    // Then every candidate is checked below.
+  }
+  return [...yaml.matchAll(hashes)].some(({ index }, at) => {
+    if (values.includes(tag(at)) && !original.includes(tag(at))) return false;
+    const end = yaml.indexOf("\n", index + 1);
     try {
-      return { value: parseFrontmatter(`---\n${text}\n---\n`).data };
+      return equal(data(yaml.slice(0, index) + (end === -1 ? "" : yaml.slice(end))), value);
     } catch {
-      return undefined;
+      return false;
     }
-  };
-  const original = data(yaml);
-  return lines.some((line, index) =>
-    [...line.matchAll(/(?:^|\s)#/g)].some((match) => {
-      const cut = [...lines];
-      cut[index] = line.slice(0, match.index);
-      const read = data(cut.join("\n"));
-      return read !== undefined && equal(read.value, original?.value);
-    }),
-  );
+  });
 }
 
 /** Writes the frontmatter above the body. Comark's own writer leaves out the `---` lines when the body is empty. */
@@ -984,11 +1092,30 @@ export async function checkMarkdown(
   markdown: string,
   page: PageParser = {},
 ): Promise<MarkdownCheck> {
+  return checkRead(markdown, page, () => fromMarkdown(markdown, page));
+}
+
+/** Reads Markdown and checks it, for an editor that shows it either way. */
+export async function openMarkdown(
+  markdown: string,
+  page: PageParser,
+): Promise<{ read: EditorDocument; check: MarkdownCheck }> {
+  const read = await fromMarkdown(markdown, page);
+  return { read, check: await checkRead(markdown, page, () => read) };
+}
+
+async function checkRead(
+  markdown: string,
+  page: PageParser,
+  read: () => EditorDocument | Promise<EditorDocument>,
+): Promise<MarkdownCheck> {
   const frontmatter = readFrontmatter(markdown);
   if (frontmatter.kind === "lost") return { editable: false, reason: frontmatter.problem };
-  const first = await fromMarkdown(markdown, page);
+  const first = await read();
   if (first.lossy) return { editable: false };
   const written = await toMarkdown(first.doc, first);
+  // The same text reads the same.
+  if (written === markdown) return { editable: true, markdown };
   const again = await fromMarkdown(written, page);
   if (again.lossy || !equal(first.doc, again.doc) || !equal(first.frontmatter, again.frontmatter))
     return { editable: false };

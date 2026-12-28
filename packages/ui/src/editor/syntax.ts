@@ -108,10 +108,78 @@ const shorthands = defineComarkPlugin(() => ({
   markdownItPost: (state) => markShorthands(state.tokens as Token[]),
 }));
 
+/** The prop on a list item whose first paragraph a page shows without its `<p>`. */
+export const TIGHT = "data-comark-editor-tight";
+
+// The blocks a tight item can hold after its text, as Comark's tree builder has them.
+const tightBlocks = new Set([
+  "bullet_list_open",
+  "ordered_list_open",
+  "fence",
+  "code_block",
+  "blockquote_open",
+  "table_open",
+]);
+
+/**
+ * Whether the item that opens at `at` is in a tight list, by the rule Comark's tree builder unwraps its paragraph
+ * with. One answer holds for the whole list, so `known` keeps it for the other items.
+ */
+function isTight(tokens: Token[], at: number, known: Map<Token, boolean>) {
+  const item = tokens[at]!;
+  const cached = known.get(item);
+  if (cached !== undefined) return cached;
+  let list = at - 1;
+  while (list > 0 && (tokens[list]!.level !== item.level - 1 || tokens[list]!.nesting !== 1))
+    list--;
+  const { level } = tokens[list]!;
+  const items: Token[] = [];
+  let tight = true;
+  let first = false;
+  let attributed = false;
+  for (let index = list + 1; index < tokens.length; index++) {
+    const token = tokens[index]!;
+    if (token.level <= level) break;
+    if (token.level === level + 1 && token.type === "list_item_open") {
+      items.push(token);
+      first = true;
+      attributed = false;
+    } else if (token.level === level + 2 && token.nesting !== -1) {
+      if (token.type === "paragraph_open") {
+        if (!first || !token.hidden) tight = false;
+        attributed = Boolean(token.attrs?.length);
+      } else if (!tightBlocks.has(token.type) || attributed) tight = false;
+      first = false;
+    }
+  }
+  for (const entry of items) known.set(entry, tight);
+  return tight;
+}
+
+const tightItems = defineComarkPlugin(() => ({
+  name: "editor-tight-items",
+  markdownItPost(state) {
+    // SAFETY: as for the shorthands.
+    const tokens = state.tokens as Token[];
+    const known = new Map<Token, boolean>();
+    for (const [at, token] of tokens.entries()) {
+      const next = tokens[at + 1];
+      if (
+        token.type === "list_item_open" &&
+        next?.type === "paragraph_open" &&
+        next.hidden &&
+        isTight(tokens, at, known)
+      )
+        token.attrSet(TIGHT, "");
+    }
+  },
+}));
+
 /**
  * The syntax the codec reads beyond Comark's own: CriticMarkup, definition lists, footnotes, and emphasis next to CJK
  * punctuation. Each would otherwise reach the tree as text, or not at all, and be written back escaped or dropped.
- * It also marks the components written `:name` alone on their line, so they're written back that way.
+ * It also marks the components written `:name` alone on their line, so they're written back that way, and
+ * the list items a page shows without a paragraph.
  */
 export const syntax = [
   noAlert(),
@@ -122,5 +190,6 @@ export const syntax = [
   footnoteMarkers(),
   linkDefinitions(),
   shorthands(),
+  tightItems(),
   blockStarts(),
 ];

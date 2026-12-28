@@ -13,6 +13,21 @@ export function own(node: ElementNode, handler: NodeHandler): ElementNode {
   return node;
 }
 
+/** Marks `node` to be written as it would be anyway, and passes on the text. */
+export function record(node: ElementNode, written: (text: string) => void): ElementNode {
+  const handler = handlers.get(node);
+  return own(node, async (_, state, parent) => {
+    if (handler) handlers.set(node, handler);
+    else handlers.delete(node);
+    const text = await state.one(node, state, parent);
+    written(text);
+    return text;
+  });
+}
+
+/** A node written as `text`. */
+export const verbatim = (text: string): ElementNode => own(["verbatim", {}], () => text);
+
 export const writeOptions: RenderMarkdownOptions = {
   headingIds: false,
   // Authors write a component's props on its line; past three, Comark moves them into a YAML block.
