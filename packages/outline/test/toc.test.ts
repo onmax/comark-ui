@@ -114,7 +114,7 @@ describe("comark-outline", () => {
       expect(html.split(railScript)).toHaveLength(2);
       expect(html.match(/<style data-comark-outline>/g)).toHaveLength(1);
       // A function that calls itself, so the script runs where the page inlines it.
-      expect(railScript).toMatch(/^\(function\b[^(]*\(\) \{[\s\S]*\}\)\(\)$/);
+      expect(railScript).toMatch(/^\(function\b[^(]*\(\) \{[\s\S]*\}\)\(\)\/\*comark:\d+\*\/$/);
     });
 
     it("fades out over a wide block it has no column beside, at once under reduced motion", async () => {
