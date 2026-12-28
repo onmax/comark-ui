@@ -230,9 +230,11 @@ export function readGraph(source: string): Graph {
     trunk ?? "main",
     trunk ? (index.get(tips.get(trunk) ?? "") ?? order.length - 1) : order.length - 1,
   );
-  const rest = names
-    .filter((name) => name !== trunk)
-    .map((name) => ({ name, start: index.get(tips.get(name) ?? "") ?? 0, length: 0 }));
+  const rest: { name: string; start: number; length: number }[] = [];
+  for (const name of names) {
+    if (name === trunk) continue;
+    rest.push({ name, start: index.get(tips.get(name) ?? "") ?? 0, length: 0 });
+  }
   // How many commits a walk from each row would claim now, kept for the other walks that reach it: 0 for a row a lane
   // owns or no walk has reached, -1 while a walk is on it.
   const lengths = new Int32Array(order.length);
