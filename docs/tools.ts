@@ -12,7 +12,7 @@ import { parse } from "yaml";
 import { build } from "vite";
 import { css as criticCss } from "../packages/critic/src/index.ts";
 import { withBuilds } from "./builds.ts";
-import { highlighted, sitePlugins, withoutFor } from "./example-plugins.ts";
+import { pluginsByGroup, sitePlugins } from "./example-plugins.ts";
 import { loadExamples, thirdParty } from "./examples.ts";
 import { components } from "./plugins.ts";
 import { propsOf } from "./props.ts";
@@ -85,18 +85,20 @@ const stillOf = (html: string, styles: Set<string>) =>
 // The presets' stills, with a gray box for each player, so the column loads nothing but the pages' own images. The
 // playground draws each one over its preset's name and scales it to its card.
 const stillStyles = new Set<string>();
-const stills = new Map(
-  await Promise.all(
-    presets.map(async (preset) => {
-      const document = await parseMarkdown(preset.source, { plugins: sitePlugins() });
-      const html = (await renderHtmlFromDocument(document, { components })).replace(
-        /<iframe\b[^>]*><\/iframe>|<(video|audio) class="cm"[^>]*>.*?<\/\1>|<span class="cm cm-(?:audio|video)"[^>]*>.*?<\/button><\/span><\/span>/g,
-        `<span class="preset-player">${lucideSvg("tv-minimal-play", 128)}</span>`,
-      );
-      return [preset.id, stillOf(html, stillStyles)] as const;
-    }),
-  ),
+// Comark caches a parser per list of plugins, so the examples share theirs.
+const stillPlugins = sitePlugins();
+const galleryPlugins = pluginsByGroup(() => withBuilds(sitePlugins()));
+const rendered = await Promise.all(
+  presets.map(async (preset) => {
+    const document = await parseMarkdown(preset.source, { plugins: stillPlugins });
+    const html = (await renderHtmlFromDocument(document, { components })).replace(
+      /<iframe\b[^>]*><\/iframe>|<(video|audio) class="cm"[^>]*>.*?<\/\1>|<span class="cm cm-(?:audio|video)"[^>]*>.*?<\/button><\/span><\/span>/g,
+      `<span class="preset-player">${lucideSvg("tv-minimal-play", 128)}</span>`,
+    );
+    return [preset.id, html] as const;
+  }),
 );
+const stills = new Map(rendered.map(([id, html]) => [id, stillOf(html, stillStyles)]));
 writeFileSync(
   new URL("play/presets.json", out),
   JSON.stringify({
@@ -117,11 +119,7 @@ writeFileSync(
 await Promise.all(
   examples.map(async (example) => {
     const document = await parseMarkdown(example.source, {
-      plugins: highlighted(
-        withBuilds(sitePlugins()).filter(
-          (plugin) => !withoutFor(example.group).includes(plugin.name),
-        ),
-      ),
+      plugins: galleryPlugins(example.group),
     });
     if (document.meta.issues.length)
       throw new Error(`Example "${example.id}":\n${document.meta.issues.join("\n")}`);
