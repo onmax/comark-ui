@@ -483,6 +483,18 @@ describe("comark-comments", () => {
       expect(await render(table)).not.toContain("cr-card");
     });
 
+    it("suggests the closest id, the first of two as close, and none past two edits", async () => {
+      const hint = async (ids: string[], target: string) => {
+        const threads = ids.map((id) => `:comment[a]{#${id} note="1"}`).join(" ");
+        const { issues } = await parse(`${threads}\n\n:comment{reply="${target}" note="r"}`);
+        return /Did you mean `reply="(.*?)"`/.exec(issues.join())?.[1];
+      };
+      expect(await hint(["cache-a", "cache-b"], "cache-c")).toBe("cache-a");
+      expect(await hint(["cachexy", "Cache"], "cache")).toBe("Cache");
+      expect(await hint(["cache"], "cacheab")).toBe("cache");
+      expect(await hint(["cache", "xyche", "a"], "cacheabc")).toBeUndefined();
+    });
+
     it("appends to the issues other plugins reported", async () => {
       const tree = await parseMarkdown("A :suggestion[]", {
         plugins: [

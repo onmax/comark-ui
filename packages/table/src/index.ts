@@ -82,31 +82,39 @@ const cellText = (cell: string) => TONED.exec(cell)?.[1] ?? cell;
 function delimited(source: string, separator: string): string[][] | undefined {
   const rows: string[][] = [];
   let row: string[] = [];
+  // The cell so far is `cell`, what its quotes held, then the source from `start`.
   let cell = "";
+  let start = 0;
   let quoted = false;
   for (let index = 0; index < source.length; index++) {
     const char = source[index];
     if (quoted) {
-      if (char !== '"') cell += char;
-      else if (source[index + 1] === '"') {
+      const quote = source.indexOf('"', index);
+      if (quote === -1) return undefined;
+      cell += source.slice(index, quote);
+      index = quote;
+      if (source[quote + 1] === '"') {
         cell += '"';
         index++;
-      } else quoted = false;
-    } else if (char === '"' && !cell.trim()) {
+      } else {
+        quoted = false;
+        start = quote + 1;
+      }
+    } else if (char === '"' && !(cell + source.slice(start, index)).trim()) {
       quoted = true;
       cell = "";
-    } else if (char === separator) {
-      row.push(cell.trim());
+    } else if (char === separator || char === "\n") {
+      row.push((cell + source.slice(start, index)).trim());
       cell = "";
-    } else if (char === "\n") {
-      row.push(cell.trim());
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else if (char !== "\r") cell += char;
+      start = index + 1;
+      if (char === "\n") {
+        rows.push(row);
+        row = [];
+      }
+    }
   }
   if (quoted) return undefined;
-  row.push(cell.trim());
+  row.push((cell + source.slice(start)).trim());
   rows.push(row);
   return rows.filter((cells) => cells.some(Boolean));
 }
@@ -222,7 +230,7 @@ function build(
       ]),
     ],
   ];
-  color(table, name, issues);
+  if (rows.some((row) => row.some((cell) => TONED.test(cell)))) color(table, name, issues);
   if (sort) sortable(table);
   return table;
 }

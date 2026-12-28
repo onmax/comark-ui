@@ -15,6 +15,21 @@ test("sortable headers keep a visible keyboard focus ring", async ({ page }) => 
   await expect(bird).not.toHaveCSS("box-shadow", "none");
 });
 
+test("a sorted column keeps equal rows in order and mixes numbers, units, and words", async ({
+  page,
+}) => {
+  const cells = ["9 ms", "step 10", '"1,204"', "Step 9", "-3", "9 kB", ".5"];
+  const csv = cells.map((cell, index) => `${cell},${index}`).join("\n");
+  const source = `::table{sort}\n\`\`\`csv\nSize,At\n${csv}\n\`\`\`\n::`;
+  await page.setContent(await createHtmlRenderer({ plugins: [table()], components })(source));
+  const order = async () => {
+    await page.locator(".ctb-sort").first().click();
+    return (await page.locator("tbody td:last-child").allTextContents()).map(Number);
+  };
+  expect(await order()).toEqual([4, 6, 0, 5, 2, 3, 1]);
+  expect(await order()).toEqual([1, 3, 2, 0, 5, 6, 4]);
+});
+
 test("a table sorts by a header, numbers as numbers, and copies as a table, Markdown, and CSV", async ({
   page,
   context,

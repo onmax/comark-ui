@@ -453,6 +453,33 @@ async function build(
   ]);
 }
 
+// Comark reuses a parser for the same markdown-it functions, so every call of the plugin shares this one.
+function keepSource(md: MarkdownExit) {
+  md.core.ruler.after("block", "comark_files_source", ({ tokens }) => {
+    let level: number | undefined;
+    for (const token of tokens) {
+      if (level === undefined) {
+        if (token.type === "mdc_block_open" && token.tag === "files") level = token.level;
+        continue;
+      }
+      if (token.level <= level) {
+        level = undefined;
+        continue;
+      }
+      if (token.type !== "fence" || token.level !== level + 1) continue;
+      // Comark builds both token types into a `pre`. Hide the language from document fence converters,
+      // while letting Comark read the filename, highlighted lines and meta as usual.
+      token.type = "fenced_code_block";
+      const info = token.info.trim();
+      const language = FENCE_LANGUAGE.exec(info)?.[0];
+      if (language) {
+        token.attrSet(SOURCE_LANGUAGE, language);
+        token.info = info.slice(language.length);
+      }
+    }
+  });
+}
+
 /**
  * Turns `::files` around code blocks titled with their paths into a file browser: the tree of the paths beside the
  * selected file. A Markdown file shows as prose, parsed with the page's own plugins, with its source one click away; any
@@ -470,33 +497,7 @@ export default defineComarkPlugin<FilesOptions, FilesMeta>((options = {}) => {
     : {};
   return {
     name: "comark-files",
-    markdownItPlugins: [
-      (md: MarkdownExit) => {
-        md.core.ruler.after("block", "comark_files_source", ({ tokens }) => {
-          let level: number | undefined;
-          for (const token of tokens) {
-            if (level === undefined) {
-              if (token.type === "mdc_block_open" && token.tag === "files") level = token.level;
-              continue;
-            }
-            if (token.level <= level) {
-              level = undefined;
-              continue;
-            }
-            if (token.type !== "fence" || token.level !== level + 1) continue;
-            // Comark builds both token types into a `pre`. Hide the language from document fence converters,
-            // while letting Comark read the filename, highlighted lines and meta as usual.
-            token.type = "fenced_code_block";
-            const info = token.info.trim();
-            const language = FENCE_LANGUAGE.exec(info)?.[0];
-            if (language) {
-              token.attrSet(SOURCE_LANGUAGE, language);
-              token.info = info.slice(language.length);
-            }
-          }
-        });
-      },
-    ],
+    markdownItPlugins: [keepSource],
     async post(state) {
       const blocks: ElementNode[] = [];
       walk(state.tree.nodes, (node) => {

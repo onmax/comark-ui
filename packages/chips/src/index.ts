@@ -125,7 +125,9 @@ function named(avatar: string): Account | undefined {
   if (provider && login) return { provider: provider.toLowerCase(), login };
 }
 
-function mentions(value: string, found: Map<ElementNode, string>): Node[] {
+// The nodes that take the text's place, or nothing when it mentions nobody.
+function mentions(value: string, found: Map<ElementNode, string>): Node[] | undefined {
+  if (!value.includes("@")) return undefined;
   const nodes: Node[] = [];
   let last = 0;
   for (const match of value.matchAll(MENTION)) {
@@ -136,7 +138,7 @@ function mentions(value: string, found: Map<ElementNode, string>): Node[] {
     nodes.push(chip);
     last = match.index + whole.length;
   }
-  if (!last) return [value];
+  if (!last) return undefined;
   if (last < value.length) nodes.push(value.slice(last));
   return nodes;
 }
@@ -155,7 +157,8 @@ function collect(nodes: Node[], start: number, found: Map<ElementNode, string>) 
   for (let index = nodes.length - 1; index >= start; index--) {
     const node = nodes[index];
     if (!Array.isArray(node)) {
-      nodes.splice(index, 1, ...mentions(node, found));
+      const linked = mentions(node, found);
+      if (linked) nodes.splice(index, 1, ...linked);
       continue;
     }
     if (!isElement(node)) continue;

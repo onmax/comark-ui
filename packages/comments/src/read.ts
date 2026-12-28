@@ -109,16 +109,26 @@ function fitsPen(value: string) {
   return true;
 }
 
-function distance(a: string, b: string) {
-  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+const row: number[] = [];
+/** How many edits turn `a` into `b`, or `max + 1` when it takes more than `max`. */
+function distance(a: string, b: string, max: number) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  for (let j = 0; j <= max; j++) row[j] = j;
+  // A cell more than `max` columns off the diagonal costs more than `max`, so only the ones around it are filled in.
   for (let i = 1; i <= a.length; i++) {
-    let previous = row[0]!;
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
+    const from = Math.max(1, i - max);
+    const to = Math.min(b.length, i + max);
+    // The row above stopped one column short of this one's last.
+    row[i + max] = max + 1;
+    let previous = row[from - 1]!;
+    let least = (row[from - 1] = from === 1 ? i : max + 1);
+    for (let j = from; j <= to; j++) {
       const current = row[j]!;
-      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row[j] = Math.min(current + 1, row[j - 1]! + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+      least = Math.min(least, row[j]!);
       previous = current;
     }
+    if (least > max) return max + 1;
   }
   return row[b.length]!;
 }
@@ -388,6 +398,8 @@ export function transform(nodes: Node[], settings: Settings): Issue[] {
     if (note && !thread.plain) thread.entries.push(entry(by, note, settings));
   }
 
+  // Every id is known by now, so the first reply to an unknown one lowercases them for the rest.
+  let lowered: [id: string, lower: string][] | undefined;
   for (const { node, raw, text: written } of found.replies) {
     const attrs = node[1];
     const target = text(attrs.reply);
@@ -405,9 +417,11 @@ export function transform(nodes: Node[], settings: Settings): Issue[] {
         (pending(raw, "reply") || found.threads.some((item) => pending(item.raw, "id")))
       )
         continue;
+      lowered ??= [...ids.keys()].map((id) => [id, id.toLowerCase()]);
+      const wanted = target.toLowerCase();
       let near: { id: string; far: number } | undefined;
-      for (const id of ids.keys()) {
-        const far = distance(id.toLowerCase(), target.toLowerCase());
+      for (const [id, lower] of lowered) {
+        const far = distance(lower, wanted, 2);
         if (far <= 2 && (!near || far < near.far)) near = { id, far };
       }
       issues.push({
