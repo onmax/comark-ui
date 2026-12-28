@@ -73,4 +73,20 @@ describe("comark-mark", () => {
     ]);
     expect(await render("**bold ==mark")).toBe("<p><strong>bold ==mark</strong></p>");
   });
+
+  it("moves the lone = of an odd run after the closing tags, past no other plugin's span", async () => {
+    expect(await render("==a=====")).toBe("<p><mark>a</mark>===</p>");
+    expect(await render("==a=== b")).toBe("<p><mark>a</mark>= b</p>");
+    expect(await render("====a===== b")).toBe("<p><mark><mark>a</mark></mark>= b</p>");
+  });
+
+  it("reads superscripts after a long run of unclosed carets", async () => {
+    const started = performance.now();
+    const { nodes } = await parseMarkdown(`${"^ a ".repeat(20_000)}x^2^`, { plugins: [mark()] });
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(nodes[0]?.at(-1)).toEqual(["sup", {}, "2"]);
+    expect(await render("x^a `b c` d^ y^a\\ b^")).toBe(
+      "<p>x^a <code>b c</code> d^ y<sup>a b</sup></p>",
+    );
+  });
 });

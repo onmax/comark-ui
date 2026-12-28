@@ -2,6 +2,7 @@ import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import colors, { components } from "../src/html.ts";
+import { isColor } from "../src/index.ts";
 
 const render = createHtmlRenderer({ plugins: [colors()], components });
 const issues = async (markdown: string) =>
@@ -132,5 +133,17 @@ describe("comark-colors", () => {
       "An earlier issue.",
       "`::palette` 1 needs a list of `name: color` lines, such as `- Primary: #3b82f6`.",
     ]);
+  });
+
+  it("reads an unclosed comment in linear time", async () => {
+    // The old pattern doubled its time with each line break or so: 32 of them took 100 ms, and 40 hung the parse.
+    for (const breaks of [34, 40, 50_000]) {
+      const started = performance.now();
+      expect(isColor(`rgb(/*${"\n".repeat(breaks)}`)).toBe(false);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+    for (const value of ["rgb(/***/1 2 3)", "rgb(/* a * b / c\n */1 2 3)"])
+      expect(isColor(value), value).toBe(true);
+    expect(isColor('rgb(/* " */1 2 3)')).toBe(false);
   });
 });

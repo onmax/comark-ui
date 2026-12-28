@@ -7,7 +7,6 @@ import {
   type StateInline,
   type Token,
 } from "../../../shared/markdown-it.ts";
-import { markupToNodes } from "./markup.ts";
 import { type MathOutput, typesetter } from "./typeset.ts";
 import { isElement } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
@@ -68,11 +67,22 @@ const DELIMITERS: Delimiter[] = [
   { open: "$", close: "$", display: false, multiline: false },
 ];
 
+// The last search per delimiter that found no close: any other that starts inside it fails too. Without this, a line of
+// unclosed delimiters is read to its end once per delimiter.
+type Unclosed = { from: number; stop: number; max: number };
+const unclosed = new WeakMap<StateInline, Map<Delimiter, Unclosed>>();
+
 /** Where `close` ends the formula that starts at `from`, or -1. A backtick ends the search, so code spans win. */
-function closing(src: string, from: number, max: number, { close, multiline }: Delimiter) {
-  for (let pos = from; pos < max; pos++) {
+function closing(state: StateInline, from: number, delimiter: Delimiter) {
+  const { src, posMax: max } = state;
+  const { close, multiline } = delimiter;
+  let failed = unclosed.get(state);
+  const last = failed?.get(delimiter);
+  if (last && from >= last.from && from <= last.stop && max <= last.max) return -1;
+  let pos = from;
+  for (; pos < max; pos++) {
     const code = src.charCodeAt(pos);
-    if (code === BACKTICK || (code === NEWLINE && !multiline)) return -1;
+    if (code === BACKTICK || (code === NEWLINE && !multiline)) break;
     if (src.startsWith(close, pos)) {
       // A lone `$` closes after a non-space and before a non-digit, as in Pandoc, so `$5 and $10` stay prices.
       if (close !== "$") return pos;
@@ -80,11 +90,13 @@ function closing(src: string, from: number, max: number, { close, multiline }: D
     }
     if (code === BACKSLASH) pos++;
   }
+  if (!failed) unclosed.set(state, (failed = new Map()));
+  failed.set(delimiter, { from, stop: pos, max });
   return -1;
 }
 
 function inline(state: StateInline, silent: boolean) {
-  const { src, pos: start, posMax: max } = state;
+  const { src, pos: start } = state;
   const first = src.charCodeAt(start);
   if (first !== DOLLAR && first !== BACKSLASH) return false;
   const delimiter = DELIMITERS.find(({ open }) => src.startsWith(open, start));
@@ -92,7 +104,7 @@ function inline(state: StateInline, silent: boolean) {
   const from = start + delimiter.open.length;
   if (delimiter.open === "$" && (isSpace(src.charCodeAt(from)) || isDigit(src.charCodeAt(from))))
     return false;
-  const end = closing(src, from, max, delimiter);
+  const end = closing(state, from, delimiter);
   if (end < 0) return false;
   const tex = src.slice(from, end).trim();
   if (!tex) return false;
@@ -107,6 +119,13 @@ function inline(state: StateInline, silent: boolean) {
   return true;
 }
 
+// The lines a `\[` block read without finding its close. A paragraph tries the rule on each of its lines, and one that
+// starts inside these reaches the same end.
+const unclosedLines = new WeakMap<
+  StateBlock,
+  { from: number; stop: number; endLine: number; indent: number }
+>();
+
 /** `$$` or `\[` at the start of a line, closed at the end of that line or a later one before a blank line. */
 function block(state: StateBlock, startLine: number, endLine: number, silent: boolean) {
   const indent = (line: number) => state.sCount[line] ?? 0;
@@ -117,21 +136,35 @@ function block(state: StateBlock, startLine: number, endLine: number, silent: bo
   const delimiter = DELIMITERS.find(({ open, display }) => display && head.startsWith(open));
   if (!delimiter) return false;
   const { open, close } = delimiter;
+  const last = open === "\\[" ? unclosedLines.get(state) : undefined;
+  if (
+    last &&
+    startLine > last.from &&
+    startLine < last.stop &&
+    endLine === last.endLine &&
+    state.blkIndent === last.indent
+  )
+    return false;
   const lines: string[] = [];
   let line = startLine;
   let text = head.slice(open.length);
+  const fail = () => {
+    if (open === "\\[")
+      unclosedLines.set(state, { from: startLine, stop: line, endLine, indent: state.blkIndent });
+    return false;
+  };
   for (;;) {
     const at = text.indexOf(close);
     if (at >= 0) {
-      if (text.slice(at + close.length).trim()) return false;
+      if (text.slice(at + close.length).trim()) return fail();
       lines.push(text.slice(0, at));
       break;
     }
     lines.push(text);
     line++;
-    if (line >= endLine) return false;
+    if (line >= endLine) return fail();
     text = lineAt(line);
-    if (!text.trim() || indent(line) < state.blkIndent) return false;
+    if (!text.trim() || indent(line) < state.blkIndent) return fail();
   }
   const tex = lines.join("\n").trim();
   if (!tex || (open === "\\[" && isEscapedText(tex))) return false;
@@ -158,7 +191,7 @@ const markdownIt = (md: MarkdownExit) => {
 let nextParse = 0;
 const generated = new WeakMap<
   object,
-  { tag: string; formulas: { tex: string; display: boolean }[] }
+  { tag?: string; formulas: { tex: string; display: boolean }[] }
 >();
 
 const MAX_QUOTED = 60;
@@ -179,6 +212,25 @@ export default defineComarkPlugin<MathOptions | undefined, MathMeta>((options = 
     name: "math",
     markdownItPlugins: [markdownIt],
     markdownItPost(state) {
+      const found: Token[] = [];
+      const formulas: { tex: string; display: boolean }[] = [];
+      const visit = (tokens: Token[]) => {
+        for (const token of tokens) {
+          if (token.children) visit(token.children);
+          const fence = token.type === "fence" && token.info.trim().split(/\s/)[0] === "math";
+          if (!fence && token.type !== "math_inline" && token.type !== "math_block") continue;
+          found.push(token);
+          formulas.push({
+            tex: token.content.trim(),
+            display: fence || token.type === "math_block",
+          });
+        }
+      };
+      visit(state.tokens);
+      if (!found.length) {
+        generated.set(state, { formulas });
+        return;
+      }
       // Inspect nested tokens too: authored components can use any internal-looking name.
       const authoredTags = new Set<string>();
       const collectTags = (tokens: Token[]) => {
@@ -192,24 +244,12 @@ export default defineComarkPlugin<MathOptions | undefined, MathMeta>((options = 
       do {
         tag = `comark-mathml-${nextParse++}`;
       } while (authoredTags.has(tag));
-      const formulas: { tex: string; display: boolean }[] = [];
-      const visit = (tokens: Token[]) => {
-        for (const token of tokens) {
-          if (token.children) visit(token.children);
-          const fence = token.type === "fence" && token.info.trim().split(/\s/)[0] === "math";
-          if (!fence && token.type !== "math_inline" && token.type !== "math_block") continue;
-          const index =
-            formulas.push({
-              tex: token.content.trim(),
-              display: fence || token.type === "math_block",
-            }) - 1;
-          // This single-node token preserves our tag and attributes through Comark's tree builder.
-          token.type = "mdc_block_shorthand";
-          token.tag = tag;
-          token.attrs = [["index", String(index)]];
-        }
-      };
-      visit(state.tokens);
+      for (const [index, token] of found.entries()) {
+        // This single-node token preserves our tag and attributes through Comark's tree builder.
+        token.type = "mdc_block_shorthand";
+        token.tag = tag;
+        token.attrs = [["index", String(index)]];
+      }
       generated.set(state, { tag, formulas });
     },
     async post(state) {
@@ -257,8 +297,8 @@ export default defineComarkPlugin<MathOptions | undefined, MathMeta>((options = 
       for (const { list, index, tex, display } of found) {
         const result = typeset(tex, display);
         const attrs: FormulaAttributes = display ? { tex, display } : { tex };
-        if ("html" in result) {
-          list[index] = ["formula", { ...attrs, typeset: true }, ...markupToNodes(result.html)];
+        if ("nodes" in result) {
+          list[index] = ["formula", { ...attrs, typeset: true }, ...result.nodes];
           continue;
         }
         issues.push({

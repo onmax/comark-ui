@@ -149,4 +149,28 @@ describe("comark-critic", () => {
     ]);
     expect(done.meta.issues ?? []).toEqual([]);
   });
+
+  it("closes a mark after an unclosed <, and inside a link or an emphasis another search skipped", async () => {
+    expect(await render("{++a < b++} {--c < d--}")).toBe(
+      '<p><ins class="ccm-ins">a &lt; b</ins> <del class="ccm-del">c &lt; d</del></p>',
+    );
+    expect(await render("{++ [a {--b--}](u) c")).toBe(
+      '<p>{++ <a href="u">a <del class="ccm-del">b</del></a> c</p>',
+    );
+    expect(await render("{++ *a {--b--}* c")).toBe(
+      '<p>{++ <em>a <del class="ccm-del">b</del></em> c</p>',
+    );
+  });
+
+  it("reads a long run of unclosed marks and brackets once, not once per mark", async () => {
+    for (const markdown of [
+      "{++ ".repeat(20_000),
+      `{++ ${"< ".repeat(30_000)}`,
+      `{++ ${"[ ".repeat(30_000)}`,
+    ]) {
+      const started = performance.now();
+      expect((await issues(markdown))?.[0]).toContain("has no closing `++}`");
+      expect(performance.now() - started, markdown.slice(0, 6)).toBeLessThan(3000);
+    }
+  });
 });

@@ -24,7 +24,8 @@ const PERCENT = String.raw`${NUMBER}%`;
 const ANGLE = String.raw`${NUMBER}(?:deg|grad|rad|turn)`;
 const NONE = String.raw`none`;
 // CSS comments are whitespace, but quotes stay excluded so a comment cannot break the style attribute.
-const CSS_WS = String.raw`(?:[ \t\r\n\f]|/\*(?:[^"'<>]|\r?\n)*?\*/)`;
+// No two alternatives match the same character: an overlap makes an unclosed comment take exponential time.
+const CSS_WS = String.raw`(?:[ \t\r\n\f]|/\*(?:[^"'<>*]|\*(?!/))*\*/)`;
 const ALPHA = String.raw`(?:${NUMBER}|${PERCENT}|${NONE})`;
 const RGB_CHANNEL = String.raw`(?:${NUMBER}|${PERCENT}|${NONE})`;
 const HSL_HUE = String.raw`(?:${NUMBER}|${ANGLE}|${NONE})`;

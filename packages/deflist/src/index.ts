@@ -34,12 +34,16 @@ const close = (state: StateBlock, tag: string) => state.push(`${BLOCK}_close`, t
 function unwrapTight(state: StateBlock, from: number) {
   const level = state.level + 2;
   const { tokens } = state;
-  for (let index = tokens.length - 3; index > from; index--) {
-    const token = tokens[index];
-    if (token?.level !== level || token.type !== "paragraph_open") continue;
-    tokens.splice(index + 2, 1);
-    tokens.splice(index, 1);
+  // Moves the kept tokens down in one pass: a `splice` per paragraph would move the rest of the list each time.
+  let write = from;
+  let paragraphClose = -1;
+  for (let read = from; read < tokens.length; read++) {
+    const token = tokens[read]!;
+    if (read === paragraphClose) continue;
+    if (token.level === level && token.type === "paragraph_open") paragraphClose = read + 2;
+    else tokens[write++] = token;
   }
+  tokens.length = write;
 }
 
 function deflist(state: StateBlock, startLine: number, endLine: number, silent: boolean) {
