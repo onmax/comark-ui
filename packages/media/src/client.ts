@@ -498,10 +498,19 @@ export function start(css: string): () => void {
   );
 
   sync();
+  // Components that mount together, and the players they add, share one scan of the page.
   let syncQueued = false;
+  const queueSync = () => {
+    if (syncQueued) return;
+    syncQueued = true;
+    queueMicrotask(() => {
+      syncQueued = false;
+      if (!signal.aborted) sync();
+    });
+  };
   const observer = new MutationObserver((records) => {
     if (
-      !records.some(
+      records.some(
         (record) =>
           (record.type === "attributes" &&
             record.target instanceof HTMLVideoElement &&
@@ -511,15 +520,9 @@ export function start(css: string): () => void {
               ? node.matches(players) || node.querySelector(players)
               : node instanceof DocumentFragment && node.querySelector(players),
           ),
-      ) ||
-      syncQueued
+      )
     )
-      return;
-    syncQueued = true;
-    queueMicrotask(() => {
-      syncQueued = false;
-      if (!signal.aborted) sync();
-    });
+      queueSync();
   });
   observer.observe(document, {
     childList: true,
@@ -530,7 +533,7 @@ export function start(css: string): () => void {
 
   const state = {
     users: 1,
-    sync,
+    sync: queueSync,
     stop: () => {
       if (--state.users > 0) return;
       listeners.abort();
