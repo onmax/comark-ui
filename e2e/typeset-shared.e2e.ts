@@ -97,6 +97,11 @@ const looks = (page: Page) =>
     }),
   );
 
+const hydrateEntry = (framework: Framework) =>
+  fileURLToPath(
+    new URL(`../packages/ui/test/typeset-frameworks/hydrate/${framework}.ts`, import.meta.url),
+  );
+
 // A server render of three documents in the page, then the framework hydrating it. `read` is taken before and after.
 async function hydrate<T>(
   page: Page,
@@ -104,9 +109,7 @@ async function hydrate<T>(
   css = "",
   read: () => Promise<T> = async () => undefined as T,
 ) {
-  const entry = fileURLToPath(
-    new URL(`../packages/ui/test/typeset-frameworks/hydrate/${framework}.ts`, import.meta.url),
-  );
+  const entry = hydrateEntry(framework);
   const html = await serverRender(framework, "", entry);
   await fixture(page, `<div id="host">${html}</div>`, `main{width:600px;margin:auto}${css}`);
   await expect(page.locator("h1")).toHaveCount(3);
@@ -270,6 +273,87 @@ for (const framework of frameworks) {
       const { before, after, errors } = await hydrate(page, framework, css, read);
       expect(after).toEqual(before);
       expect(before).toHaveLength(6);
+      expect(errors).toEqual([]);
+    });
+
+    test("a document that mounts once the sheet is shared never has its CSS parsed", async ({
+      page,
+    }) => {
+      const errors = await open(page, framework, [document_(0), document_(1)]);
+      await expect.poll(async () => (await sheets(page)).adopted).toBe(1);
+      const before = await looks(page);
+      // Every framework writes a style's text through `innerHTML`, on the style or on the template it's cloned from.
+      const writes = await page.evaluate(async (document_) => {
+        const inner = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")!;
+        let count = 0;
+        Object.defineProperty(Element.prototype, "innerHTML", {
+          ...inner,
+          // Vue writes a `TrustedHTML`.
+          set(html: string | TrustedHTML) {
+            if (String(html).includes("@scope")) count++;
+            inner.set!.call(this, html);
+          },
+        });
+        const host = document.createElement("div");
+        document.getElementById("host")!.after(host);
+        await (window as unknown as Bundle).fixture.fixture.mount(host, [document_]);
+        while (!host.querySelector("h1")) await new Promise((resolve) => setTimeout(resolve));
+        Object.defineProperty(Element.prototype, "innerHTML", inner);
+        return count;
+      }, document_(2));
+      expect(writes).toBe(0);
+      await expect(page.locator("h1").last()).toHaveCSS("font-size", "28px");
+      expect((await looks(page)).slice(0, before.length)).toEqual(before);
+      expect(await sheets(page)).toMatchObject({ adopted: 1, styles: 3, withCss: kept(framework) });
+      expect(errors).toEqual([]);
+    });
+
+    test("once the sheet is shared, a document in a shadow root or off the page is still styled", async ({
+      page,
+    }) => {
+      await open(page, framework, [document_(0), document_(1)]);
+      await expect.poll(async () => (await sheets(page)).adopted).toBe(1);
+      const sizes = await page.evaluate(async (document_) => {
+        const { fixture } = (window as unknown as Bundle).fixture;
+        const shadow = document.createElement("div");
+        const inner = document.createElement("div");
+        shadow.attachShadow({ mode: "open" }).append(inner);
+        document.body.append(shadow);
+        await fixture.mount(inner, [document_]);
+        const later = document.createElement("div");
+        await fixture.mount(later, [document_]);
+        while (!inner.querySelector("h1") || !later.querySelector("h1"))
+          await new Promise((resolve) => setTimeout(resolve));
+        document.body.append(later);
+        return [inner, later].map((host) => getComputedStyle(host.querySelector("h1")!).fontSize);
+      }, document_(2));
+      expect(sizes).toEqual(["28px", "28px"]);
+    });
+
+    test("a server render that hydrates after the sheet is shared has no mismatch", async ({
+      page,
+    }) => {
+      const { errors } = await hydrate(page, framework);
+      const html = await serverRender(framework, "", hydrateEntry(framework));
+      await page.evaluate(async (html) => {
+        const late = document.createElement("div");
+        late.id = "late";
+        late.innerHTML = html;
+        document.body.append(late);
+        await (window as unknown as Bundle).fixture.hydrate(late);
+      }, html);
+      await expect(page.locator("#late h1")).toHaveCount(3);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              [...document.querySelectorAll("#late style")].filter((style) => style.textContent)
+                .length,
+          ),
+        )
+        .toBe(0);
+      for (const heading of await page.locator("#late h1").all())
+        await expect(heading).toHaveCSS("font-size", "28px");
       expect(errors).toEqual([]);
     });
 

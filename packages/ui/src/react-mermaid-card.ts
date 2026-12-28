@@ -6,8 +6,10 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useMemo,
+  useRef,
 } from "react";
-import { addMermaidStyles, mermaidBar, startMermaid } from "./client.ts";
+import { mermaidBar, mermaidOptions, startMermaid } from "./client.ts";
 
 export type PeleProps = Parameters<ReturnType<typeof createPeleComponent>>[0];
 
@@ -36,14 +38,24 @@ class Failed extends Component<
  */
 export const createMermaid = (Pele: ComponentType<PeleProps>, onFail?: () => void) =>
   function Mermaid(props: PeleProps) {
-    useEffect(() => startMermaid(), []);
+    const block = useRef<HTMLDivElement>(null);
+    // Pele draws again when its options change identity.
+    const options = useMemo(
+      () => mermaidOptions(props.options, () => block.current),
+      [props.options],
+    );
+    useEffect(() => startMermaid(block.current), []);
     return createElement(
       "div",
-      { className: "cmm", "data-comark-frame": "", "data-source": props.content },
+      { ref: block, className: "cmm", "data-comark-frame": "", "data-source": props.content },
       createElement(
         Failed,
         { fallback: source(props.content), onFail },
-        createElement(Suspense, { fallback: source(props.content) }, createElement(Pele, props)),
+        createElement(
+          Suspense,
+          { fallback: source(props.content) },
+          createElement(Pele, { ...props, options }),
+        ),
       ),
       createElement("div", {
         className: "cmm-bar",
@@ -51,5 +63,3 @@ export const createMermaid = (Pele: ComponentType<PeleProps>, onFail?: () => voi
       }),
     );
   };
-
-export const peleDefaults = { onRender: addMermaidStyles, onError: addMermaidStyles };

@@ -348,7 +348,7 @@ describe("remembering highlighted fences", () => {
     expect(calls).toHaveLength(6);
   });
 
-  it("keeps at most 256 fences and 200,000 characters", async () => {
+  it("keeps at most 256 fences and 500,000 characters", async () => {
     const { calls, options } = stub();
     const run = parse(options);
     const many = Array.from({ length: 300 }, (_, i) => fence("ts", `const a = ${i}`));
@@ -368,7 +368,7 @@ describe("remembering highlighted fences", () => {
     await run(big);
     expect(calls).toHaveLength(302);
     const huge = fence("ts", Array.from({ length: 60000 }, (_, i) => `let v${i};`).join("\n"));
-    expect(huge.length).toBeGreaterThan(200_000);
+    expect(huge.length).toBeGreaterThan(500_000);
     await run(huge);
     await run(huge);
     expect(calls).toHaveLength(304);
@@ -412,5 +412,54 @@ describe("remembering highlighted fences", () => {
     loaded.push("typescript");
     await run(markdown);
     expect(calls).toHaveLength(2);
+  });
+
+  /** A highlighter whose grammars load as they are asked for, as `createLazyHighlighter`'s do. */
+  const loading = (fails: string[] = []) => {
+    const loaded: string[] = [];
+    const { calls, shiki } = stub(loaded);
+    const asked: string[] = [];
+    let waiting = 0;
+    let most = 0;
+    const options: ShikiOptions = {
+      themes,
+      async highlighter(language) {
+        asked.push(language);
+        most = Math.max(most, ++waiting);
+        await new Promise((resolve) => setTimeout(resolve));
+        waiting--;
+        if (fails.includes(language)) throw new Error("no grammar");
+        if (!loaded.includes(language)) loaded.push(language);
+        return shiki;
+      },
+    };
+    return { calls, asked, options, most: () => most };
+  };
+
+  it("loads a document's grammars together before it highlights, so the next parse finds every block", async () => {
+    const { calls, asked, options, most } = loading();
+    const run = parse(options);
+    const languages = ["ts", "python", "rust", "go", "ts", "css"];
+    const markdown = languages.map((name, i) => fence(name, `line ${i}`)).join("\n\n");
+    const first = JSON.stringify((await run(markdown)).nodes);
+    expect(asked).toEqual(["ts", "python", "rust", "go", "css"]);
+    expect(most()).toBe(5);
+    expect(calls).toHaveLength(6);
+    expect(JSON.stringify((await run(markdown)).nodes)).toBe(first);
+    expect(calls).toHaveLength(6);
+  });
+
+  it("colors the other blocks when one grammar fails, and never loads one past the limits", async () => {
+    const failing = loading(["python"]);
+    const mixed = [fence("python", "a"), fence("ts", "b")].join("\n\n");
+    const out = JSON.stringify((await parse(failing.options)(mixed)).nodes);
+    expect(out.match(/"shiki"/g)).toHaveLength(1);
+
+    const limited = loading(["python"]);
+    // The failed block uses no budget, so `ts` still fits and `go` doesn't.
+    const run = parse({ ...limited.options, maxBlocks: 1 });
+    await run([mixed, fence("go", "c")].join("\n\n"));
+    expect(limited.asked).toEqual(["python", "ts"]);
+    expect(limited.calls).toEqual(["b"]);
   });
 });

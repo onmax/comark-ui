@@ -1,4 +1,4 @@
-import { defineComarkPlugin, type Node } from "comark";
+import { defineComarkPlugin, type ElementNode, type Node } from "comark";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { rawText } from "../../../shared/text.ts";
 
@@ -15,30 +15,39 @@ function pixels(value: unknown) {
   return Number.isSafeInteger(size) ? size : 0;
 }
 
-function sizeImages(nodes: Node[]): Node[] {
-  return nodes.map((node) => {
-    if (!isElement(node)) return node;
-    const [tag, attrs] = node;
-    if (tag !== "img") {
-      const children = sizeImages(childrenOf(node));
-      return children.some((child, index) => child !== node[index + 2])
-        ? [tag, attrs, ...children]
-        : node;
+function sizeImage(node: ElementNode): ElementNode {
+  const [tag, attrs] = node;
+  const width = pixels(attrs.width);
+  const height = pixels(attrs.height);
+  const style = rawText(attrs.style);
+  if (!width || !height || (attrs.style !== undefined && attrs.style !== style)) return node;
+  if (style.includes("--_ty-image-w:")) return node;
+  return [
+    tag,
+    {
+      ...attrs,
+      style: `${style ? `${style};` : ""}--_ty-image-w:${width};--_ty-image-h:${height}`,
+    },
+    ...childrenOf(node),
+  ];
+}
+
+/** `nodes` from `start` with their images sized, or `nodes` itself when none is. */
+function sizeImages<T extends Node[] | ElementNode>(nodes: T, start = 0): T {
+  let sized = nodes;
+  for (let index = start; index < nodes.length; index++) {
+    const node = nodes[index];
+    // A fence holds a span for each token Shiki colored and never an image; a raw HTML `pre` can hold one.
+    if (!isElement(node) || (node[0] === "pre" && node[1].$?.html !== 1)) continue;
+    const next = node[0] === "img" ? sizeImage(node) : sizeImages(node, 2);
+    if (next === node) continue;
+    if (sized === nodes) {
+      // SAFETY: slicing without bounds preserves every tuple entry, including the tag and attributes.
+      sized = nodes.slice() as T;
     }
-    const width = pixels(attrs.width);
-    const height = pixels(attrs.height);
-    const style = rawText(attrs.style);
-    if (!width || !height || (attrs.style !== undefined && attrs.style !== style)) return node;
-    if (style.includes("--_ty-image-w:")) return node;
-    return [
-      tag,
-      {
-        ...attrs,
-        style: `${style ? `${style};` : ""}--_ty-image-w:${width};--_ty-image-h:${height}`,
-      },
-      ...childrenOf(node),
-    ];
-  });
+    sized[index] = next;
+  }
+  return sized;
 }
 
 /**

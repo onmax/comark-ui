@@ -6,18 +6,17 @@
 <script>
   import { onMount, untrack } from "svelte";
   import { escapeHtml } from "comark/utils";
-  import { addMermaidStyles, mermaidBar, startMermaid } from "comark-ui/client";
+  import { mermaidBar, mermaidOptions, startMermaid } from "comark-ui/client";
   import { helpers, load } from "comark-ui/pele";
 
   let { content = "", language: _language, class: className = "", options, ...rest } = $props();
   const uid = $props.id();
-  const defaults = { onRender: addMermaidStyles, onError: addMermaidStyles };
 
   // Rendered once. After `mount()` Pele owns the element's children, and `html` stops changing.
   const initial = untrack(() =>
     helpers?.renderDiagram(content, {
       idPrefix: `pele-${uid}`,
-      ...helpers.mergeOptions(defaults, options),
+      ...options,
     }),
   );
   const sourceHtml = (text) => `<pre class="pele-source"><code>${escapeHtml(text)}</code></pre>`;
@@ -31,7 +30,7 @@
   let mounted;
 
   const mountOptions = ({ mergeOptions, toErrorInfo }) =>
-    mergeOptions(defaults, options, {
+    mergeOptions(mermaidOptions(options, () => el.parentElement), {
       onRender(result) {
         type = result.type;
         error = undefined;
@@ -42,7 +41,7 @@
     });
 
   onMount(() => {
-    const stop = startMermaid();
+    const stop = startMermaid(el.parentElement);
     let gone = false;
     load().then(
       (pele) => {
