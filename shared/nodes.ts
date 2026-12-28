@@ -26,6 +26,24 @@ export function walk(nodes: Node[], visit: (node: ElementNode) => Node | false |
   }
 }
 
+/**
+ * Visits every element in `nodes`, in document order, as `walk` does, for a `visit` that returns any number of nodes to
+ * put in the element's place. Those aren't visited.
+ */
+export function replaceEach(nodes: Node[], visit: (node: ElementNode) => Node[] | void, start = 0) {
+  for (let index = start; index < nodes.length; index++) {
+    const node = nodes[index];
+    if (!isElement(node)) continue;
+    const next = visit(node);
+    if (next) {
+      nodes.splice(index, 1, ...next);
+      index += next.length - 1;
+    }
+    // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
+    else replaceEach(node as Node[], visit, 2);
+  }
+}
+
 /** Fences in document order. A raw HTML `pre` can itself contain a fence. */
 export function codeBlocks(nodes: Node[]) {
   const blocks: ElementNode[] = [];

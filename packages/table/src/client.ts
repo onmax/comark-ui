@@ -198,14 +198,22 @@ export function start(css: string): () => void {
     for (const other of table.querySelectorAll("th[aria-sort]")) other.removeAttribute("aria-sort");
     header.setAttribute("aria-sort", ascending ? "ascending" : "descending");
     const column = header.cellIndex;
-    const value = (row: HTMLTableRowElement) => (row.cells[column]?.textContent ?? "").trim();
-    const rows = [...body.rows].sort((a, b) => {
-      const [left, right] = [value(a), value(b)];
-      const [x, y] = [number(left), number(right)];
-      const order = Number.isNaN(x) || Number.isNaN(y) ? words.compare(left, right) : x - y;
+    // Each cell is read once, not at every comparison.
+    const rows = Array.from(body.rows, (row) => {
+      const cell = (row.cells[column]?.textContent ?? "").trim();
+      return { row, cell, value: number(cell) };
+    });
+    rows.sort((a, b) => {
+      const order =
+        Number.isNaN(a.value) || Number.isNaN(b.value)
+          ? words.compare(a.cell, b.cell)
+          : a.value - b.value;
       return ascending ? order : -order;
     });
-    body.append(...rows);
+    // A fragment takes any number of rows, where `append(...rows)` runs out of arguments on a very long table.
+    const sorted = document.createDocumentFragment();
+    for (const { row } of rows) sorted.append(row);
+    body.append(sorted);
   }
 
   document.addEventListener(

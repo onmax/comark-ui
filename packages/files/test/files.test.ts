@@ -21,6 +21,10 @@ const markup = async (markdown: string) =>
 const fixture = (name: string) =>
   readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
 
+it("shares one Comark parser between calls of the plugin", () => {
+  expect(files().markdownItPlugins).toEqual(files({ icons: {} }).markdownItPlugins);
+});
+
 it("highlights standalone preview fences with Shiki after files", async () => {
   const { nodes } = await parseMarkdown(
     "::files\n````md [a.md]\n```js\nconst example = 1\n```\n````\n::",

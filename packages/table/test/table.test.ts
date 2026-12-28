@@ -64,6 +64,29 @@ describe("comark-table", () => {
     expect(html).not.toContain("ctb");
   });
 
+  it("reads quotes, blank cells, and tones in CSV", async () => {
+    const csv =
+      '```csv\nname,note\n "a, ""b""" ,5" disk\n"two\nlines"!,\n[ok]{tone=success},x\n```';
+    const { nodes } = await parseMarkdown(csv, { plugins: [table()] });
+    const cells = [...JSON.stringify(nodes).matchAll(/\["td",(\{.*?\}),("(?:\\.|[^"])*")\]/g)];
+    expect(cells.map(([, , cell]) => JSON.parse(cell ?? ""))).toEqual([
+      'a, "b"',
+      '5" disk',
+      "two\nlines!",
+      "",
+      "ok",
+      "x",
+    ]);
+    expect(cells.map(([, attrs]) => attrs?.includes("background-color"))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+
   it("makes headers sort buttons with `sort`, and drops the bar with `copy=false`", async () => {
     const html = flat(await render('::table{src="bench.csv" sort copy=false}\n::'));
     expect(html).toContain('<th><button type="button" class="ctb-sort">Benchmark</button></th>');

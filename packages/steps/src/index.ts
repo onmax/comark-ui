@@ -2,7 +2,7 @@ import type { ElementNode, Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { textContent } from "comark/utils";
 import { text, clip } from "../../../shared/text.ts";
-import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, replaceEach } from "../../../shared/nodes.ts";
 import { report } from "../../../shared/issues.ts";
 import { dataOf, propsOf, type Data } from "../../../shared/props.ts";
 
@@ -110,12 +110,14 @@ function steps(node: ElementNode, name: string, walk: Walk): Node[] {
 }
 
 // Inner blocks first, so a `::steps` inside a step keeps its own headings.
-function transform(nodes: Node[], walk: Walk): Node[] {
-  return nodes.flatMap((node) => {
-    if (!isElement(node)) return [node];
-    const name = node[0] === "steps" ? `\`::steps\` ${++walk.count}` : "";
-    node.splice(2, node.length - 2, ...transform(childrenOf(node), walk));
-    return name ? steps(node, name, walk) : [node];
+function transform(nodes: Node[], walk: Walk) {
+  replaceEach(nodes, (node) => {
+    if (node[0] !== "steps") return;
+    const name = `\`::steps\` ${++walk.count}`;
+    const children = childrenOf(node);
+    transform(children, walk);
+    node.splice(2, node.length - 2, ...children);
+    return steps(node, name, walk);
   });
 }
 
@@ -132,7 +134,7 @@ export default defineComarkPlugin<void, StepsMeta>(() => ({
       issues: [],
       count: 0,
     };
-    tree.nodes = transform(tree.nodes, walk);
+    transform(tree.nodes, walk);
     report(tree.meta, walk.issues);
   },
 }));

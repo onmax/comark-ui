@@ -4,7 +4,7 @@ import { resolveImages } from "../../../shared/images.ts";
 import { textContent } from "comark/utils";
 import type { IconData, Icons } from "comark-icon";
 import { FILE_ICONS, fileIcon } from "../../../shared/file-icons.ts";
-import { childrenOf, isElement, isContent } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, isContent, replaceEach, walk } from "../../../shared/nodes.ts";
 import { clip } from "../../../shared/text.ts";
 import { report } from "../../../shared/issues.ts";
 
@@ -123,14 +123,6 @@ function iconKey(item: ElementNode, icons: Record<string, string>) {
   return fileIcon(name, icons) ?? icons.file;
 }
 
-function* items(nodes: Node[]): Generator<ElementNode> {
-  for (const node of nodes) {
-    if (!isElement(node)) continue;
-    if (node[0] === "file-tree-item") yield node;
-    yield* items(childrenOf(node));
-  }
-}
-
 const KINDS = new Map([
   ["p", "paragraph"],
   ["ul", "list"],
@@ -207,16 +199,14 @@ export default defineComarkPlugin<FileTreeOptions, FileTreeMeta>((options = {}) 
       const { tree } = state;
       const issues: Issue[] = [];
       let count = 0;
-      const transform = (nodes: Node[]): Node[] =>
-        nodes.flatMap((node) => {
-          if (!isElement(node)) return [node];
-          if (node[0] === "file-tree") return fileTree(node, `\`::file-tree\` ${++count}`, issues);
-          node.splice(2, node.length - 2, ...transform(childrenOf(node)));
-          return [node];
+      replaceEach(tree.nodes, (node) => {
+        if (node[0] === "file-tree") return fileTree(node, `\`::file-tree\` ${++count}`, issues);
+      });
+      if (options.iconResolver && count) {
+        const all: ElementNode[] = [];
+        walk(tree.nodes, (node) => {
+          if (node[0] === "file-tree-item" && node[1].type !== "more") all.push(node);
         });
-      tree.nodes = transform(tree.nodes);
-      if (options.iconResolver) {
-        const all = [...items(tree.nodes)].filter((item) => item[1].type !== "more");
         const keys = all.map((item) => iconKey(item, icons));
         const resolved = await resolveImages(
           state,

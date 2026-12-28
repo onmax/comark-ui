@@ -18,7 +18,9 @@ const REPO = /^[a-z\d-]+\/[\w.-]+$/i;
 const REFERENCE =
   /(?<![\w/.@#-])(?:([a-z\d-]+\/[\w.-]+)?#(\d+)|@([a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}))(?![\w/-])/gi;
 
-function link(text: string, repo: string | undefined): Node[] {
+// The nodes that take the text's place, or nothing when it has no reference.
+function link(text: string, repo: string | undefined): Node[] | undefined {
+  if (!text.includes("@") && !text.includes("#")) return undefined;
   const nodes: Node[] = [];
   let last = 0;
   for (const match of text.matchAll(REFERENCE)) {
@@ -32,7 +34,7 @@ function link(text: string, repo: string | undefined): Node[] {
     nodes.push(["a", { href }, whole]);
     last = match.index + whole.length;
   }
-  if (!last) return [text];
+  if (!last) return undefined;
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
@@ -41,7 +43,8 @@ function walk(nodes: Node[], start: number, repo: string | undefined) {
   for (let index = nodes.length - 1; index >= start; index--) {
     const node = nodes[index]!;
     if (!Array.isArray(node)) {
-      nodes.splice(index, 1, ...link(node, repo));
+      const linked = link(node, repo);
+      if (linked) nodes.splice(index, 1, ...linked);
       continue;
     }
     // `references="false"` keeps everything in an element as written, such as a comark-social post's handles.
