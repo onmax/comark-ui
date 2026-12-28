@@ -1,7 +1,7 @@
 import type { AnyExtension, Editor, EditorOptions, NodeViewRenderer } from "@tiptap/core";
 import type { ComponentInfo } from "./component-model.ts";
 import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
-import { checkMarkdown, fromMarkdown, type PageParser, toMarkdown } from "./markdown.ts";
+import { openMarkdown, type PageParser, writeDocument } from "./markdown.ts";
 
 /**
  * What a framework gives `bindEditor`, besides the options of its hook. The binding owns when the document is read,
@@ -74,25 +74,46 @@ export function bindEditor<Icon, Instance extends Editor>(
   let loads = 0;
   let saves = 0;
 
-  async function save(current: Instance) {
+  let saving = false;
+  let queued: (() => Promise<void>) | undefined;
+
+  // One save runs at a time. The edits that arrive meanwhile share the one after it, which writes the last of them.
+  function save(current: Instance) {
     const run = ++saves;
-    const next = await toMarkdown(current.getJSON(), { frontmatter });
-    if (run !== saves || destroyed) return;
-    echoes.wrote(next);
-    options.write(next);
+    const { doc } = current.state;
+    const fields = frontmatter;
+    queued = async () => {
+      const next = await writeDocument(doc, fields);
+      if (run !== saves || destroyed) return;
+      echoes.wrote(next);
+      options.write(next);
+    };
+    if (!saving) void runQueued();
+  }
+
+  async function runQueued() {
+    const run = queued;
+    if (!run) return;
+    queued = undefined;
+    saving = true;
+    try {
+      await run();
+    } finally {
+      saving = false;
+      void runQueued();
+    }
   }
 
   async function load(source: string) {
     const run = ++loads;
-    ++saves; // An external load supersedes serialization of the previous editor state.
+    // An external load supersedes serialization of the previous editor state.
+    ++saves;
+    queued = undefined;
     const page = {
       plugins: options.plugins,
       registerDefaultPlugins: options.registerDefaultPlugins,
     };
-    const [check, read] = await Promise.all([
-      checkMarkdown(source, page),
-      fromMarkdown(source, page),
-    ]);
+    const { read, check } = await openMarkdown(source, page);
     if (run !== loads || destroyed) return;
     frontmatter = read.frontmatter;
     editable = check.editable;
@@ -111,7 +132,7 @@ export function bindEditor<Icon, Instance extends Editor>(
         ],
         content: read.doc,
         editable: check.editable,
-        onUpdate: () => void save(instance),
+        onUpdate: () => save(instance),
       });
       editor = instance;
     }
@@ -133,6 +154,7 @@ export function bindEditor<Icon, Instance extends Editor>(
     },
     destroy() {
       destroyed = true;
+      queued = undefined;
       editor?.destroy();
     },
   };
