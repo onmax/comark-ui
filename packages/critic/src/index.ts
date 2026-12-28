@@ -71,9 +71,73 @@ function problem(state: StateInline, opener: string, { rule, message }: Issue) {
   return true;
 }
 
+/** What the searches of one inline text up to one `max` have already read, so none reads the same text again. */
+type Seen = {
+  /** Where a search for each needle ends from a position another search passed, or -1. */
+  ends: Map<string, Map<number, number>>;
+  /** Where the `[` or `(` at a position closes, or -1, and -1 for each `<` no `>` closes. */
+  closers: Map<number, number>;
+};
+const seen = new WeakMap<StateInline, Map<number, Seen>>();
+// A shorter search costs less to repeat than to remember.
+const LONG = 64;
+
+function seenUpTo(state: StateInline, max: number) {
+  let byMax = seen.get(state);
+  if (!byMax) seen.set(state, (byMax = new Map()));
+  let entry = byMax.get(max);
+  if (!entry) byMax.set(max, (entry = { ends: new Map(), closers: new Map() }));
+  return entry;
+}
+
+/** Where the bracket at `start` closes, or -1, skipping escaped text. */
+function closing(src: string, start: number, max: number, close: string, closers: Seen["closers"]) {
+  const known = closers.get(start);
+  if (known !== undefined) return known;
+  const open = src[start];
+  const unpaired = [start];
+  for (let cursor = start + 1; cursor < max; cursor++) {
+    if (src[cursor] === "\\") cursor++;
+    else if (src[cursor] === open) unpaired.push(cursor);
+    else if (src[cursor] === close) {
+      closers.set(unpaired.pop()!, cursor);
+      if (!unpaired.length) return cursor;
+    }
+  }
+  for (const position of unpaired) closers.set(position, -1);
+  return -1;
+}
+
 /** Finds a delimiter in inline source while skipping escaped text and code spans. */
-function delimiter(src: string, from: number, max: number, needle: string) {
+function delimiter(state: StateInline, from: number, max: number, needle: string) {
+  const { ends, closers } = seenUpTo(state, max);
+  const passed: number[] = [];
+  const end = search(state.src, from, max, needle, closers, ends.get(needle), passed);
+  if ((end < 0 ? max : end) - from < LONG) return end;
+  let known = ends.get(needle);
+  if (!known) ends.set(needle, (known = new Map()));
+  for (const position of passed) known.set(position, end);
+  return end;
+}
+
+/** `passed` gets the positions where another search can start or join this one: after an opener, and after a skip. */
+function search(
+  src: string,
+  from: number,
+  max: number,
+  needle: string,
+  closers: Seen["closers"],
+  known: Map<number, number> | undefined,
+  passed: number[],
+) {
+  let next = from;
   for (let index = from; index <= max - needle.length; index++) {
+    if (index !== next || index === from || src.charCodeAt(index - 3) === 0x7b) {
+      const end = known?.get(index);
+      if (end !== undefined) return end;
+      passed.push(index);
+    }
+    next = index + 1;
     if (src.charCodeAt(index) === 0x5c) {
       index++;
       continue;
@@ -90,7 +154,8 @@ function delimiter(src: string, from: number, max: number, needle: string) {
     }
     // Markdown links and autolinks consume delimiter-looking text as part of their syntax. A comment's `<<}` is never
     // an autolink's start.
-    if (src[index] === "<" && !src.startsWith(needle, index)) {
+    if (src[index] === "<" && !closers.has(index) && !src.startsWith(needle, index)) {
+      const opened = [index];
       let quote = "";
       let close = -1;
       for (let cursor = index + 1; cursor < max; cursor++) {
@@ -102,34 +167,20 @@ function delimiter(src: string, from: number, max: number, needle: string) {
         else if (char === ">") {
           close = cursor;
           break;
-        }
+        } else if (char === "<") opened.push(cursor);
       }
       if (close >= 0) {
         index = close;
         continue;
       }
+      for (const position of opened) closers.set(position, -1);
     }
     if (src[index] === "[") {
-      let label = -1;
-      let depth = 1;
-      for (let cursor = index + 1; cursor < max; cursor++) {
-        if (src[cursor] === "\\") cursor++;
-        else if (src[cursor] === "[") depth++;
-        else if (src[cursor] === "]" && --depth === 0) {
-          label = cursor;
-          break;
-        }
-      }
+      const label = closing(src, index, max, "]", closers);
       if (label >= 0 && label + 1 < max && src[label + 1] === "(") {
-        let depth = 1;
-        let close = label + 2;
-        for (; close < max && depth; close++) {
-          if (src[close] === "\\") close++;
-          else if (src[close] === "(") depth++;
-          else if (src[close] === ")") depth--;
-        }
-        if (!depth) {
-          index = close - 1;
+        const close = closing(src, label + 1, max, ")", closers);
+        if (close >= 0) {
+          index = close;
           continue;
         }
       }
@@ -157,7 +208,7 @@ const rule = (mode: CriticMode) => (state: StateInline, silent: boolean) => {
   const mark = MARKS.get(opener);
   if (!mark) return false;
   const from = start + 3;
-  const to = delimiter(state.src, from, state.posMax, mark.close);
+  const to = delimiter(state, from, state.posMax, mark.close);
   if (to < 0 || to + 3 > state.posMax) {
     if (silent) return false;
     return problem(state, opener, {
@@ -165,7 +216,7 @@ const rule = (mode: CriticMode) => (state: StateInline, silent: boolean) => {
       message: `critic \`${opener}\` has no closing \`${mark.close}\` in its paragraph; close it there, or write \`\\${opener}\` to keep the text.`,
     });
   }
-  const arrow = mark.kind === "sub" ? delimiter(state.src, from, to, "~>") : -1;
+  const arrow = mark.kind === "sub" ? delimiter(state, from, to, "~>") : -1;
   if (mark.kind === "sub" && (arrow < 0 || arrow > to)) {
     if (silent) return false;
     return problem(state, opener, {

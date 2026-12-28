@@ -98,4 +98,28 @@ describe("comark-deflist", () => {
     const { nodes } = await parseMarkdown("Term\n: Def.", { plugins: [deflist()] });
     expect(nodes).toEqual([["dl", {}, ["dt", {}, "Term"], ["dd", {}, "Def."]]]);
   });
+
+  it("drops only the paragraphs directly in a tight list's definitions", async () => {
+    const markdown = "A\n: One.\n: > Quoted.\n\nB\n: Two\n  : Nested.\n\nAfter.";
+    expect(await render(markdown, { autoUnwrap: false })).toBe(
+      "<dl><dt>A</dt><dd>One.</dd><dd><blockquote><p>Quoted.</p></blockquote></dd>" +
+        "<dt>B</dt><dd><dl><dt>Two</dt><dd>Nested.</dd></dl></dd></dl><p>After.</p>",
+    );
+  });
+
+  it("keeps every item of a long tight list, in order", async () => {
+    const count = 2000;
+    const markdown = Array.from({ length: count }, (_, i) => `T${i}\n: D${i}\n`).join("\n");
+    const { nodes } = await parseMarkdown(markdown, { plugins: [deflist()], autoUnwrap: false });
+    expect(nodes).toEqual([
+      [
+        "dl",
+        {},
+        ...Array.from({ length: count }, (_, i) => [
+          ["dt", {}, `T${i}`],
+          ["dd", {}, `D${i}`],
+        ]).flat(),
+      ],
+    ]);
+  });
 });

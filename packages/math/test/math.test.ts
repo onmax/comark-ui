@@ -252,4 +252,32 @@ describe("comark-mathml", () => {
     const html = await createHtmlRenderer({ plugins: [math(), core()], components })("$x$");
     expect(html).toContain('<span class="cmh"><math>');
   });
+
+  it("gives each document its own nodes for a formula it typeset before", async () => {
+    const markdown = "$\\frac{own}{nodes}$";
+    const first = await parse(markdown);
+    const expected = structuredClone(first.nodes);
+    const change = (nodes: unknown[]) => {
+      for (const node of nodes) {
+        if (!Array.isArray(node)) continue;
+        change(node);
+        node[1].changed = "yes";
+        node.push("changed");
+      }
+    };
+    change(first.nodes);
+    expect((await parse(markdown)).nodes).toEqual(expected);
+  });
+
+  it("reads a long run of unclosed delimiters once, and still finds the formulas around it", async () => {
+    for (const open of ["$", "\\(", "\\["]) {
+      const started = performance.now();
+      expect(await formulas(`$x$ ${`${open}a `.repeat(20_000)}\n\n$y$`)).toEqual(["x", "y"]);
+      expect(performance.now() - started, open).toBeLessThan(3000);
+    }
+    const started = performance.now();
+    expect(await formulas(`${"\\[ a\n".repeat(10_000)}\n\\[\nb\n\\]`)).toEqual(["$$b$$"]);
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(await formulas("$a `$` $b$ and \\(c\n\\(d\\)")).toEqual(["b", "d"]);
+  });
 });
