@@ -118,13 +118,16 @@ const PR = /\s*\(#(\d+)\)$/;
 const MERGE_PR = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)/;
 const MERGE_BRANCH = /^Merge (?:remote-tracking )?branch '([^']+)'/;
 
-/** Each proper prefix maps to its sole longest spelling, or null if several hashes share it. */
+/** Each proper prefix as long as another printed hash maps to its sole longest spelling, or null if several hashes
+ * share it. */
 function expansions(logged: Logged[]): Map<string, string | null> {
   const hashes = new Set(logged.flatMap(({ sha, parents }) => [sha, ...parents]));
+  const lengths = [...new Set([...hashes].map((hash) => hash.length))];
   const prefixes = new Map<string, string | null>();
   for (const hash of [...hashes].sort((a, b) => b.length - a.length)) {
     if (prefixes.has(hash)) continue;
-    for (let length = 7; length < hash.length; length++) {
+    for (const length of lengths) {
+      if (length >= hash.length) continue;
       const prefix = hash.slice(0, length);
       prefixes.set(prefix, prefixes.has(prefix) ? null : hash);
     }
@@ -212,20 +215,14 @@ export function readGraph(source: string): Graph {
   // The trunk walks first-parent from its tip. Each other branch walks first-parent until it reaches a commit a lane
   // owns, shortest walk first, so a stack of branches splits into one lane per branch.
   const lanes: Lane[] = [];
-  const walk = (start: number) => {
-    const rows = new Set<number>();
-    let row: number | undefined = start;
-    while (row !== undefined && commits[row].lane < 0 && !rows.has(row)) {
-      rows.add(row);
-      row = parentsOf(row)[0];
-    }
-    return { rows, stop: row !== undefined && !rows.has(row) ? row : undefined };
-  };
+  const firstParent = Int32Array.from(order, (_, i) => parentsOf(i)[0] ?? -1);
   const claim = (name: string, start: number, extra: Partial<Lane> = {}) => {
-    const { rows, stop } = walk(start);
-    if (!rows.size) return;
-    for (const row of rows) commits[row].lane = lanes.length;
-    lanes.push({ name, ref: "", deleted: false, from: stop, ...extra });
+    const lane = lanes.length;
+    let row = start;
+    for (; row >= 0 && commits[row].lane < 0; row = firstParent[row]) commits[row].lane = lane;
+    if (commits[start].lane !== lane) return;
+    const from = row >= 0 && commits[row].lane !== lane ? row : undefined;
+    lanes.push({ name, ref: "", deleted: false, from, ...extra });
   };
   const names = [...tips.keys()].filter((name) => index.has(tips.get(name) ?? ""));
   const trunk = names.find((name) => ["main", "master", "trunk"].includes(name)) ?? names[0];
@@ -233,15 +230,35 @@ export function readGraph(source: string): Graph {
     trunk ?? "main",
     trunk ? (index.get(tips.get(trunk) ?? "") ?? order.length - 1) : order.length - 1,
   );
-  const rest = names.filter((name) => name !== trunk);
+  const rest = names
+    .filter((name) => name !== trunk)
+    .map((name) => ({ name, start: index.get(tips.get(name) ?? "") ?? 0, length: 0 }));
+  // How many commits a walk from each row would claim now, kept for the other walks that reach it: 0 for a row a lane
+  // owns or no walk has reached, -1 while a walk is on it.
+  const lengths = new Int32Array(order.length);
+  const measure = (start: number) => {
+    const path: number[] = [];
+    let row = start;
+    for (; row >= 0 && commits[row].lane < 0 && !lengths[row]; row = firstParent[row]) {
+      lengths[row] = -1;
+      path.push(row);
+    }
+    const reached = row < 0 ? 0 : lengths[row];
+    // Pasted parents can form a cycle, and a walk from any row in one claims all of it.
+    const cycle = reached < 0 ? path.indexOf(row) : path.length;
+    const total = path.length + Math.max(0, reached);
+    path.forEach((passed, i) => {
+      lengths[passed] = total - Math.min(i, cycle);
+    });
+    return lengths[start];
+  };
   while (rest.length) {
-    rest.sort(
-      (a, b) =>
-        walk(index.get(tips.get(a) ?? "") ?? 0).rows.size -
-        walk(index.get(tips.get(b) ?? "") ?? 0).rows.size,
-    );
-    const name = rest.shift() ?? "";
-    claim(name, index.get(tips.get(name) ?? "") ?? 0);
+    // Each claim shortens the walks that ran into it. Ties keep the order of the round before.
+    lengths.fill(0);
+    for (const branch of rest) branch.length = measure(branch.start);
+    rest.sort((a, b) => a.length - b.length);
+    const next = rest.shift();
+    if (next) claim(next.name, next.start);
   }
   // A merged branch with no label left gets its name from the merge's message.
   commits.forEach((commit, i) => {
