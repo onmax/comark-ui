@@ -73,3 +73,16 @@ export function issuesInner(issues: string[], options: IssuesOptions = {}): stri
     `<ul class="cis-list">${issues.map(item).join("")}</ul>`
   );
 }
+
+/**
+ * The problems a parse found in a document, from `meta.issues`, as a box for its author: a `<details open>` with a
+ * title, a hint, and one item per problem, with its styles. Empty when there are none. Put it above the document.
+ */
+export function renderIssues(
+  meta: { issues?: unknown } | undefined,
+  options?: IssuesOptions,
+): string {
+  const issues = issuesOf(meta);
+  if (!issues.length) return "";
+  return `<style data-comark-issues>${issuesCss}</style><details class="cis" data-comark-frame open>${issuesInner(issues, options)}</details>`;
+}

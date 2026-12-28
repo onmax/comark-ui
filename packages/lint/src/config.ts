@@ -1,3 +1,4 @@
+import type { PresetOptions } from "comark-ui/html/plugins";
 import type { LintOptions } from "./index.ts";
 
 /** Every option but `file`, which names one document. */
@@ -17,32 +18,40 @@ type PackageLoader = readonly [
   blocks: readonly string[],
 ];
 
+// The options the entries below give their own plugins: nothing drawn or downloaded, and files read from disk.
+const presetOptions = {
+  cast: {},
+  charts: { draw: false },
+  chips: { download: false },
+  badge: { download: false },
+  diagrams: { draw: false },
+  mermaid: false,
+  github: { references: false, html: false },
+  links: { external: false },
+  table: {},
+  tests: {},
+  bundle: {},
+} satisfies PresetOptions;
+
 // comark-ui brings every package below as its own dependency. Loading it first avoids 48 redundant imports and
-// duplicate plugins when the preset is installed. Its plugins get the options the entries below give their own:
-// nothing drawn or downloaded, and files read from disk. The preset names its own blocks.
+// duplicate plugins when the preset is installed. The preset names its own components and blocks. Its plugins entry
+// leaves out the renderers, styles, and scripts, which linting never reads and which take most of a cold start.
 const presetPackage: PackageLoader = [
-  "comark-ui/html",
+  "comark-ui/html/plugins",
   () =>
-    import("comark-ui/html").then((module) => {
-      const preset = module.default({
-        cast: {},
-        charts: { draw: false },
-        chips: { download: false },
-        badge: { download: false },
-        diagrams: { draw: false },
-        mermaid: false,
-        github: { references: false, html: false },
-        links: { external: false },
-        table: {},
-        tests: {},
-        bundle: {},
-      });
-      return {
-        default: () => preset.plugins,
-        components: preset.components,
-        blocks: preset.blocks,
-      };
-    }),
+    import("comark-ui/html/plugins").then(
+      ({ plugins, names }) => ({
+        default: () => plugins(presetOptions),
+        components: {},
+        blocks: names(presetOptions),
+      }),
+      async (error) => {
+        // A comark-ui from before this entry.
+        if (error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        const preset = (await import("comark-ui/html")).default(presetOptions);
+        return { ...preset, default: () => preset.plugins };
+      },
+    ),
   [],
 ];
 

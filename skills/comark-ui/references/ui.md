@@ -47,7 +47,7 @@ To use another renderer, install it in place of `@comark/html`, such as `pnpm ad
 
 ## In the linter
 
-comark-linter imports `comark-ui/html` when the project has it, and lints with all its plugins and components, ahead of any comark package installed on its own, so none runs twice. It calls `comarkUi()` with options of its own, so the app's options don't reach it:
+comark-linter imports `comark-ui/html/plugins` when the project has it, and lints with all the plugins and component names of `comark-ui/html`, ahead of any comark package installed on its own, so none runs twice. It passes options of its own, so the app's options don't reach it:
 
 - It draws no chart or diagram, and downloads no chip image.
 - `::cast`, `::table`, and `::tests` read their `src` files from the working directory.

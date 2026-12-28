@@ -91,9 +91,12 @@ export default definePackage({
     "src/framework.ts",
     "src/highlighter.ts",
     "src/html.ts",
+    "src/html-plugins.ts",
     "src/html-react.ts",
     "src/html-vue.ts",
     "src/info.ts",
+    // `comark-ui/vue` re-exports it. In a file of its own, an app that imports only it leaves out the blocks beside it.
+    "src/issues-vue.ts",
     "src/nuxt-ui.ts",
     "src/pele.ts",
     "src/pele-browser.ts",
