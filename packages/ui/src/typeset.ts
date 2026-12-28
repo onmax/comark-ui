@@ -41,8 +41,10 @@ function sizeImages<T extends Node[] | ElementNode>(nodes: T, start = 0): T {
     if (!isElement(node) || (node[0] === "pre" && node[1].$?.html !== 1)) continue;
     const next = node[0] === "img" ? sizeImage(node) : sizeImages(node, 2);
     if (next === node) continue;
-    // SAFETY: a copy of the same array.
-    if (sized === nodes) sized = nodes.slice() as T;
+    if (sized === nodes) {
+      // SAFETY: slicing without bounds preserves every tuple entry, including the tag and attributes.
+      sized = nodes.slice() as T;
+    }
     sized[index] = next;
   }
   return sized;

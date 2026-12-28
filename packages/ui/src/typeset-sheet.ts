@@ -12,7 +12,7 @@ let shared = "";
  * having 28 kB parsed and thrown away. A document that hydrates must not ask: the server always writes the CSS.
  */
 export function hasSharedTypeset(): boolean {
-  if (typeof document === "undefined") return false;
+  if (!globalThis.document) return false;
   const sheet = sheets.get(document);
   return sheet !== undefined && document.adoptedStyleSheets.includes(sheet);
 }

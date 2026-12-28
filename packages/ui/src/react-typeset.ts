@@ -15,7 +15,7 @@ const empty = { __html: "" };
 
 // A style that renders empty needs the shared sheet before the first paint. React 18 warns about layout effects on a
 // server, which runs neither.
-const useMounted = typeof document === "undefined" ? useEffect : useLayoutEffect;
+const useMounted = globalThis.document ? useLayoutEffect : useEffect;
 const subscribe = () => () => {};
 
 // Rendered with the document rather than added on mount, so `@scope` styles its root and server renders arrive styled.
