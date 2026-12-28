@@ -15,7 +15,7 @@ import {
   type Pending,
 } from "./links.ts";
 import { catalog, type RuleInfo } from "./rules/index.ts";
-import { find, findAny, read, type Source } from "./source.ts";
+import { find, findAll, linesAfter, read, type Source } from "./source.ts";
 import { closest, decode, listIds } from "./words.ts";
 import { errorText, rawText } from "../../../shared/text.ts";
 import { isElement } from "../../../shared/nodes.ts";
@@ -681,7 +681,8 @@ function unknownComponents(
   const names = [
     ...new Set((Array.isArray(components) ? components : Object.keys(components)).map(kebab)),
   ].sort();
-  const known = new Set([...names, ...htmlTags]);
+  const candidates = [...names, ...htmlTags];
+  const known = new Set(candidates);
   // A plugin can turn its own syntax into a block while parsing, as comark-mathml does with `$$`, under a name the
   // document never writes. Only a block whose line writes `:name`, in any case Comark reads, is the author's.
   const used: { name: string; written: string; line: number; column?: number }[] = blocks.flatMap(
@@ -718,7 +719,7 @@ function unknownComponents(
   }
   return used.flatMap((component) => {
     if (known.has(kebab(component.name))) return [];
-    const guess = closest(kebab(component.name), [...names, ...htmlTags]);
+    const guess = closest(kebab(component.name), candidates);
     const list = names.length ? `Known: ${names.map((name) => `\`${name}\``).join(", ")}.` : "";
     return [
       {
@@ -823,8 +824,8 @@ function locator(source: Source, attribute = false, needles: readonly string[] =
   const locate = (...needles: string[]) => {
     for (const needle of needles) {
       const nth = counts.get(needle) ?? 0;
-      const at =
-        indexed.get(needle)?.[nth] ?? find(source, needle, { nth, from: source.body, attribute });
+      const places = indexed.get(needle);
+      const at = places ? places[nth] : find(source, needle, { nth, from: source.body, attribute });
       if (!at) continue;
       counts.set(needle, nth + 1);
       return at;
@@ -834,7 +835,7 @@ function locator(source: Source, attribute = false, needles: readonly string[] =
   locate.any = (needles: string[], after?: RegExp) => {
     const key = needles[0]!;
     const nth = counts.get(key) ?? 0;
-    const at = findAny(source, needles, { nth, from: source.body, attribute, after });
+    const at = findAll(source, needles, { attribute, after })[nth];
     if (at) counts.set(key, nth + 1);
     return at ?? { line: source.body + 1, column: undefined };
   };
@@ -850,7 +851,9 @@ function brokenAnchors(elements: readonly ElementNode[], source: Source): Findin
     const href = rawText(attributes.href);
     if (href.startsWith("#") && href.length > 1) links.push(href);
   }
-  if (!links.length) return [];
+  const resolves = (href: string) => ids.has(decode(href.slice(1))) || ids.has(href.slice(1));
+  if (links.every(resolves)) return [];
+  const candidates = [...ids];
   const locate = locator(
     source,
     true,
@@ -859,12 +862,12 @@ function brokenAnchors(elements: readonly ElementNode[], source: Source): Findin
   const available = listIds(ids, "Ids here", "This document has no headings or ids.");
   return links.flatMap((href) => {
     const fragment = decode(href.slice(1));
-    if (ids.has(fragment) || ids.has(href.slice(1))) {
+    if (resolves(href)) {
       locate(href, `#${fragment}`);
       return [];
     }
     const { line, column } = locate(href, `#${fragment}`);
-    const guess = closest(fragment, [...ids]);
+    const guess = closest(fragment, candidates);
     return [
       {
         rule: "comark/broken-anchor",
@@ -976,34 +979,87 @@ const REFERENCES = new Map([
 ]);
 
 // Comark decodes character references in HTML attributes, so `jav&#x61;script:` reaches the tree as `javascript:`,
-// which the source doesn't contain. These are the quoted values in the source that decode to it.
-function written(source: Source, value: string): string[] {
-  const found = new Set<string>();
-  for (const line of source.prose.slice(source.body))
-    for (const [, , quoted] of line.matchAll(/=\s*(["'])(.*?)\1/g)) {
-      if (quoted !== value && references(quoted!, REFERENCES) === value) found.add(quoted!);
+// which the source doesn't contain. These are the quoted values in the source that decode to each value.
+function encodedForms(source: Source, values: Set<string>): Map<string, Set<string>> {
+  const forms = new Map<string, Set<string>>();
+  for (const line of source.prose) {
+    if (!line.includes("&")) continue;
+    for (const [, , quoted = ""] of line.matchAll(/=\s*(["'])(.*?)\1/g)) {
+      const value = references(quoted, REFERENCES);
+      if (quoted === value || !values.has(value)) continue;
+      forms.set(value, (forms.get(value) ?? new Set()).add(quoted));
     }
-  return [...found];
+  }
+  return forms;
 }
 
 function unsafeUrls(elements: readonly ElementNode[], source: Source): Finding[] {
-  const locate = locator(source, true);
-  const found: Finding[] = [];
-  for (const [tag, attributes] of elements) {
+  const unsafe: { tag: string; key: string; value: string; scheme: string }[] = [];
+  for (const [tag, attributes] of elements)
     for (const key of ["href", "src"]) {
       const value = rawText(attributes[key]);
-      if (!value) continue;
-      const scheme = unsafeScheme(value);
-      if (!scheme) continue;
-      const { line, column } = locate(value, ...written(source, value));
-      found.push({
-        rule: "comark/unsafe-url",
-        line,
-        column,
-        message: `The \`${key}\` of \`${tag}\` on line ${line} is a \`${scheme}\` URL.`,
-        fix: "Use an https: or relative URL. A `javascript:`, `vbscript:`, or non-image `data:` URL can run script when it's clicked or loaded.",
-      });
+      const scheme = value && unsafeScheme(value);
+      if (scheme) unsafe.push({ tag, key, value, scheme });
     }
+  if (!unsafe.length) return [];
+  const values = new Set(unsafe.map(({ value }) => value));
+  const encoded = encodedForms(source, values);
+  const locate = locator(source, true, [
+    ...values,
+    ...[...encoded.values()].flatMap((forms) => [...forms]),
+  ]);
+  return unsafe.map(({ tag, key, value, scheme }) => {
+    const { line, column } = locate(value, ...(encoded.get(value) ?? []));
+    return {
+      rule: "comark/unsafe-url",
+      line,
+      column,
+      message: `The \`${key}\` of \`${tag}\` on line ${line} is a \`${scheme}\` URL.`,
+      fix: "Use an https: or relative URL. A `javascript:`, `vbscript:`, or non-image `data:` URL can run script when it's clicked or loaded.",
+    };
+  });
+}
+
+const slug = (value: string) => {
+  const clean = value
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/[*_~]/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .toLowerCase();
+  return /^\d/.test(clean) ? `_${clean}` : clean;
+};
+
+/** Where each heading's text generates one of `ids`, unless its label already writes that id. */
+function headingLocations(
+  source: Source,
+  ids: Set<string>,
+  headingIds?: HeadingIdsOption,
+): Map<string, Location[]> {
+  const found = new Map([...ids].map((id): [string, Location[]] => [id, []]));
+  const ancestors: { level: number; text: string }[] = [];
+  for (const [index, line] of source.prose.entries()) {
+    const heading = /^( {0,3})(#{1,6})\s+(.+?)\s*$/.exec(line);
+    if (!heading) continue;
+    const level = heading[2]!.length;
+    const explicitId = /\s+\{#([^}]+)\}\s*$/.exec(heading[3]!)?.[1];
+    const content = heading[3]!.replace(/\s+\{#[^}]+\}\s*$/, "");
+    while (ancestors.at(-1) && ancestors.at(-1)!.level >= level) ancestors.pop();
+    let headingText = content;
+    if (headingIds === "nested" && level >= 3) {
+      const parts: string[] = [];
+      for (const { level, text } of ancestors) if (level >= 2) parts.push(text);
+      parts.push(content);
+      headingText = parts.join(" ");
+    }
+    const generated = slug(headingText);
+    // An explicit heading label is the parser's sole source for this ID when it
+    // matches the generated slug; do not count that heading twice.
+    if (explicitId !== generated)
+      found.get(generated)?.push({ line: index + 1, column: heading[0].indexOf(heading[3]!) + 1 });
+    ancestors.push({ level, text: content });
   }
   return found;
 }
@@ -1019,9 +1075,18 @@ function duplicateIds(
     if (id) tagged.push({ tag, id });
   }
   const seen = new Map<string, number>();
-  const found: Finding[] = [];
-  const locations = (id: string): { line: number; column: number }[] => {
-    const matches: { line: number; column: number }[] = [];
+  const repeated: { tag: string; id: string; nth: number }[] = [];
+  for (const { tag, id } of tagged) {
+    const nth = seen.get(id) ?? 0;
+    seen.set(id, nth + 1);
+    if (nth) repeated.push({ tag, id, nth });
+  }
+  if (!repeated.length) return [];
+  // IDs may come from heading labels, Comark attributes, or raw HTML. Keep all forms in
+  // source order so a mixed document points at the duplicate element itself.
+  const places = headingLocations(source, new Set(repeated.map(({ id }) => id)), headingIds);
+  const lines = linesAfter(source, /\{#|id=/g, places.keys());
+  for (const [id, matches] of places) {
     const explicit = [
       `{#${id}`,
       `{id="${id}"}`,
@@ -1031,66 +1096,36 @@ function duplicateIds(
       `id='${id}'`,
       `id=${id}`,
     ];
-    let ancestors: { level: number; text: string }[] = [];
-    const slug = (value: string) => {
-      const clean = value
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-        .replace(/`([^`]*)`/g, "$1")
-        .replace(/[*_~]/g, "")
-        .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
-        .trim()
-        .replace(/\s+/g, "-")
-        .toLowerCase();
-      return /^\d/.test(clean) ? `_${clean}` : clean;
-    };
-    for (let line = source.body; line < source.prose.length; line++) {
-      const value = source.prose[line]!;
+    for (const line of lines(id))
       for (const needle of explicit) {
-        const at = value.indexOf(needle);
+        const at = source.prose[line]!.indexOf(needle);
         if (at !== -1) matches.push({ line: line + 1, column: at + 1 });
       }
-      const heading = /^( {0,3})(#{1,6})\s+(.+?)\s*$/.exec(value);
-      if (!heading) continue;
-      const level = heading[2]!.length;
-      const explicitId = /\s+\{#([^}]+)\}\s*$/.exec(heading[3]!)?.[1];
-      const content = heading[3]!.replace(/\s+\{#[^}]+\}\s*$/, "");
-      while (ancestors.at(-1) && ancestors.at(-1)!.level >= level) ancestors.pop();
-      let headingText = content;
-      if (headingIds === "nested" && level >= 3) {
-        const parts: string[] = [];
-        for (const item of ancestors) {
-          if (item.level >= 2) parts.push(item.text);
-        }
-        parts.push(content);
-        headingText = parts.join(" ");
-      }
-      const generated = slug(headingText);
-      // An explicit heading label is the parser's sole source for this ID when it
-      // matches the generated slug; do not count that heading twice.
-      if (generated === id && explicitId !== id)
-        matches.push({ line: line + 1, column: heading[0].indexOf(heading[3]!) + 1 });
-      ancestors.push({ level, text: content });
-    }
-    return matches.sort((a, b) => a.line - b.line || a.column - b.column);
-  };
-  const byId = new Map<string, { line: number; column: number }[]>();
-  for (const { tag, id } of tagged) {
-    const index = seen.get(id) ?? 0;
-    seen.set(id, index + 1);
-    if (!index) continue;
-    // IDs may come from heading labels, Comark attributes, or raw HTML. Keep all forms in
-    // source order so a mixed document points at the duplicate element itself.
-    const at = (byId.get(id) ?? (byId.set(id, locations(id)), byId.get(id)!))[index];
-    const { line, column } = at ?? { line: source.body + 1, column: undefined };
-    found.push({
+    matches.sort((a, b) => a.line - b.line || a.column - b.column);
+  }
+  return repeated.map(({ tag, id, nth }) => {
+    const { line, column } = places.get(id)![nth] ?? { line: source.body + 1, column: undefined };
+    return {
       rule: "comark/duplicate-id",
       line,
       column,
       message: `The \`${tag}\` on line ${line} has the id \`${id}\`, which an element before it already has, so links to \`#${id}\` go to that one.`,
       fix: `Give it an id of its own, such as \`{#${id}-2}\`.`,
-    });
-  }
-  return found;
+    };
+  });
+}
+
+/** Where the source writes each value in one of its `forms`, all of which start with `opener`. */
+function writtenLocations(
+  source: Source,
+  opener: RegExp,
+  values: Set<string>,
+  forms: (value: string) => string[],
+): Map<string, Location[]> {
+  const lines = linesAfter(source, opener, values);
+  return new Map(
+    [...values].map((value) => [value, findAll(source, forms(value), { lines: lines(value) })]),
+  );
 }
 
 function missingAlts(
@@ -1099,7 +1134,6 @@ function missingAlts(
   tokens: Token[],
   offset: number,
 ): Finding[] {
-  const locate = locator(source);
   const found: Finding[] = [];
   const report = (src: string, { line, column }: { line: number; column?: number }) => {
     found.push({
@@ -1132,24 +1166,34 @@ function missingAlts(
     }
   }
   const occurrences = new Map<string, number>();
+  const missing: { src: string; nth: number }[] = [];
   for (const [tag, attributes] of elements) {
     if (tag !== "img") continue;
     const src = rawText(attributes.src);
     if (!src) continue;
     const nth = occurrences.get(src) ?? 0;
     if (attributes.$?.html) occurrences.set(src, nth + 1);
-    if (attributes.alt === undefined)
-      report(
-        src,
-        findAny(source, [`src="${src}"`, `src='${src}'`, `src=${src}`], { nth }) ?? locate(src),
-      );
+    if (attributes.alt === undefined) missing.push({ src, nth });
   }
+  if (!missing.length) return found;
+  const places = writtenLocations(
+    source,
+    /src\s*=/gi,
+    new Set(missing.map(({ src }) => src)),
+    (src) => [`src="${src}"`, `src='${src}'`, `src=${src}`],
+  );
+  const unplaced = missing.filter(({ src, nth }) => !places.get(src)![nth]);
+  const locate = locator(
+    source,
+    false,
+    unplaced.map(({ src }) => src),
+  );
+  for (const { src, nth } of missing) report(src, places.get(src)![nth] ?? locate(src));
   return found;
 }
 
 function emptyLinks(elements: readonly ElementNode[], source: Source): Finding[] {
-  const locate = locator(source);
-  const found: Finding[] = [];
+  const empty: { href: string; nth: number }[] = [];
   const occurrences = new Map<string, number>();
   for (const node of elements) {
     const [tag, attributes] = node;
@@ -1167,19 +1211,31 @@ function emptyLinks(elements: readonly ElementNode[], source: Source): Finding[]
       }
     }
     if (hasContent) continue;
-    const at = findAny(source, [`](${href}`, `href="${href}"`, `href='${href}'`, `href=${href}`], {
-      nth,
-    });
-    const { line, column } = at ?? locate(`](${href}`, href);
-    found.push({
+    empty.push({ href, nth });
+  }
+  if (!empty.length) return [];
+  const places = writtenLocations(
+    source,
+    /\]\(|href\s*=/gi,
+    new Set(empty.map(({ href }) => href)),
+    (href) => [`](${href}`, `href="${href}"`, `href='${href}'`, `href=${href}`],
+  );
+  const unplaced = empty.filter(({ href, nth }) => !places.get(href)![nth]);
+  const locate = locator(
+    source,
+    false,
+    unplaced.flatMap(({ href }) => [`](${href}`, href]),
+  );
+  return empty.map(({ href, nth }) => {
+    const { line, column } = places.get(href)![nth] ?? locate(`](${href}`, href);
+    return {
       rule: "comark/empty-link",
       line,
       column,
       message: `The link to \`${href}\` on line ${line} has no text, so readers can't see it and screen readers read out its URL.`,
       fix: `Write what it links to between the brackets, as in \`[The pigeon census](${href})\`.`,
-    });
-  }
-  return found;
+    };
+  });
 }
 
 function thumbnailLocations(source: Source, tokens: Token[], offset: number) {

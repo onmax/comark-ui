@@ -70,18 +70,19 @@ export function find(
   return undefined;
 }
 
-/** Find the nth occurrence of any source form, in document order, optionally matching what follows it. */
-export function findAny(
+/**
+ * Every occurrence of any source form, in document order, optionally matching what follows it. `lines` limits the
+ * search to those 0-based lines, as `linesAfter` returns them.
+ */
+export function findAll(
   source: Source,
   needles: string[],
   {
-    nth = 0,
-    from = 0,
-    to = source.prose.length,
+    lines = source.prose.keys(),
     attribute = false,
     after,
-  }: { nth?: number; from?: number; to?: number; attribute?: boolean; after?: RegExp } = {},
-): { line: number; column: number } | undefined {
+  }: { lines?: Iterable<number>; attribute?: boolean; after?: RegExp } = {},
+): { line: number; column: number }[] {
   // An HTML attribute is matched by one RegExp, built here once rather than for every line.
   const forms = needles.map((needle) => {
     const html = /^(\w+)=(["'])(.*)\2$/.exec(needle);
@@ -93,7 +94,7 @@ export function findAny(
     };
   });
   const matches: { line: number; column: number }[] = [];
-  for (let index = from; index < Math.min(to, source.prose.length); index++) {
+  for (const index of lines) {
     const line = source.prose[index]!;
     for (const { needle, pattern, longer } of forms) {
       if (pattern) {
@@ -118,5 +119,36 @@ export function findAny(
   return matches.filter((match, index) => {
     const previous = matches[index - 1];
     return previous?.line !== match.line || previous.column !== match.column;
-  })[nth];
+  });
+}
+
+/**
+ * The 0-based lines where each value follows `opener`, bare or quoted, found in one pass over prose. Case is ignored
+ * and a longer value can match too, so search the lines for the exact form.
+ */
+export function linesAfter(
+  source: Source,
+  opener: RegExp,
+  values: Iterable<string>,
+): (value: string) => number[] {
+  const lines = new Map<string, number[]>();
+  const lengths = new Set<number>();
+  for (const value of values) {
+    lines.set(value.toUpperCase(), []);
+    lengths.add(value.length);
+  }
+  if (lines.size)
+    for (const [index, line] of source.prose.entries())
+      for (const match of line.matchAll(opener)) {
+        const bare = match.index + match[0].length;
+        let quote = bare;
+        while (/\s/.test(line[quote] ?? "")) quote++;
+        const starts = /["']/.test(line[quote] ?? "") ? [bare, quote + 1] : [bare];
+        for (const start of starts)
+          for (const length of lengths) {
+            const at = lines.get(line.slice(start, start + length).toUpperCase());
+            if (at && at.at(-1) !== index) at.push(index);
+          }
+      }
+  return (value) => lines.get(value.toUpperCase()) ?? [];
 }
