@@ -1,4 +1,5 @@
 import type { Node } from "comark";
+import { childrenOf, isElement } from "../../../shared/nodes.ts";
 import { markupToNodes } from "./markup.ts";
 
 /** What a formula is typeset as: MathML through Temml, or KaTeX's HTML, alone or with its MathML. */
@@ -71,10 +72,8 @@ function remember(key: string, result: Typeset) {
 /** A copy of the cached nodes, since later plugins and hosts may change the ones in a document. */
 const copy = (nodes: Node[]): Node[] =>
   nodes.map((node) => {
-    if (!Array.isArray(node)) return node;
-    const [tag, attrs, ...children] = node;
-    // SAFETY: `markupToNodes()` writes only elements, whose attributes are strings.
-    return [tag, { ...attrs }, ...copy(children as Node[])] as Node;
+    if (!isElement(node)) return node;
+    return [node[0], { ...node[1] }, ...copy(childrenOf(node))];
   });
 
 /**
