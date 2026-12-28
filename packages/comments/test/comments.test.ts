@@ -401,6 +401,11 @@ describe("comark-comments", () => {
   });
 
   describe("issues", () => {
+    it("suggests note for a one-edit typo outside the explicit hints", async () => {
+      const { issues } = await parse(':comment[a]{nore="x"}');
+      expect(issues).toContainEqual(expect.stringContaining("Did you mean `note`?"));
+    });
+
     it("reports an unknown prop, and suggests note for reason", async () => {
       const { issues, rules } = await parse(':suggestion[sign in]{from="log in" reason="x"}');
       expect(issues).toEqual([

@@ -269,7 +269,7 @@ function checkProps(
       continue;
     }
     const lower = key.toLowerCase();
-    const close = valid.find((prop) => lower.length >= 3 && distance(lower, prop) <= 1);
+    const close = valid.find((prop) => lower.length >= 3 && distance(lower, prop, 1) <= 1);
     const hint = HINTS.has(lower) ? HINTS.get(lower) : close ? `Did you mean \`${close}\`?` : "";
     issues.push({
       rule: "comark/comments/unknown-prop",
