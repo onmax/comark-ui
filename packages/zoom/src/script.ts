@@ -168,9 +168,19 @@ export function script(css: string): () => void {
   // A figure is a group, or an item on its own, so the page's figures are the zoomable items in document order with
   // each group counted at its first item.
   function figures() {
-    return [...document.querySelectorAll<HTMLElement>(SELECTOR)].filter(
-      (node) => zoomable(node) && groupOf(node)[0] === node,
-    );
+    const seen = new Set<string | Element>();
+    return [...document.querySelectorAll<HTMLElement>(SELECTOR)].filter((node) => {
+      if (!zoomable(node)) return false;
+      const group = node.getAttribute("data-zoom-group");
+      const gallery = node.closest("[data-zoom-gallery]");
+      const own = group || gallery;
+      const first = !own || !seen.has(own);
+      // An item with a group of its own, or in a gallery inside another, still counts as the outer gallery's first.
+      if (group) seen.add(group);
+      for (let up = gallery; up; up = up.parentElement?.closest("[data-zoom-gallery]") ?? null)
+        seen.add(up);
+      return first;
+    });
   }
 
   function titleOf(item: HTMLElement) {
@@ -293,7 +303,14 @@ export function script(css: string): () => void {
   }
 
   // The copy goes inside empty copies of the item's contexts. `node` is the item, or its aside, which needs them too.
-  function copy(item: HTMLElement, into: HTMLElement, node: HTMLElement = item, mapping?: Mapping) {
+  // `lines` keeps each parent's line height for a caller that copies many items.
+  function copy(
+    item: HTMLElement,
+    into: HTMLElement,
+    node: HTMLElement = item,
+    mapping?: Mapping,
+    lines = new Map<HTMLElement, string>(),
+  ) {
     // SAFETY: a deep clone of an HTMLElement is an HTMLElement of the same kind.
     const clone = strip(node.cloneNode(true) as HTMLElement);
     if (mapping) {
@@ -311,7 +328,9 @@ export function script(css: string): () => void {
     if (parent) {
       const page = getComputedStyle(parent);
       for (const name of INHERITED) into.style.setProperty(name, page.getPropertyValue(name));
-      into.style.lineHeight = lineHeight(parent, page);
+      const line = lines.get(parent) ?? lineHeight(parent, page);
+      lines.set(parent, line);
+      into.style.lineHeight = line;
     }
     let inner = into;
     for (const context of around) {
@@ -561,20 +580,31 @@ export function script(css: string): () => void {
     if (current.items.length < 2) return;
     const strip = el("div", "cz-strip", { role: "group", "aria-label": "Items" });
     current.footer.append(strip);
-    for (const [index, item] of current.items.entries()) {
+    const buttons = current.items.map((item, index) => {
       const thumb = el("button", "cz-thumb", {
         type: "button",
         "aria-label": titleOf(item) || `Item ${index + 1}`,
       });
-      strip.append(thumb);
+      thumb.addEventListener("click", () => go(index));
+      return thumb;
+    });
+    strip.append(...buttons);
+    // Every size is read before any copy goes in, so the browser lays the page out once rather than once per item.
+    const sizes = current.items.map((item, index) => {
       const { width, height } = measure(item);
+      const thumb = buttons[index]!;
+      return { width, scale: Math.min(thumb.clientWidth / width, thumb.clientHeight / height) };
+    });
+    const lines = new Map<HTMLElement, string>();
+    const copied = current.items.map((item, index) => {
+      const { width, scale } = sizes[index]!;
       const inner = el("div", "");
       inner.style.width = `${width}px`;
-      inner.style.transform = `scale(${Math.min(thumb.clientWidth / width, thumb.clientHeight / height)})`;
-      copy(item, inner);
-      thumb.append(inner);
-      thumb.addEventListener("click", () => go(index));
-    }
+      inner.style.transform = `scale(${scale})`;
+      copy(item, inner, item, undefined, lines);
+      return inner;
+    });
+    for (const [index, inner] of copied.entries()) buttons[index]!.append(inner);
   }
 
   function arrows(current: View) {

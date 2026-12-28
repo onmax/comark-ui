@@ -979,3 +979,40 @@ test("a thumbnail opens at the size and scroll of its file, whatever the size of
   await thumbs.nth(3).click();
   await expect.poll(async () => (await copy()).width).toBeGreaterThan(128 * 4.5);
 });
+
+test("a gallery's thumbnails lay the page out a few times, not once per item", async ({ page }) => {
+  const items = Array.from({ length: 60 }, (_, i) => `<div data-zoom>Item ${i}</div>`).join("");
+  await fixture(page, `${await render(image)}<div data-zoom-gallery>${items}</div>`);
+  const client = await page.context().newCDPSession(page);
+  await client.send("Performance.enable");
+  const layouts = async () =>
+    (await client.send("Performance.getMetrics")).metrics.find(
+      ({ name }) => name === "LayoutCount",
+    )!.value;
+  const before = await layouts();
+  await page
+    .locator("[data-zoom-gallery] > [data-zoom]")
+    .first()
+    .evaluate((item: HTMLElement) => item.click());
+  await expect(page.locator(".cz-thumb")).toHaveCount(60);
+  expect((await layouts()) - before).toBeLessThan(30);
+});
+
+test("a group counts as one figure, at its first item, in nested galleries too", async ({
+  page,
+}) => {
+  await fixture(
+    page,
+    `${await render(image)}
+    <div data-zoom-gallery><div data-zoom-gallery><div data-zoom id="inner">Inner</div></div><div data-zoom>Outer</div></div>
+    <div data-zoom data-zoom-group="tour">One</div>
+    <div data-zoom id="last">Alone</div>
+    <div data-zoom data-zoom-group="tour">Two</div>`,
+  );
+  await page.locator("#last").click();
+  await expect(page.locator(".cz-place")).toHaveText("Figure 4 of 4");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cz-dialog")).toHaveCount(0);
+  await page.locator("#inner").click();
+  await expect(page.locator(".cz-place")).toHaveText("Figure 2 of 4");
+});
