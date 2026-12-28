@@ -8,7 +8,7 @@ import type {
   WorkspaceRenderResult,
 } from "@vite-hub/ui/workspace";
 import { parseMarkdown } from "comark";
-import { defaultConfig, readConfig } from "./config.ts";
+import { defaultConfig, readConfig, type PlayConfig } from "./config.ts";
 import { readTheme } from "./play-theme.ts";
 import { configFile, contentFile, themeFile } from "./play-link.ts";
 import { browserPlugins, components } from "./plugins.ts";
@@ -22,13 +22,21 @@ export interface Preset extends WorkspaceExample {
   still: string;
 }
 
+// Comark caches a parser per list of plugins, so an edit that leaves the config alone keeps the list.
+let current: { key: string; plugins: ReturnType<typeof browserPlugins> } | undefined;
+function pluginsFor(config: PlayConfig) {
+  const key = JSON.stringify(config);
+  if (current?.key !== key) current = { key, plugins: browserPlugins(config, { download: false }) };
+  return current.plugins;
+}
+
 export async function render(files: WorkspaceFiles): Promise<WorkspaceRenderResult> {
   const { config, issues: configIssues } = readConfig(files[configFile] ?? defaultConfig);
   const { issue: themeIssue } = readTheme(files[themeFile]);
   const issues = [...configIssues, ...(themeIssue ? [themeIssue] : [])];
   try {
     const parsed = await parseMarkdown(files[contentFile] ?? "", {
-      plugins: browserPlugins(config, { download: false }),
+      plugins: pluginsFor(config),
     });
     const html = await renderHtmlFromDocument(parsed, { components });
     return { html, issues: [...issues, ...parsed.meta.issues].map((message) => ({ message })) };

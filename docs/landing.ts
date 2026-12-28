@@ -71,7 +71,8 @@ const icon = (name: string) => {
   return iconHtml(found).replace('style="', 'style="--comark-icon-size:15px;');
 };
 
-const plugins = () => [
+// Comark caches a parser per list of plugins, so the cards share one.
+const plugins = [
   include({ root: new URL("packages/include/docs/", repo).pathname }),
   ...withBuilds(
     browserPlugins(
@@ -137,7 +138,7 @@ async function renderDemo(slug: string, source: string) {
     if (!found.length) throw new Error("The lint demo's Markdown needs a problem to report.");
     return terminal("review.md", found);
   }
-  const document = await parseMarkdown(source, { plugins: plugins() });
+  const document = await parseMarkdown(source, { plugins });
   if (document.meta.issues.length)
     throw new Error(`The ${slug} demo:\n${document.meta.issues.join("\n")}`);
   // Code blocks show their buttons and players their controls once their script runs, which a card doesn't have. A
@@ -157,7 +158,7 @@ async function renderDemo(slug: string, source: string) {
   // An include shows what it reads, since the page alone doesn't say.
   if (slug === "include")
     html = `<p class="demo-directive"><code>${escapeHtml(source.trim())}</code></p>${html}`;
-  return stillOf(html);
+  return html;
 }
 
 interface Demo {
@@ -170,8 +171,8 @@ interface Demo {
 }
 
 // A card is titled as the sidebar titles its page; its copy button gives the package.
-async function demoCard({ id, pkg, page, label, source }: Demo) {
-  const still = await renderDemo(pkg.slug, source);
+function demoCard({ id, pkg, page, label }: Demo, html: string) {
+  const still = stillOf(html);
   const command = escapeHtml(`pnpm add ${pkg.npm}`);
   const subtitle = label === pkg.label ? "" : label.toLowerCase();
   return (
@@ -322,8 +323,14 @@ const stars = await fetch("https://api.github.com/repos/onmax/comark-ui", {
   .then((repo) => repo?.stargazers_count)
   .catch(() => undefined);
 
-const demos = [];
-for (const demo of deal([...cards, ...extra])) demos.push(await demoCard(demo));
+// A card can wait on the network for its images, so eight render at a time. Their styles join the file in the cards' order.
+const dealt = deal([...cards, ...extra]);
+const demos: string[] = [];
+for (let start = 0; start < dealt.length; start += 8) {
+  const batch = dealt.slice(start, start + 8);
+  const rendered = await Promise.all(batch.map(({ pkg, source }) => renderDemo(pkg.slug, source)));
+  demos.push(...batch.map((demo, index) => demoCard(demo, rendered[index]!)));
+}
 mkdirSync(new URL(".generated/", docs), { recursive: true });
 writeFileSync(
   new URL(".generated/landing.json", docs),

@@ -1,7 +1,7 @@
 // Checks every internal link in the built docs the way the deployed site answers it: the dynamic badge endpoint or a
 // prerendered file. A link with a trailing slash, which Cloudflare redirects, a link with no target, or one that names a
 // heading that isn't there fails the build.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { excludedLinks } from "./link-excludes.ts";
 
@@ -10,32 +10,33 @@ const SITE = "https://comark-ui.onmax.me";
 const root = new URL("./dist/public/", import.meta.url).pathname;
 if (!existsSync(root)) throw new Error("Build the docs first: pnpm docs:generate.");
 
-const pages = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? pages(join(dir, entry.name))
-      : entry.name.endsWith(".html")
-        ? [join(dir, entry.name)]
-        : [],
-  );
+// Every file, read once, so a link is looked up here instead of on the disk.
+const built = new Set(
+  readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) =>
+    entry.isFile() ? [join(entry.parentPath, entry.name)] : [],
+  ),
+);
 
 const decode = (text: string) =>
   text.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&#39;", "'");
-const attributes = (html: string, names: string) =>
-  [...html.matchAll(new RegExp(`\\s(?:${names})=(?:"([^"]*)"|'([^']*)')`, "g"))].map(([, a, b]) =>
-    decode(a ?? b ?? ""),
-  );
+const attribute = (names: string) => new RegExp(`\\s(?:${names})=(?:"([^"]*)"|'([^']*)')`, "g");
+const HREF = attribute("href");
+const HREF_OR_SRC = attribute("href|src");
+const ID = attribute("id|name");
+const attributes = (html: string, pattern: RegExp) =>
+  [...html.matchAll(pattern)].map(([, a, b]) => decode(a ?? b ?? ""));
+const LOADS_SRC = /^(audio|embed|iframe|img|input|script|source|track|video)$/i;
 // An unhandled Comark component such as <include src="tour.md"> doesn't load its src in the browser.
 // Read attributes from elements, and only treat src as a URL on HTML elements that load it.
-const linksOf = (html: string) =>
-  [...html.matchAll(/<([a-z][\w:-]*)\b[^>]*>/gi)].flatMap(([element, tag]) =>
-    attributes(
-      element,
-      /^(audio|embed|iframe|img|input|script|source|track|video)$/i.test(tag!)
-        ? "href|src"
-        : "href",
-    ),
-  );
+// The pattern skips an element with neither, as most are: the spans of highlighted code.
+const linksOf = (html: string) => {
+  const links = new Set<string>();
+  for (const [element, tag] of html.matchAll(/<([a-z][\w:-]*)\b[^>]*?\s(?:href|src)=[^>]*>/gi)) {
+    for (const link of attributes(element, LOADS_SRC.test(tag!) ? HREF_OR_SRC : HREF))
+      links.add(link);
+  }
+  return links;
+};
 
 const urlOf = (file: string) => {
   const path = `/${relative(root, file)}`;
@@ -46,19 +47,22 @@ const urlOf = (file: string) => {
 const fileOf = (path: string) =>
   [path, `${path}.html`, `${path}/index.html`]
     .map((candidate) => join(root, candidate))
-    .find((file) => existsSync(file) && statSync(file).isFile());
+    .find((file) => built.has(file));
 
 // The playground's preset column and the gallery's cells are pieces that the tool pages load, not pages.
-const files = pages(root).filter(
-  (file) => !/^play\/(presets\.html$|gallery\/)/.test(relative(root, file)),
+const files = [...built].filter(
+  (file) =>
+    file.endsWith(".html") && !/^play\/(presets\.html$|gallery\/)/.test(relative(root, file)),
 );
-const idCache = new Map<string, Set<string>>();
-const idsOf = (file: string) => {
-  const cached = idCache.get(file);
-  if (cached) return cached;
-  const ids = new Set(attributes(readFileSync(file, "utf8"), "id|name"));
-  idCache.set(file, ids);
-  return ids;
+const pages = new Map<string, { links: Set<string>; ids: Set<string> }>();
+const read = (file: string) => {
+  let page = pages.get(file);
+  if (!page) {
+    const html = readFileSync(file, "utf8");
+    page = { links: linksOf(html), ids: new Set(attributes(html, ID)) };
+    pages.set(file, page);
+  }
+  return page;
 };
 
 const problems = new Set<string>();
@@ -71,42 +75,41 @@ for (const path of linksOf(cards.join(""))) {
     problems.add(`The canvas links to ${path}, which has no prerendered page.`);
 }
 
+// What is wrong with a link on `page`, worded to follow the page's name.
+function problemOf(link: string, page: string) {
+  const url = new URL(link, `${SITE}${page}`);
+  if (url.origin !== SITE) return undefined;
+  if (
+    excludedLinks.some(
+      (pattern) =>
+        pattern.test(link) || pattern.test(url.pathname) || pattern.test(url.pathname + url.hash),
+    )
+  )
+    return undefined;
+  if (url.pathname.length > 1 && url.pathname.endsWith("/"))
+    return `links to ${url.pathname}, which Cloudflare redirects to ${url.pathname.slice(0, -1)}. Drop the trailing slash.`;
+  // Nitro serves this endpoint even when no badge image was downloaded at build time.
+  if (url.pathname === "/badge.svg") return undefined;
+  const target = fileOf(url.pathname);
+  if (!target)
+    return `links to ${url.pathname}, which has no page or file. Fix the link or add the page.`;
+  // The playground reads its fragment as state, not as a heading.
+  if (url.hash.length > 1 && target.endsWith(".html") && url.pathname !== "/play") {
+    const id = decodeURIComponent(url.hash.slice(1));
+    if (!read(target).ids.has(id))
+      return `links to ${url.pathname}${url.hash}, but that page has no heading or element with the id "${id}". Fix the fragment.`;
+  }
+  return undefined;
+}
+
+// A link from the root means the same on every page, so the site's shared navigation is checked once.
+const fromRoot = new Map<string, string | undefined>();
 for (const file of files) {
   const page = urlOf(file);
-  const html = readFileSync(file, "utf8");
-  for (const link of linksOf(html)) {
-    const url = new URL(link, `${SITE}${page}`);
-    if (url.origin !== SITE) continue;
-    if (
-      excludedLinks.some(
-        (pattern) =>
-          pattern.test(link) || pattern.test(url.pathname) || pattern.test(url.pathname + url.hash),
-      )
-    )
-      continue;
-    if (url.pathname.length > 1 && url.pathname.endsWith("/")) {
-      problems.add(
-        `${page} links to ${url.pathname}, which Cloudflare redirects to ${url.pathname.slice(0, -1)}. Drop the trailing slash.`,
-      );
-      continue;
-    }
-    // Nitro serves this endpoint even when no badge image was downloaded at build time.
-    if (url.pathname === "/badge.svg") continue;
-    const target = fileOf(url.pathname);
-    if (!target) {
-      problems.add(
-        `${page} links to ${url.pathname}, which has no page or file. Fix the link or add the page.`,
-      );
-      continue;
-    }
-    // The playground reads its fragment as state, not as a heading.
-    if (url.hash.length > 1 && target.endsWith(".html") && url.pathname !== "/play") {
-      const id = decodeURIComponent(url.hash.slice(1));
-      if (!idsOf(target).has(id))
-        problems.add(
-          `${page} links to ${url.pathname}${url.hash}, but that page has no heading or element with the id "${id}". Fix the fragment.`,
-        );
-    }
+  for (const link of read(file).links) {
+    if (link.startsWith("/") && !fromRoot.has(link)) fromRoot.set(link, problemOf(link, page));
+    const problem = link.startsWith("/") ? fromRoot.get(link) : problemOf(link, page);
+    if (problem) problems.add(`${page} ${problem}`);
   }
 }
 
