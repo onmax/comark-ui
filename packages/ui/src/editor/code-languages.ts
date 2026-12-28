@@ -2,6 +2,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/vue-3";
 import { theme } from "comark-zoom/theme";
 import {
+  computed,
   defineComponent,
   h,
   onBeforeUnmount,
@@ -30,8 +31,8 @@ interface Block {
   target: { pos: number; valid: boolean };
   top: number;
   right: number;
-  language: string | undefined;
-  written: string | undefined;
+  /** The block's `language` attribute. */
+  info: string;
 }
 
 export const codeLanguagesCss = `@layer comark{${[
@@ -44,7 +45,10 @@ export const codeLanguagesCss = `@layer comark{${[
   `.cel-select:disabled{cursor:default}`,
 ].join("")}}`;
 
-const firstWord = (info: string) => info.trim().split(/\s/, 1)[0]?.toLowerCase() || undefined;
+const firstWord = (info: string) => info.trim().split(/\s/, 1)[0] || undefined;
+
+const sameBlock = (a: Block, b: Block | undefined) =>
+  a.id === b?.id && a.top === b.top && a.right === b.right && a.info === b.info;
 
 /**
  * A language select in the top right corner of each code block. It sits over the editor rather than inside it, so
@@ -70,13 +74,14 @@ export const CodeLanguageSelect = defineComponent({
   slots: Object as SlotsType<{ select: CodeLanguageSlot }>,
   setup(props, { slots }) {
     const blocks = shallowRef<Block[]>([]);
+    const editable = shallowRef(props.editor.isEditable);
     const layer = shallowRef<HTMLElement>();
     const targets = new Map<number, { pos: number; valid: boolean }>();
     const pluginKey = new PluginKey("codeLanguageTargets");
     let lastId = 0;
     const nameOf = (info: string) => {
       if (props.language) return props.language(info);
-      const word = firstWord(info);
+      const word = firstWord(info)?.toLowerCase();
       return word && Object.hasOwn(props.languages, word) ? word : undefined;
     };
 
@@ -85,21 +90,18 @@ export const CodeLanguageSelect = defineComponent({
       if (!box) return;
       const { view } = props.editor;
       const next: Block[] = [];
+      const ids = new Map([...targets].map(([id, { pos }]) => [pos, id]));
       props.editor.state.doc.descendants((node, pos) => {
-        if (node.type.name !== "codeBlock") return;
+        if (node.type.name !== "codeBlock") return !node.isTextblock;
         const element = view.nodeDOM(pos);
         if (element instanceof HTMLElement) {
           const rect = element.getBoundingClientRect();
-          const info = String(node.attrs.language ?? "");
           next.push({
-            id:
-              [...targets].find(([, target]) => target.valid && target.pos === pos)?.[0] ??
-              ++lastId,
+            id: ids.get(pos) ?? ++lastId,
             target: { pos, valid: true },
             top: rect.top - box.top,
             right: box.right - rect.right,
-            language: nameOf(info),
-            written: info.trim().split(/\s/, 1)[0] || undefined,
+            info: String(node.attrs.language ?? ""),
           });
         }
         return false;
@@ -109,7 +111,10 @@ export const CodeLanguageSelect = defineComponent({
         if (existing) block.target = existing;
         else targets.set(block.id, block.target);
       }
-      blocks.value = next;
+      const same =
+        next.length === blocks.value.length &&
+        next.every((block, index) => sameBlock(block, blocks.value[index]));
+      if (!same) blocks.value = next;
     }
 
     // Retained slot callbacks share a mapped target, never a reusable rendering element.
@@ -138,6 +143,7 @@ export const CodeLanguageSelect = defineComponent({
           state: {
             init: () => null,
             apply(tr) {
+              if (!tr.docChanged) return null;
               for (const [id, target] of targets) {
                 const mapped = tr.mapping.mapResult(target.pos, 1);
                 target.pos = mapped.pos;
@@ -149,7 +155,13 @@ export const CodeLanguageSelect = defineComponent({
               return null;
             },
           },
-          view: () => ({ update: measure }),
+          view: () => ({
+            update(view, { doc, selection }) {
+              editable.value = props.editor.isEditable;
+              // Moving the cursor moves no block. Another update can, such as an upload's placeholder.
+              if (doc !== view.state.doc || selection.eq(view.state.selection)) measure();
+            },
+          }),
         }),
       );
       if ("ResizeObserver" in globalThis) {
@@ -162,59 +174,53 @@ export const CodeLanguageSelect = defineComponent({
       resize?.disconnect();
     });
 
-    const options = () =>
-      Object.entries(props.languages)
-        .toSorted(([, a], [, b]) => a.localeCompare(b))
-        .map(([value, label]) => h("option", { value }, label));
+    const options = computed(() =>
+      Object.entries(props.languages).toSorted(([, a], [, b]) => a.localeCompare(b)),
+    );
 
-    const select = (block: Block, editable: boolean) =>
+    const select = ({ language, written, editable, choose }: CodeLanguageSlot) =>
       h(
         "select",
         {
           class: "cel-select",
           "aria-label": "Code language",
           disabled: !editable,
-          value: block.language ?? block.written ?? "",
+          value: language ?? written ?? "",
           onChange: (event: Event) => {
             // SAFETY: the listener is on this select.
             const { value } = event.target as HTMLSelectElement;
-            choose(block, value || null);
+            choose(value || null);
           },
         },
         [
           h("option", { value: "" }, "Plain text"),
           // A language it doesn't offer still shows, as written.
-          block.written && !block.language
-            ? h("option", { value: block.written, disabled: true }, block.written)
-            : null,
-          ...options(),
+          written && !language ? h("option", { value: written, disabled: true }, written) : null,
+          ...options.value.map(([value, label]) => h("option", { value }, label)),
         ],
       );
 
-    return () => {
-      const editable = props.editor.isEditable;
-      return h(
+    return () =>
+      h(
         "div",
         { ref: layer, class: "cel-layer" },
-        blocks.value.map((block) =>
-          h(
+        blocks.value.map((block) => {
+          const slot: CodeLanguageSlot = {
+            language: nameOf(block.info),
+            written: firstWord(block.info),
+            editable: editable.value,
+            choose: (language) => choose(block, language),
+          };
+          return h(
             "div",
             {
               key: block.id,
               class: "cel-block",
               style: { top: `${block.top + 4}px`, right: `${block.right + 4}px` },
             },
-            slots.select
-              ? slots.select({
-                  language: block.language,
-                  written: block.written,
-                  editable,
-                  choose: (language) => choose(block, language),
-                })
-              : select(block, editable),
-          ),
-        ),
+            slots.select ? slots.select(slot) : select(slot),
+          );
+        }),
       );
-    };
   },
 });
