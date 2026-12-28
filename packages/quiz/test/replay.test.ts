@@ -19,6 +19,9 @@ Which callback runs first?
 - [ ] A timeout
   > Timers wait.
 
+#hint
+Think about queues.
+
 #explain
 The queue empties first.
 ::`;
@@ -156,6 +159,36 @@ it("keeps a retry when the host repeats the old answer", () => {
   expect(block("wrong").dataset.state).toBe("idle");
   expect(document.activeElement).toBe(input);
 });
+
+it.each(["correct", "revealed"])(
+  "hides a hint closed on a %s question at the next host update, and repaints no other block",
+  (result) => {
+    apply(state());
+    const hint = button("open", "hint");
+    const actions = block("open").querySelector(".cqz-actions")!;
+    hint.click();
+    const [right, wrong] = keys("open");
+    const pick = result === "correct" ? right : wrong;
+    block("open").querySelector<HTMLElement>(`[data-key="${pick}"] input`)!.click();
+    button("open", "check").click();
+    if (result === "revealed") button("open", "reveal").click();
+    expect(block("open").dataset.state).toBe(result);
+    expect(touched(() => apply(state()))).toEqual([]);
+    expect(hint.hidden).toBe(false);
+
+    hint.focus();
+    hint.click();
+    expect(hint.getAttribute("aria-expanded")).toBe("false");
+    expect(hint.hidden).toBe(false);
+    expect(document.activeElement).toBe(hint);
+    expect(actions.hasAttribute("data-empty")).toBe(false);
+
+    expect(touched(() => apply(state()))).toEqual(["open"]);
+    expect(hint.hidden).toBe(true);
+    expect(actions.hasAttribute("data-empty")).toBe(result === "revealed");
+    expect(touched(() => apply(state()))).toEqual([]);
+  },
+);
 
 it("closes a poll once its deadline passes, though the host repeats itself", () => {
   apply(state());
