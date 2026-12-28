@@ -98,6 +98,8 @@ export function script(config: ScriptConfig): void {
     // With `writeIn` the field stays open while voting is open, and keeps what the reader typed until they send it.
     writeIn: boolean;
     drafting: boolean;
+    // What the host had sent when the block was last painted, from `hostState`.
+    painted: string;
   };
 
   const html = document.documentElement;
@@ -200,8 +202,6 @@ export function script(config: ScriptConfig): void {
   // comark-motion's runtime, looked up at each paint since its script may come later in the page. Without it, and in a
   // paint that restores state, results land at once.
   let layer: Layer | undefined;
-  // Where each bar of the block being painted was before the paint, so it can grow from there to its share.
-  let barsBefore: (Box | undefined)[] = [];
   const percentText = (n: number) => `${n}%`;
 
   function setPercent(option: HTMLElement, value: number | null) {
@@ -505,9 +505,6 @@ export function script(config: ScriptConfig): void {
       // One answer is 100% of itself, so a percent shows only once two people have answered.
       setPercent(option, shown && total > 1 ? Math.round(share * 100) : null);
       setVoters(option, (shown && data?.voters.get(model.keys[at] ?? "")) || [], n);
-      const bar = $(option, ".cqz-bar");
-      const from = barsBefore[at];
-      if (layer && bar && from && shown) layer.travel(bar, { from });
     }
     const words = shown ? count(total === 1 ? one : many, total) : "";
     const sum = part(model, ".cqz-total");
@@ -515,24 +512,45 @@ export function script(config: ScriptConfig): void {
     return words;
   }
 
-  function paint(model: Model, instant: boolean) {
-    if (instant) model.el.setAttribute("data-instant", "");
-    // SAFETY: comark-motion's runtime sets it, and this package doesn't depend on comark-motion.
-    layer = instant ? undefined : (window as { __comarkMotion?: Layer }).__comarkMotion;
-    barsBefore = layer
-      ? model.options.map((option) => $(option, ".cqz-bar")?.getBoundingClientRect())
-      : [];
-    if (model.kind === "question") paintQuestion(model);
-    else if (model.kind === "poll") paintPoll(model);
-    else paintRecall(model);
-    layer = undefined;
-    barsBefore = [];
-    if (instant) {
-      // The new styles land while transitions are off, so nothing moves when they come back.
-      void model.el.offsetWidth;
-      model.el.removeAttribute("data-instant");
-    }
+  // Everything a paint reads that a host sends, so state that repeats it leaves the block alone.
+  function hostState(model: Model) {
+    const data = results.get(model.id);
+    return JSON.stringify([
+      hosted,
+      data && [data.total, [...data.counts], [...data.voters]],
+      model.kind === "poll" && [pollClosed(model), voting.notice],
+    ]);
   }
+
+  type Painting = { model: Model; instant: boolean };
+  // Layout is read before the first write and after the last, so a page of blocks costs about what one does.
+  function paintAll(batch: Painting[]) {
+    // SAFETY: comark-motion's runtime sets it, and this package doesn't depend on comark-motion.
+    const runtime = (window as { __comarkMotion?: Layer }).__comarkMotion;
+    // Where each bar was before the paint, so it can grow from there to its share.
+    const bars = batch.flatMap(({ model, instant }) =>
+      runtime && !instant
+        ? own(model, ".cqz-bar").map((bar) => ({ model, bar, from: bar.getBoundingClientRect() }))
+        : [],
+    );
+    for (const { model, instant } of batch) {
+      if (instant) model.el.setAttribute("data-instant", "");
+      layer = instant ? undefined : runtime;
+      model.painted = hostState(model);
+      if (model.kind === "question") paintQuestion(model);
+      else if (model.kind === "poll") paintPoll(model);
+      else paintRecall(model);
+    }
+    layer = undefined;
+    for (const { model, bar, from } of bars)
+      if (model.el.hasAttribute("data-results")) runtime?.travel(bar, { from });
+    // The new styles land while transitions are off, so nothing moves when they come back. The first read lays out the
+    // page. Each block is still read, since one in a closed `<details>` is only styled when asked for itself.
+    const still = batch.flatMap(({ model, instant }) => (instant ? [model.el] : []));
+    for (const el of still) void el.offsetWidth;
+    for (const el of still) el.removeAttribute("data-instant");
+  }
+  const paint = (model: Model, instant: boolean) => paintAll([{ model, instant }]);
 
   function reset(model: Model) {
     model.result = null;
@@ -646,11 +664,11 @@ export function script(config: ScriptConfig): void {
     queueMicrotask(flush);
   };
 
-  function setup(el: HTMLElement) {
+  function setup(el: HTMLElement): Painting[] {
     const kind = el.dataset.quizKind;
     const id = el.dataset.quizId;
     if (models.has(el) || !id || (kind !== "question" && kind !== "poll" && kind !== "recall"))
-      return;
+      return [];
     // While the page loads, the parser may have added the block but not all of its parts; its end marker comes last.
     // Renderers that do not emit the end marker can still append a complete root in one operation.
     // Streamed roots remain deferred until their marker (or until all interactive parts are present).
@@ -665,8 +683,8 @@ export function script(config: ScriptConfig): void {
     const marked = !!el.querySelector(":scope>template.cqz-end");
     // Markerless roots are only safe to read after the initial document has
     // settled. During parsing, a renderer may append their children in pieces.
-    if (!marked && !announced) return;
-    if (!marked && !complete) return;
+    if (!marked && !announced) return [];
+    if (!marked && !complete) return [];
     let written: unknown;
     try {
       written = JSON.parse(el.dataset.labels ?? "{}");
@@ -702,6 +720,7 @@ export function script(config: ScriptConfig): void {
       noting: false,
       writeIn: el.hasAttribute("data-write-in"),
       drafting: false,
+      painted: "",
     };
     models.set(el, model);
     all.push(model);
@@ -718,16 +737,19 @@ export function script(config: ScriptConfig): void {
       restore(model, answer);
       model.local = !hosted;
     }
-    paint(model, true);
     fresh.push(id);
     later();
+    return [{ model, instant: true }];
   }
 
-  const scan = (node: ParentNode) => {
-    if (node instanceof HTMLElement && node.matches(".cqz[data-quiz-id]")) setup(node);
-    for (const el of $$(node, ".cqz[data-quiz-id]")) setup(el);
+  const setupAll = (roots: HTMLElement[]) => paintAll(roots.flatMap(setup));
+  const blocks = (node: ParentNode) => {
+    const inside = $$(node, ".cqz[data-quiz-id]");
+    return node instanceof HTMLElement && node.matches(".cqz[data-quiz-id]")
+      ? [node, ...inside]
+      : inside;
   };
-  scan(document);
+  setupAll(blocks(document));
   const pending = new Set<HTMLElement>();
   let pendingTimer = 0;
   const deferScan = (root: HTMLElement) => {
@@ -735,24 +757,26 @@ export function script(config: ScriptConfig): void {
     if (pendingTimer) return;
     pendingTimer = window.setTimeout(() => {
       pendingTimer = 0;
-      for (const el of pending) if (el.isConnected) setup(el);
+      setupAll([...pending].filter((el) => el.isConnected));
       pending.clear();
     }, 0);
   };
   // The renderer inlines the script after the first block, so the page's later blocks arrive after it.
   new MutationObserver((records) => {
+    const added: HTMLElement[] = [];
     for (const record of records)
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
         const root = node.closest<HTMLElement>(".cqz[data-quiz-id]");
         if (root) deferScan(root);
-        else scan(node);
+        else added.push(...blocks(node));
       }
+    setupAll(added);
   }).observe(html, { childList: true, subtree: true });
   const ready = () => {
     // Blocks from a renderer without the end marker wait until here.
     announced = true;
-    scan(document);
+    setupAll(blocks(document));
     flush();
   };
   if (document.readyState === "loading")
@@ -797,20 +821,20 @@ export function script(config: ScriptConfig): void {
       sent.set(id, answer);
       answers.set(id, answer);
     }
+    const batch: Painting[] = [];
     for (const model of all) {
       if (!model.el.isConnected) continue;
       const answer = sent.get(model.id);
-      let instant = !model.live;
-      if (answer && signature(answer) !== model.sent) {
-        restore(model, answer);
-        instant = true;
-      } else if (first && model.local && !answer) {
-        reset(model);
-        instant = true;
-      }
+      const changed = answer !== undefined && signature(answer) !== model.sent;
+      const forget = first && model.local && !answer;
+      if (changed) restore(model, answer);
+      else if (forget) reset(model);
       model.local = false;
-      paint(model, instant);
+      const restored = changed || forget;
+      if (restored || model.painted !== hostState(model))
+        batch.push({ model, instant: restored || !model.live });
     }
+    paintAll(batch);
   }
 
   const modelOf = (node: EventTarget | null) => {
