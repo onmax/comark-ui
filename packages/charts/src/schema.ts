@@ -446,11 +446,20 @@ function ganttTold(chart: Drawn): Told[] {
   return told;
 }
 
+// The checks, the annotations, and the drawing each ask for a chart's flows.
+const flowsRead = new WeakMap<Drawn, ReturnType<typeof readFlow>>();
+
 /**
  * A sankey's table: a row per flow, from the node in `x` to the node in the next column of names, as wide as the
  * column of numbers `y` names, or the first one. It has no flows when there is nothing it can draw.
  */
 export function flowOf(chart: Drawn) {
+  let flow = flowsRead.get(chart);
+  if (!flow) flowsRead.set(chart, (flow = readFlow(chart)));
+  return flow;
+}
+
+function readFlow(chart: Drawn) {
   const { headers, rows } = chart.data;
   const x = xOf(chart);
   const named = chart.y ? namedOf(chart) : undefined;
@@ -523,18 +532,32 @@ export function flowOf(chart: Drawn) {
     }
   }
   // A sankey runs one way, so a flow back to a node it came from has no column to land in.
-  const next = (from: number) => flows.flatMap((flow) => (flow.from === from ? [flow.to] : []));
-  const loop = (start: number, path: number[]): number[] | undefined => {
-    for (const to of next(path.at(-1)!)) {
-      if (to === start) return [...path, to];
-      if (!path.includes(to)) {
-        const found = loop(start, [...path, to]);
-        if (found) return found;
+  const next = nodes.map((): number[] => []);
+  const into = nodes.map(() => 0);
+  for (const { from, to } of flows) {
+    next[from]!.push(to);
+    into[to]!++;
+  }
+  // Taking away every node nothing flows into, over and over, leaves only loops and what they flow into.
+  const clear = [...nodes.keys()].filter((index) => !into[index]);
+  for (const from of clear) for (const to of next[from]!) if (!--into[to]!) clear.push(to);
+  // The loop told is the first one through the earliest node in the table that is on any.
+  const loop = (start: number) => {
+    const left = next.map((ends) => ends.values());
+    const seen = new Set([start]);
+    const path = [start];
+    while (path.length) {
+      const to = left[path.at(-1)!]!.next().value;
+      if (to === undefined) path.pop();
+      else if (to === start) return [...path, to];
+      else if (!seen.has(to)) {
+        seen.add(to);
+        path.push(to);
       }
     }
   };
   for (const start of nodes.keys()) {
-    const found = loop(start, [start]);
+    const found = into[start] ? loop(start) : undefined;
     if (!found) continue;
     told.push([
       "flow-cycle",

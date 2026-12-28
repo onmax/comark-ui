@@ -154,6 +154,25 @@ ${sizes.trim()}
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("points every bar of a long stacked chart at its own clip path", async () => {
+    const rows = Array.from(
+      { length: 40 },
+      (_, row) => `| task ${row} | ${row + 5} | ${row + 9} |`,
+    );
+    const page = chart(
+      `| task | before | after |\n| --- | --: | --: |\n${rows.join("\n")}`,
+      '{type="stacked"}',
+    );
+    const html = await render(page);
+    const ids = [...html.matchAll(/<clipPath id="([^"]+)"/g)].map((match) => match[1]!);
+    const references = [...html.matchAll(/clip-path="url\(#([^)]+)\)"/g)].map((match) => match[1]!);
+    expect(ids.length).toBeGreaterThanOrEqual(40);
+    const prefix = /^cch-[^-]+-1-/.exec(ids[0]!)![0];
+    expect(ids).toEqual(ids.map((_, at) => `${prefix}${at}`));
+    expect(references).toEqual(ids);
+    expect(await render(page)).toBe(html);
+  });
+
   it("gives identical charts separate clip paths when the first is in a closed disclosure", async () => {
     const render = createHtmlRenderer({
       plugins: [charts(), details()],
@@ -1285,6 +1304,38 @@ Salary.
     const html = await render(markdown);
     expect(html.match(/<svg role="img"/g)).toHaveLength(1);
     expect(html).toContain("<td>east</td>");
+  });
+
+  // Following every path through these layers took longer than anyone would wait.
+  it("draws a sankey whose flows fan out and back through 12 layers", async () => {
+    const wide = [0, 1, 2];
+    const flows = [
+      ...wide.map((to) => `| start | n0.${to} | 3 |`),
+      ...Array.from({ length: 11 }, (_, layer) =>
+        wide.flatMap((from) => wide.map((to) => `| n${layer}.${from} | n${layer + 1}.${to} | 1 |`)),
+      ).flat(),
+    ];
+    const table = (rows: string[]) =>
+      chart(`| from | to | amount |\n| --- | --- | --: |\n${rows.join("\n")}`, '{type="sankey"}');
+    expect(await issues(table(flows))).toEqual([]);
+    expect((await render(table(flows))).match(/<svg role="img"/g)).toHaveLength(1);
+    const [loop] = await issues(table([...flows, "| n11.2 | n10.1 | 1 |"]));
+    expect(loop).toContain("its flows run in a loop, `n10.1` to `n11.2` to `n10.1`, and");
+  });
+
+  it("tells a sankey's loop from its earliest node, past a shorter loop on the way", async () => {
+    const loops = async (rows: string) => {
+      const [first] = await issues(
+        chart(`| from | to | amount |\n| --- | --- | --: |\n${rows}`, '{type="sankey"}'),
+      );
+      return first?.match(/in a loop, (.+), and a/)?.[1];
+    };
+    expect(await loops("| a | b | 1 |\n| b | c | 1 |\n| c | b | 1 |\n| c | a | 1 |")).toBe(
+      "`a` to `b` to `c` to `a`",
+    );
+    expect(await loops("| a | y | 1 |\n| b | c | 1 |\n| y | z | 1 |\n| z | y | 1 |")).toBe(
+      "`y` to `z` to `y`",
+    );
   });
 
   it("renders the content as it is when there's nothing to draw", async () => {

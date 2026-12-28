@@ -215,16 +215,19 @@ export default /* @__PURE__ */ defineComarkPlugin<ChartsOptions | void, ChartsMe
  * A drawing hash and its document position keep ids apart even for identical charts, and the same between renders.
  */
 function stableIds(svg: string, number: number): string {
-  const ids = [...new Set([...svg.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]!))];
-  if (!ids.length) return svg;
-  const swap = (text: string, rename: (id: string, at: number) => string) =>
-    ids.reduce(
-      (out, id, at) =>
-        out
-          .replaceAll(` id="${id}"`, ` id="${rename(id, at)}"`)
-          .replaceAll(`url(#${id})`, `url(#${rename(id, at)})`),
-      text,
+  const ids = new Map<string, number>();
+  for (const [, id] of svg.matchAll(/ id="([^"]+)"/g)) if (!ids.has(id!)) ids.set(id!, ids.size);
+  if (!ids.size) return svg;
+  // One pass over the SVG, since a stacked chart has a clip path per bar.
+  const swap = (rename: (at: number) => string) =>
+    svg.replace(
+      / id="([^"]+)"|url\(#([^)"\s]+)\)/g,
+      (found, id: string | undefined, used: string) => {
+        const at = ids.get(id ?? used);
+        if (at === undefined) return found;
+        return id === undefined ? `url(#${rename(at)})` : ` id="${rename(at)}"`;
+      },
     );
-  const prefix = `cch-${hash(swap(svg, () => ""))}-${number}`;
-  return swap(svg, (_, at) => `${prefix}-${at}`);
+  const prefix = `cch-${hash(swap(() => ""))}-${number}`;
+  return swap((at) => `${prefix}-${at}`);
 }
