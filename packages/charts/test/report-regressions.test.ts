@@ -47,6 +47,13 @@ function expectLineNames(html: string, namesByHeight: string[]) {
 }
 
 describe("report chart regressions", () => {
+  it("guesses a character as wide in plain text as beside an accent or an emoji", () => {
+    const plain = Array.from({ length: 95 }, (_, at) => String.fromCharCode(32 + at));
+    for (const text of [...plain, plain.join(""), "a\r\nb"])
+      for (const other of ["é", "東", "👨‍👩‍👧"])
+        expect(guess(text, 12) + guess(other, 12)).toBeCloseTo(guess(text + other, 12), 8);
+  });
+
   it.each([
     ["upright", ""],
     ["horizontal", "{horizontal}"],
