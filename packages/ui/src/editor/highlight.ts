@@ -17,14 +17,38 @@ const languageOf = (node: ProseMirrorNode) =>
     .trim()
     .split(/\s/, 1)[0];
 
-function codeBlocks(doc: ProseMirrorNode) {
+function codeBlocks(doc: ProseMirrorNode, from = 0, to = doc.content.size) {
   const blocks: { node: ProseMirrorNode; pos: number }[] = [];
-  doc.descendants((node, pos) => {
+  doc.nodesBetween(from, to, (node, pos) => {
     if (node.type.name === "codeBlock") blocks.push({ node, pos });
     return !node.isTextblock;
   });
   return blocks;
 }
+
+/** How much of the document's start and end no step of `tr` touched, in positions. */
+function untouched(tr: Transaction) {
+  let start = tr.before.content.size;
+  let end = start;
+  for (const [index, step] of tr.steps.entries()) {
+    const { size } = tr.docs[index]!.content;
+    let moves = false;
+    step.getMap().forEach((from, to) => {
+      moves = true;
+      start = Math.min(start, from);
+      end = Math.min(end, size - to);
+    });
+    // A step that sets an attribute or a mark has an empty map, so it doesn't say where it was.
+    if (!moves) return { start: 0, end: 0 };
+  }
+  return { start, end };
+}
+
+/** The decorations of the code block at `pos`. `find` also returns what only touches it, such as the next block's. */
+const colorsOf = (decorations: DecorationSet, node: ProseMirrorNode, pos: number) => {
+  const end = pos + node.nodeSize;
+  return decorations.find(pos, end).filter(({ from, to }) => from >= pos && to <= end);
+};
 
 function styleOf(token: { color?: string; htmlStyle?: Record<string, string> }) {
   const style = token.htmlStyle ?? (token.color ? { color: token.color } : {});
@@ -46,13 +70,13 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
   }),
   addProseMirrorPlugins() {
     const { highlighter, themes } = this.options;
-    const ready = new Map<string, ShikiHighlighter>();
+    const ready = new Map<string, { shiki: ShikiHighlighter; grammar?: unknown }>();
     const asked = new Set<string>();
 
     /** The decorations that color the code block at `pos`, none while its language loads. */
     const colors = (node: ProseMirrorNode, pos: number) => {
       const language = languageOf(node);
-      const shiki = language ? ready.get(language) : undefined;
+      const shiki = language ? ready.get(language)?.shiki : undefined;
       if (!shiki) return [];
       let tokens;
       try {
@@ -81,6 +105,35 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
       );
 
     /**
+     * The languages whose grammar is new since the last call. Shiki also replaces the grammar of a language that embeds
+     * the one that loaded, such as Markdown's. A highlighter that can't tell has all of them colored again.
+     */
+    const reloaded = () => {
+      const languages = new Set<string>();
+      for (const [language, entry] of ready) {
+        let grammar;
+        try {
+          grammar = entry.shiki.getLanguage?.(language);
+        } catch {
+          // Shiki throws for `text`, which has no grammar.
+        }
+        if (grammar && grammar === entry.grammar) continue;
+        entry.grammar = grammar;
+        languages.add(language);
+      }
+      return languages;
+    };
+
+    /** Colors the blocks in `languages` again and leaves the others. */
+    const repaint = (doc: ProseMirrorNode, previous: DecorationSet, languages: Set<string>) => {
+      const blocks = codeBlocks(doc).filter(({ node }) => languages.has(languageOf(node)!));
+      return previous.remove(blocks.flatMap(({ node, pos }) => colorsOf(previous, node, pos))).add(
+        doc,
+        blocks.flatMap(({ node, pos }) => colors(node, pos)),
+      );
+    };
+
+    /**
      * Colors only the blocks `tr` changed. ProseMirror shares the nodes a transaction leaves alone, so a block that is
      * the same object where the old one maps to keeps its colors. Not when it moved into or out of a quote or list:
      * mapping drops its `shiki` class then.
@@ -88,7 +141,8 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
     const recolor = (tr: Transaction, previous: DecorationSet) => {
       const kept = new Set<number>();
       const stale: Decoration[] = [];
-      for (const { node, pos } of codeBlocks(tr.before)) {
+      const { start, end } = untouched(tr);
+      for (const { node, pos } of codeBlocks(tr.before, start, tr.before.content.size - end)) {
         const at = tr.mapping.mapResult(pos);
         if (
           !at.deletedAfter &&
@@ -98,11 +152,11 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
           kept.add(at.pos);
           continue;
         }
-        const end = pos + node.nodeSize;
-        // `find` also returns what only touches the range, such as the next block's decoration.
-        stale.push(...previous.find(pos, end).filter(({ from, to }) => from >= pos && to <= end));
+        stale.push(...colorsOf(previous, node, pos));
       }
-      const fresh = codeBlocks(tr.doc).filter(({ pos }) => !kept.has(pos));
+      const fresh = codeBlocks(tr.doc, start, tr.doc.content.size - end).filter(
+        ({ pos }) => !kept.has(pos),
+      );
       return previous
         .remove(stale)
         .map(tr.mapping, tr.doc)
@@ -118,8 +172,9 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
         state: {
           init: (_, { doc }) => decorate(doc),
           apply(tr, previous) {
-            if (tr.getMeta(codeHighlightKey)) return decorate(tr.doc);
-            return tr.docChanged ? recolor(tr, previous) : previous;
+            const current = tr.docChanged ? recolor(tr, previous) : previous;
+            const languages: Set<string> | undefined = tr.getMeta(codeHighlightKey);
+            return languages ? repaint(tr.doc, current, languages) : current;
           },
         },
         props: { decorations: (state) => codeHighlightKey.getState(state) },
@@ -134,14 +189,18 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
                 .then(() => highlighter(language))
                 .then((shiki) => {
                   if (!shiki || view.isDestroyed) return;
-                  ready.set(language, shiki);
-                  view.dispatch(view.state.tr.setMeta(codeHighlightKey, true));
+                  ready.set(language, { shiki });
+                  view.dispatch(view.state.tr.setMeta(codeHighlightKey, reloaded()));
                 })
                 .catch(() => {});
             }
           };
           load();
-          return { update: load };
+          return {
+            update: (_, { doc }) => {
+              if (doc !== view.state.doc) load();
+            },
+          };
         },
       }),
     ];

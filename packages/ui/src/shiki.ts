@@ -10,7 +10,8 @@ type Themes = { light: string; dark?: string };
 /**
  * What the preset needs of a Shiki highlighter: a `HighlighterCore` from `shiki/core` fits it. A highlighter that also
  * returns `grammarState` and takes it back lets a fence that grows, as in a streamed reply, highlight only its new
- * lines. `getLoadedLanguages` tells the preset when a grammar loaded, since a block can embed another language.
+ * lines. `getLoadedLanguages` tells the preset when a grammar loaded, since a block can embed another language, and
+ * `getLanguage` tells the editor which grammars that replaced.
  */
 export type ShikiHighlighter = {
   codeToTokens(
@@ -18,6 +19,7 @@ export type ShikiHighlighter = {
     options: { lang: string; themes: Themes; grammarState?: GrammarState },
   ): { tokens: Token[][]; grammarState?: GrammarState };
   getLoadedLanguages?(): readonly string[];
+  getLanguage?(language: string): unknown;
 };
 
 /** One highlighted fence. `head` holds the lines before its last line break, and the state they end in. */
