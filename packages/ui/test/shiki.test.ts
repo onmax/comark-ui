@@ -109,6 +109,23 @@ describe("createLazyHighlighter", () => {
     expect(shiki.language(null)).toBeUndefined();
   });
 
+  it("keeps a grammar keyed by a short name after it has loaded, and the host's aliases as passed", async () => {
+    // Shiki's TypeScript grammar is named `typescript` and declares `ts` as one of its own aliases.
+    const aliases = { mts: "ts" };
+    const shiki = createLazyHighlighter({
+      languages: { ts: () => import("shiki/langs/typescript.mjs") },
+      aliases,
+      themes,
+    });
+    const render = createHtmlRenderer(html({ ...offline, shiki }));
+
+    expect(await render(fence("ts", "const a = 1"))).toContain('class="shiki"');
+    expect(shiki.language("ts")).toBe("ts");
+    expect(shiki.language("mts")).toBe("ts");
+    expect(await render(fence("ts", "const b = 2"))).toContain('class="shiki"');
+    expect(aliases).toEqual({ mts: "ts" });
+  });
+
   it("leaves a block plain when its grammar fails to load, and loads it again next time", async () => {
     let fail = true;
     const shiki = createLazyHighlighter({

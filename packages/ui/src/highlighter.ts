@@ -58,7 +58,7 @@ export function createLazyHighlighter(options: LazyHighlighterOptions): LazyHigh
         createHighlighterCore({
           themes: loaded,
           langs: [],
-          langAlias: aliases,
+          langAlias: { ...aliases },
           engine: createJavaScriptRegexEngine(),
         }),
       )
