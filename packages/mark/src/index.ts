@@ -2,6 +2,7 @@ import type { Node } from "comark";
 import { defineComarkPlugin } from "comark";
 import { addRule, SPAN, type MarkdownExit, type StateInline } from "../../../shared/markdown-it.ts";
 import { walk } from "../../../shared/nodes.ts";
+import { isString } from "../../../shared/text.ts";
 
 // Ported from markdown-it-mark and markdown-it-sup (MIT, Vitaly Puzrin and Alex Kocharin), which ship no types.
 // Comark has no `mark_open` in its table, so a mark is its generic span; it already builds `sup_open`.
@@ -92,7 +93,7 @@ function restoreUnresolvedFootnoteRefs(state: {
     if (
       node[0] === "span" &&
       node.length === 3 &&
-      typeof label === "string" &&
+      isString(label) &&
       /^\^[^\s\]^]+$/.test(label) &&
       !definitions?.has(label.slice(1))
     )
