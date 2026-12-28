@@ -78,21 +78,28 @@ export function start(): () => void {
     }
   };
 
+  const width = (block: Element) => block.getBoundingClientRect().width;
+  // The text's column: the parent without its padding.
+  const text = (parent: Element) => {
+    const style = getComputedStyle(parent);
+    const box = parent.getBoundingClientRect();
+    const end = box.right - (parseFloat(style.paddingRight) || 0);
+    return { end, width: end - box.left - (parseFloat(style.paddingLeft) || 0) };
+  };
+  // The parts right inside a block that run past the text, unless the block clips or scrolls them.
+  const past = (block: Element, end: number) =>
+    getComputedStyle(block).overflowX === "visible"
+      ? [...block.children].filter((part) => part.getBoundingClientRect().right > end + 1)
+      : [];
+
   function place(nav: HTMLElement) {
     const parent = nav.parentElement;
     if (!parent) return;
     const inset = length(getComputedStyle(root).getPropertyValue("--comark-inset-end"));
     const room = root.clientWidth - inset - EDGE;
-    const text = () => {
-      const style = getComputedStyle(parent);
-      const box = parent.getBoundingClientRect();
-      const end = box.right - (parseFloat(style.paddingRight) || 0);
-      return { end, width: end - box.left - (parseFloat(style.paddingLeft) || 0) };
-    };
-    const width = (block: Element) => block.getBoundingClientRect().width;
     const beside = (blocks: Element[], widest: number) => {
       const edge = Math.max(
-        text().end,
+        text(parent).end,
         ...blocks.map((block) => block.getBoundingClientRect().right),
       );
       const space = room - edge;
@@ -103,14 +110,13 @@ export function start(): () => void {
 
     // Measured without the outline's column, so a block that only fits the column while it's kept still counts.
     reserve(false);
-    const { end, width: column } = text();
+    const { end, width: column } = text(parent);
     // A wide block counts, and so does a part right inside a block that runs past the text, such as a carousel's
     // slides running into the room beside it (comark-carousel's --cc-bleed). The outline itself doesn't.
     const wide = [...parent.children].flatMap((child) => {
       if (child === nav) return [];
       if (child.hasAttribute("data-wide")) return width(child) > column + 1 ? [child] : [];
-      if (getComputedStyle(child).overflowX !== "visible") return [];
-      return [...child.children].filter((part) => part.getBoundingClientRect().right > end + 1);
+      return past(child, end);
     });
     let spot = beside(wide, WIDTH);
     if (!spot && wide.length) {
@@ -140,28 +146,74 @@ export function start(): () => void {
       nav.style.left = `${spot.left}px`;
       nav.style.width = `${spot.width}px`;
     }
+    placed = new Map(
+      [...parent.children].map((child) => [
+        child,
+        child.hasAttribute("data-wide") ? width(child) : 0,
+      ]),
+    );
   }
+
+  // Whether blocks that arrived since the last placement can move the outline. Placing it lays out the whole page and
+  // measures every block, too slow for each paragraph of a streamed document.
+  function crowded(nav: HTMLElement, parent: Element) {
+    if (!placed.has(nav)) return true;
+    const { end } = text(parent);
+    const spills = (block: Element | null) =>
+      !!block && block !== nav && !block.hasAttribute("data-wide") && past(block, end).length > 0;
+    let crowds = false;
+    for (const child of parent.children) {
+      if (child.hasAttribute("data-wide")) crowds ||= placed.get(child) !== width(child);
+      else if (!placed.has(child)) {
+        placed.set(child, 0);
+        // The block before a new one may have grown since it arrived.
+        crowds ||= spills(child) || spills(child.previousElementSibling);
+      }
+    }
+    // More blocks on record than on the page: one left.
+    return crowds || placed.size !== parent.childElementCount;
+  }
+
+  const top = (section: { heading: HTMLElement }) => section.heading.getBoundingClientRect().top;
 
   function mark(nav: HTMLElement) {
     const parent = nav.parentElement;
     if (!parent) return;
-    const links = [...nav.querySelectorAll<HTMLAnchorElement>("a[href^='#']")];
+    const relisted = stale;
+    if (stale) {
+      stale = false;
+      const listed = links.length;
+      links = [...nav.querySelectorAll<HTMLAnchorElement>("a[href^='#']")];
+      // More links can push the marked one out of view.
+      if (links.length !== listed) marked = null;
+      sections = links.flatMap((link) => {
+        const heading = target(link, parent);
+        return heading ? [{ link, heading }] : [];
+      });
+      const tops = sections.map(top);
+      ordered = tops.every((value, index) => !index || value >= tops[index - 1]!);
+    }
     // A heading counts as read once it passes a little below the outline's top.
     const line = (parseFloat(getComputedStyle(nav).top) || 0) + 40;
     // At the bottom of what scrolls, the last section is the one being read, however short it is.
     const box = scroller?.contains(parent) ? scroller : root;
     const end = box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
-    let current = 0;
-    links.forEach((link, index) => {
-      const heading = target(link, parent);
-      if (heading && (end || heading.getBoundingClientRect().top <= line)) current = index;
-    });
-    links.forEach((link, index) =>
-      index === current
-        ? link.setAttribute("aria-current", "location")
-        : link.removeAttribute("aria-current"),
-    );
-    const link = links[current];
+    let read = end ? sections.length - 1 : -1;
+    if (!end && ordered) {
+      // Halves the headings left to measure, since a long page has hundreds.
+      for (let after = sections.length; read + 1 < after;) {
+        const middle = (read + after) >> 1;
+        if (top(sections[middle]!) <= line) read = middle;
+        else after = middle;
+      }
+    } else if (!end) read = sections.findLastIndex((section) => top(section) <= line);
+    const link = sections[read]?.link ?? links[0];
+    if (relisted || link !== active) {
+      for (const other of relisted ? links : [active])
+        if (other !== link) other?.removeAttribute("aria-current");
+      link?.setAttribute("aria-current", "location");
+      active = link;
+    }
     if (link && link !== marked && !folded && nav.hasAttribute("data-fits")) {
       marked = link;
       follow(nav, link);
@@ -214,6 +266,16 @@ export function start(): () => void {
   let scroller: Element | null = null;
   // The wide blocks the outline sits over, when it has no column beside them.
   let covering: Element[] = [];
+  // The blocks the last placement measured, with the width of each wide one.
+  let placed = new Map<Element, number>();
+  // The outline's links, and those with a heading on the page, read again once either may have changed.
+  let links: HTMLAnchorElement[] = [];
+  let sections: { link: HTMLAnchorElement; heading: HTMLElement }[] = [];
+  // Whether the headings go down the page in the outline's order. One in a closed `<details>` measures 0.
+  let ordered = false;
+  let stale = true;
+  // The link marked as the one being read.
+  let active: HTMLElement | undefined;
   // The link the list last followed.
   let marked: HTMLElement | null = null;
   let frame = 0;
@@ -227,8 +289,10 @@ export function start(): () => void {
       else {
         const nav = rail();
         if (nav) {
-          mark(nav);
+          const relisted = stale;
           clear(nav);
+          mark(nav);
+          if (relisted) fade(nav);
         }
       }
       placing = false;
@@ -239,31 +303,47 @@ export function start(): () => void {
   // would lay out the entire page twice while the reader types.
   let column = 0;
   let viewport = 0;
-  let blocks = 0;
   const resized = new ResizeObserver(([entry]) => {
     if (!entry) return;
     const width = entry.contentRect.width;
-    const count = entry.target.childElementCount;
-    update(width !== column || root.clientWidth !== viewport || count !== blocks);
+    const nav = rail();
+    stale = true;
+    update(
+      width !== column ||
+        root.clientWidth !== viewport ||
+        (entry.target.childElementCount !== placed.size && !!nav && crowded(nav, entry.target)),
+    );
     column = width;
     viewport = root.clientWidth;
-    blocks = count;
   });
+  // A heading or a link can change without resizing the document, such as an id the page rewrites or a
+  // `<details>` that opens in a scrolling column.
+  const edited = new MutationObserver(() => (stale = true));
   let observed: Element | null = null;
   function watch() {
     const nav = rail();
     const parent = nav?.parentElement ?? null;
     if (parent !== observed) {
       if (observed) resized.unobserve(observed);
-      if (parent) resized.observe(parent);
+      edited.disconnect();
+      if (parent) {
+        resized.observe(parent);
+        edited.observe(parent, {
+          childList: true,
+          subtree: true,
+          attributeFilter: ["id", "href", "open", "hidden"],
+        });
+      }
       observed = parent;
     }
     if (!nav) return;
     fold(nav);
+    stale = true;
     place(nav);
+    // Read before the marks change, so the page is laid out once.
+    clear(nav);
     mark(nav);
     fade(nav);
-    clear(nav);
   }
 
   addEventListener("resize", () => update(true), { signal });
@@ -281,6 +361,7 @@ export function start(): () => void {
       if (event.target === document) scroller = null;
       else if (event.target instanceof Element && parent && event.target.contains(parent))
         scroller = event.target;
+      else return;
       update(false);
     },
     {
@@ -351,6 +432,7 @@ export function start(): () => void {
       listeners.abort();
       resized.disconnect();
       inset.disconnect();
+      edited.disconnect();
       cancelAnimationFrame(frame);
       reserve(false);
       rail()?.removeAttribute("data-fits");
