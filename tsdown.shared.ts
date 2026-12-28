@@ -176,6 +176,8 @@ export const definePackage = (config: UserConfig) =>
     dts: true,
     clean: true,
     publint: true,
+    // The HTML renderers write a block's browser script with `toString()`, so minifying the build shortens the page too.
+    minify: true,
     ...config,
     plugins: [thirdPartyLicenses(), config.plugins],
   });
