@@ -1,3 +1,4 @@
+import type { MountOptions } from "comark-pele/render";
 import { theme } from "comark-zoom/theme";
 import { start } from "./script.ts";
 import { addStyles } from "../../../shared/styles.ts";
@@ -59,23 +60,47 @@ export const mermaidCss = `@layer comark{${[
   "@media print{.pele-diagram{break-inside:avoid}.cmm-bar{display:none}}",
 ].join("")}}`;
 
-/** Sizes Mermaid cards after Pele draws them in Vue, React, and Svelte, and adds the styles to the page once. */
-export function addMermaidStyles(): void {
+function sizeCard(card: HTMLElement) {
   // Pele calls onRender/onError after updating the card. On failure it can retain a dimmed SVG beside .pele-error,
   // before the framework updates data-error, so that SVG must not keep the previous successful width.
-  for (const card of document.querySelectorAll<HTMLElement>(".pele-diagram")) {
-    const svg = card.querySelector<SVGSVGElement>(":scope > svg");
-    const width = Number(svg?.getAttribute("width"));
-    const block = card.parentElement?.classList.contains("cmm") ? card.parentElement : card;
-    if (Number.isFinite(width) && width > 0 && !card.querySelector(":scope > .pele-error")) {
-      block.dataset.wide = "";
-      block.style.setProperty("--cmm-svg", `${Math.ceil(width)}px`);
-    } else {
-      delete block.dataset.wide;
-      block.style.removeProperty("--cmm-svg");
-    }
+  const svg = card.querySelector<SVGSVGElement>(":scope > svg");
+  const width = Number(svg?.getAttribute("width"));
+  const block = card.parentElement?.classList.contains("cmm") ? card.parentElement : card;
+  if (Number.isFinite(width) && width > 0 && !card.querySelector(":scope > .pele-error")) {
+    block.dataset.wide = "";
+    block.style.setProperty("--cmm-svg", `${Math.ceil(width)}px`);
+  } else {
+    delete block.dataset.wide;
+    block.style.removeProperty("--cmm-svg");
   }
+}
+
+/** Sizes every Mermaid card on the page after Pele draws them, and adds the styles to the page once. */
+export function addMermaidStyles(): void {
+  for (const card of document.querySelectorAll<HTMLElement>(".pele-diagram")) sizeCard(card);
   addStyles("mermaid", mermaidCss);
+}
+
+/** Pele's `options` for the diagram in the `.cmm` that `block` returns, which size its card after each drawing. */
+export function mermaidOptions(
+  options: MountOptions | undefined,
+  block: () => Element | null | undefined,
+): MountOptions {
+  const size = () => {
+    const card = block()?.querySelector<HTMLElement>(":scope > .pele-diagram");
+    if (card) sizeCard(card);
+  };
+  return {
+    ...options,
+    onRender(result) {
+      size();
+      options?.onRender?.(result);
+    },
+    onError(error) {
+      size();
+      options?.onError?.(error);
+    },
+  };
 }
 
 const icon = (name: string, path: string) =>
@@ -104,9 +129,16 @@ export function mermaidBar(): string {
 
 /**
  * Adds the Mermaid styles and starts the buttons of every diagram on the page, and returns a function that stops them.
- * The Vue, React, and Svelte diagrams call it on mount and stop it on unmount.
+ * The Vue, React, and Svelte diagrams call it on mount, with their own `.cmm` so that only its card is sized, and stop
+ * it on unmount.
  */
-export function startMermaid(): () => void {
-  addMermaidStyles();
+export function startMermaid(block?: Element | null): () => void {
+  if (block) {
+    const card = block.querySelector<HTMLElement>(":scope > .pele-diagram");
+    if (card) sizeCard(card);
+    addStyles("mermaid", mermaidCss);
+  } else {
+    addMermaidStyles();
+  }
   return start();
 }

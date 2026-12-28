@@ -2,6 +2,8 @@ import { createHtmlRenderer } from "@comark/html";
 import { expect, type Page, test } from "@playwright/test";
 import { comarkHtmlBundle } from "../packages/ui/test/comark-html-bundle.ts";
 import zoom, { components } from "../packages/zoom/src/html.ts";
+// The build, since the scripts it holds are the ones a page gets.
+import tabs, { components as tabsComponents } from "../packages/tabs/dist/html.mjs";
 import { fixture } from "./helpers.ts";
 
 let bundle: string;
@@ -94,5 +96,46 @@ for (const renderer of ["react", "svelte"]) {
     await expect.poll(() => runs(page)).toBe(2);
     await page.locator("main img[data-zoom]").click();
     await expect(page.locator(".cz-dialog")).toBeVisible();
+  });
+
+  test(`${renderer} ComarkHtml parses a block's script once per page, and later copies still start their blocks`, async ({
+    page,
+  }) => {
+    await fixture(page, "");
+    const render = createHtmlRenderer({ plugins: [tabs()], components: tabsComponents });
+    const group = (name: string) =>
+      render(
+        `::tabs{sync="pm"}\n:::tabs-item{label="pnpm"}\n${name} one\n:::\n:::tabs-item{label="npm"}\n${name} two\n:::\n::`,
+      );
+    const [first, second] = [await group("First"), await group("Second")];
+    expect(first).toContain("<script>");
+    await mount(page, renderer, count + first);
+    await expect.poll(() => runs(page)).toBe(1);
+    const users = () =>
+      page.evaluate(
+        () => (window as unknown as { __comarkTabs?: { users: number } }).__comarkTabs?.users,
+      );
+    expect(await users()).toBe(1);
+    await page.getByRole("tab", { name: "npm", exact: true }).click();
+    await expect(page.getByText("First two")).toBeVisible();
+
+    const added = page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let scripts = 0;
+          new MutationObserver((records) => {
+            for (const { addedNodes, removedNodes } of records)
+              if (removedNodes.length && addedNodes[0]?.nodeName === "SCRIPT") scripts++;
+          }).observe(document.querySelector("main")!, { childList: true, subtree: true });
+          setTimeout(() => resolve(scripts), 300);
+        }),
+    );
+    await update(page, count + second);
+    // The page's own script ran again; the tabs script only looked for the new tabs, which take the kept choice.
+    await expect.poll(() => runs(page)).toBe(2);
+    await expect.poll(users).toBe(2);
+    expect(await added).toBe(1);
+    await expect(page.getByText("Second two")).toBeVisible();
+    await expect(page.getByText("Second one")).toBeHidden();
   });
 }

@@ -99,6 +99,32 @@ for (const renderer of ["react", "vue", "svelte"]) {
   });
 }
 
+for (const renderer of ["react", "vue", "svelte"]) {
+  test(`${renderer} sizes only its own diagram`, async ({ page }) => {
+    await page.setContent("<main></main><section></section>");
+    await page.addScriptTag({ content: bundle });
+    const mount = (selector: string) =>
+      page.evaluate(
+        ({ renderer, selector, small }) => {
+          const app = window as unknown as {
+            MermaidTest: {
+              diagram: (renderer: string, target: Element, content: string) => unknown;
+            };
+          };
+          app.MermaidTest.diagram(renderer, document.querySelector(selector)!, small);
+        },
+        { renderer, selector, small },
+      );
+    await mount("main");
+    await expect(page.locator("main .cmm")).toHaveAttribute("data-wide", "");
+    // Sizing the first card again would put its width back.
+    await page.locator("main .cmm").evaluate((card) => card.removeAttribute("data-wide"));
+    await mount("section");
+    await expect(page.locator("section .cmm")).toHaveAttribute("data-wide", "");
+    await expect(page.locator("main .cmm")).not.toHaveAttribute("data-wide");
+  });
+}
+
 // Pele loads when a document has a diagram, so the card shows its source until it has.
 test.describe("while Pele loads", () => {
   let app: Awaited<ReturnType<typeof mermaidApp>>;
