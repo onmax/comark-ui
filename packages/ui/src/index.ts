@@ -13,12 +13,7 @@ import type { EmbedOptions } from "comark-embed";
 import type { FigureOptions } from "comark-figure";
 import type { FileTreeOptions } from "comark-file-tree";
 import type { FootnotesOptions } from "comark-footnotes";
-import {
-  CALLOUT_BLOCKS,
-  HTML_TAGS,
-  type CalloutsOptions,
-  type ReferencesOptions,
-} from "comark-github";
+import { HTML_TAGS, type CalloutsOptions, type ReferencesOptions } from "comark-github";
 import type { IconOptions, Icons } from "comark-icon";
 import type { IncludeOptions } from "comark-include";
 import type { KeysOptions } from "comark-keys";
@@ -39,7 +34,7 @@ import type { BundleOptions } from "comark-bundle";
 import type { TimeOptions } from "comark-time";
 import type { XrefOptions } from "comark-xref";
 import type { ZoomOptions } from "comark-zoom";
-import { on, optionsOf, register, type Part } from "./plugins.ts";
+import { blocksOf, on, optionsOf, register, type Part } from "./plugins.ts";
 import { componentInfo, type ComponentInfo } from "./info.ts";
 import type { MermaidOptions } from "./mermaid-limits.ts";
 import type { ShikiOptions } from "./shiki.ts";
@@ -306,16 +301,6 @@ const TAGS: [keyof PresetOptions, string[]][] = [
   ["bundle", words("details div span summary")],
   ["xref", words("caption figcaption figure")],
 ];
-// The blocks each plugin replaces while parsing, by the option that turns it on.
-const BLOCKS: [keyof PresetOptions, string[]][] = [
-  ["details", words("accordion-item collapsible details")],
-  ["metrics", words("progress stats")],
-  ["social", words("message")],
-  ["table", words("table")],
-  ["tabs", words("code-group tabs-item")],
-  ["time", words("time")],
-  ["xref", words("ref")],
-];
 
 /** Builds a renderer's preset. Use the one from `comark-ui/html`, `/vue`, `/react`, or `/svelte`. */
 export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): Preset<C> {
@@ -337,13 +322,6 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
       ? KATEX_TAGS
       : []),
   ]);
-  const calloutOptions = optionsOf(options.github)?.callouts;
-  const calloutBlocks =
-    on(options.github) && on(calloutOptions) && on(optionsOf(calloutOptions)?.blocks);
-  const blocks = [
-    ...BLOCKS.flatMap(([key, list]) => (enabled(key) ? list : [])),
-    ...(calloutBlocks ? CALLOUT_BLOCKS : []),
-  ];
   const info = componentInfo({
     ...options,
     ...Object.fromEntries(absent.map((key) => [key, false])),
@@ -353,7 +331,7 @@ export function preset<C>(renderer: Renderer<C>, options: PresetOptions = {}): P
     plugins,
     components,
     tags: [...tags],
-    blocks,
+    blocks: blocksOf(options),
     scripts: [...scripts],
     componentInfo: info,
   };

@@ -3,6 +3,7 @@ import critic from "comark-critic";
 import deflist from "comark-deflist";
 import figure from "comark-figure";
 import footnotes from "comark-footnotes";
+import { CALLOUT_BLOCKS } from "comark-github";
 import { createIcons } from "comark-icon";
 import include from "comark-include";
 import keys from "comark-keys";
@@ -29,6 +30,28 @@ export const optionsOf = <T>(value: T | boolean | undefined): T | undefined =>
 // What cast, table, and tests read when they get no options: no file, so a document can't pull one off the disk.
 const noFiles = { read: () => undefined };
 const noBuilds = { ...noFiles, list: () => undefined };
+
+// The blocks each plugin replaces while parsing, by the option that turns it on.
+const BLOCKS: [keyof PresetOptions, string[]][] = [
+  ["details", ["accordion-item", "collapsible", "details"]],
+  ["metrics", ["progress", "stats"]],
+  ["social", ["message"]],
+  ["table", ["table"]],
+  ["tabs", ["code-group", "tabs-item"]],
+  ["time", ["time"]],
+  ["xref", ["ref"]],
+];
+
+/** The names in `Preset.blocks` for `options`. The plugins that only the HTML entry has replace none. */
+export const blocksOf = (options: PresetOptions = {}): string[] => {
+  const callouts = optionsOf(options.github)?.callouts;
+  return [
+    ...BLOCKS.flatMap(([key, list]) => (on(options[key]) ? list : [])),
+    ...(on(options.github) && on(callouts) && on(optionsOf(callouts)?.blocks)
+      ? CALLOUT_BLOCKS
+      : []),
+  ];
+};
 
 export function register<C>(renderer: Renderer<C>, options: PresetOptions = {}) {
   const plugins: AnyPlugin[] = [];

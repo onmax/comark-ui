@@ -36,60 +36,59 @@ import tabs from "comark-tabs";
 import tests from "comark-tests";
 import time from "comark-time";
 import zoom from "comark-zoom";
-import type { AnyPlugin, PresetOptions } from "./index.ts";
+import type { AnyPlugin, PresetOptions, Renderer } from "./index.ts";
 import { register } from "./plugins.ts";
 
 export type { PresetOptions } from "./index.ts";
 
 const components = {};
-const part = <P>(plugin: P) => ({ default: plugin, components });
+export const part = <P>(plugin: P) => ({ default: plugin, components });
+
+/** The parse plugin of every package that Vue, React, and Svelte render, without its components. */
+export const parts: Renderer<undefined> = {
+  badge: part(badge),
+  cards: part(cards),
+  carousel: part(carousel),
+  cast: part(cast),
+  charts: part(charts),
+  chips: part(chips),
+  code: part(code),
+  codeNotes: part(codeNotes),
+  colors: part(colors),
+  details: part(details),
+  diagrams: part(diagrams),
+  embed: part(embed),
+  fields: part(fields),
+  fileTree: part(fileTree),
+  github: { callouts, references, html, components },
+  icon: part(icon),
+  links: { external, anchors, components },
+  magicMove: part(magicMove),
+  mark: part(mark),
+  math: part(math),
+  media: part(media),
+  mermaid: part(mermaid),
+  metrics: part(metrics),
+  outline: part(outline),
+  properties: part(properties),
+  social: part(social),
+  qr: part(qr),
+  sources: part(sources),
+  steps: part(steps),
+  table: part(table),
+  files: part(files),
+  tabs: part(tabs),
+  tests: part(tests),
+  gitGraph: part(gitGraph),
+  bundle: part(bundle),
+  time: part(time),
+  typeset: undefined,
+  zoom: part(zoom),
+  motion: part(motion),
+};
 
 /**
  * The parse plugins of `comark-ui/vue`, `comark-ui/react`, and `comark-ui/svelte`, which are the same, without their
  * components, for a page that renders with a framework's lazy map. A test checks each against its preset's plugins.
  */
-export const plugins = (options?: PresetOptions): AnyPlugin[] =>
-  register<undefined>(
-    {
-      badge: part(badge),
-      cards: part(cards),
-      carousel: part(carousel),
-      cast: part(cast),
-      charts: part(charts),
-      chips: part(chips),
-      code: part(code),
-      codeNotes: part(codeNotes),
-      colors: part(colors),
-      details: part(details),
-      diagrams: part(diagrams),
-      embed: part(embed),
-      fields: part(fields),
-      fileTree: part(fileTree),
-      github: { callouts, references, html, components },
-      icon: part(icon),
-      links: { external, anchors, components },
-      magicMove: part(magicMove),
-      mark: part(mark),
-      math: part(math),
-      media: part(media),
-      mermaid: part(mermaid),
-      metrics: part(metrics),
-      outline: part(outline),
-      properties: part(properties),
-      social: part(social),
-      qr: part(qr),
-      sources: part(sources),
-      steps: part(steps),
-      table: part(table),
-      files: part(files),
-      tabs: part(tabs),
-      tests: part(tests),
-      gitGraph: part(gitGraph),
-      bundle: part(bundle),
-      time: part(time),
-      typeset: undefined,
-      zoom: part(zoom),
-      motion: part(motion),
-    },
-    options,
-  ).plugins;
+export const plugins = (options?: PresetOptions): AnyPlugin[] => register(parts, options).plugins;

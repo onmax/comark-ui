@@ -45,6 +45,7 @@
     "./editor/vue": "./dist/editor-vue.mjs",
     "./framework": "./dist/framework.mjs",
     "./html": "./dist/html.mjs",
+    "./html/plugins": "./dist/html-plugins.mjs",
     "./html/react": "./dist/html-react.mjs",
     "./html/svelte": {
       "types": "./dist/svelte/html.d.ts",

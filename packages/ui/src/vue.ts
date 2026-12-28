@@ -1,4 +1,4 @@
-import { type Component, defineComponent, h, onMounted, type PropType } from "vue";
+import type { Component } from "vue";
 import * as badge from "comark-badge/vue";
 import * as cards from "comark-cards/vue";
 import * as carousel from "comark-carousel/vue";
@@ -38,39 +38,14 @@ import * as time from "comark-time/vue";
 import * as zoom from "comark-zoom/vue";
 import * as motion from "comark-motion/vue";
 import { type Preset, type PresetOptions, preset } from "./index.ts";
-import { issuesCss, issuesInner, issuesOf, type IssuesOptions } from "./issues.ts";
 import { Mermaid } from "./vue-mermaid.ts";
 import { typeset } from "./vue-typeset.ts";
-import { addStyles } from "../../../shared/styles.ts";
 
 export { ComarkHtml } from "./html-vue.ts";
+export { ComarkIssues } from "./issues-vue.ts";
 export { commentsCss, criticCss } from "./index.ts";
 export type { PresetOptions } from "./index.ts";
 export { issuesCss, issuesOf, type IssuesOptions } from "./issues.ts";
-
-/**
- * The problems a parse found in a document, from `meta.issues`, as `comark-ui/html`'s `renderIssues()` draws them. It
- * renders nothing when there are none, and adds its styles when it mounts. Put it above the document.
- */
-export const ComarkIssues = defineComponent({
-  name: "ComarkIssues",
-  props: {
-    meta: { type: Object, default: undefined },
-    // SAFETY: Vue checks each value is a string or a function, which IssuesOptions calls with the count.
-    title: { type: [String, Function] as PropType<IssuesOptions["title"]>, default: undefined },
-    // SAFETY: as `title`.
-    hint: { type: [String, Function] as PropType<IssuesOptions["hint"]>, default: undefined },
-  },
-  setup(props) {
-    onMounted(() => addStyles("issues", issuesCss));
-    return () => {
-      const issues = issuesOf(props.meta);
-      if (!issues.length) return null;
-      const inner = issuesInner(issues, { title: props.title, hint: props.hint });
-      return h("details", { class: "cis", "data-comark-frame": "", open: true, innerHTML: inner });
-    };
-  },
-});
 
 const mermaid = { default: pele, components: { pele: Mermaid } };
 

@@ -131,6 +131,8 @@ import { plugins } from "comark-ui/vue/plugins";
 const tree = await parseMarkdown(markdown, { plugins: plugins(options) });
 ```
 
+`comark-ui/html/plugins` is the same for `comark-ui/html`. It also exports `names(options)`, every component and block name a document may write, for a linter or another tool that parses without rendering.
+
 ## Renderers
 
 | Renderer | Import |

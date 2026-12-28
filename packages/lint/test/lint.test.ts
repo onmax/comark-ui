@@ -8,6 +8,8 @@ import charts, { components as chartComponents } from "comark-charts/html";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { defineDoctorDiagnostics } from "vite-doctor/extension";
 import { runProjectFixture } from "vite-doctor/testkit";
+import html from "comark-ui/html";
+import pele from "comark-pele";
 import { lint, type LintOptions, resolveConfig } from "../src/index.ts";
 import comark from "../src/doctor.ts";
 
@@ -271,6 +273,20 @@ describe("comark/unknown-component", () => {
   it("knows the embeds of an installed comark-embed", async () => {
     const markdown = `::embed{url="https://www.youtube.com/watch?v=KCrXgy8qtjM" title="Vite in 100 Seconds"}\n::\n`;
     expect(await lint(markdown, await resolveConfig())).toEqual([]);
+  });
+
+  it("reads the same plugins and names from the installed preset as comark-ui/html gives", async () => {
+    const { plugins, components } = await resolveConfig();
+    const preset = html({
+      mermaid: false,
+      github: { references: false, html: false },
+      links: { external: false },
+    });
+    // comark-pele is loaded beside the preset, without the images it would draw.
+    expect(plugins.map(({ name }) => name)).toEqual(
+      [...preset.plugins, pele()].map(({ name }) => name),
+    );
+    expect(components).toEqual([...Object.keys(preset.components), ...preset.blocks]);
   });
 
   it("knows the progress source name replaced by an installed preset", async () => {
