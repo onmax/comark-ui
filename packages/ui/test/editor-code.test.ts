@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { EditorContent } from "@tiptap/vue-3";
+import { Editor, EditorContent } from "@tiptap/vue-3";
 import type { LanguageRegistration } from "shiki";
 import { createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
@@ -7,7 +7,7 @@ import dark from "shiki/themes/github-dark.mjs";
 import light from "shiki/themes/github-light.mjs";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createApp, defineComponent, h, nextTick, ref, type VNode } from "vue";
-import { CodeHighlight, toMarkdown } from "../src/editor.ts";
+import { CodeHighlight, codeHighlightKey, ComarkKit, toMarkdown } from "../src/editor.ts";
 import { CodeLanguageSelect, type CodeLanguageSlot, useComarkEditor } from "../src/editor-vue.ts";
 
 const source = "```ts\nconst a = 1\n```\n\n```cobol\nMOVE A TO B\n```\n";
@@ -22,6 +22,8 @@ const grammars: Record<string, () => Promise<{ default: LanguageRegistration[] }
   json: () => import("shiki/langs/json.mjs"),
 };
 const themes = { light: "github-light", dark: "github-dark" };
+
+const text = (value: string) => ({ type: "text", text: value });
 
 const unmounts: (() => void)[] = [];
 afterEach(() => {
@@ -143,6 +145,112 @@ describe("CodeHighlight", () => {
       highlight.mockRestore();
     }
   });
+
+  it("highlights a loaded grammar's blocks, and those that embed it", async () => {
+    const own = await createHighlighterCore({
+      themes: [light, dark],
+      langs: [],
+      engine: createJavaScriptRegexEngine(),
+    });
+    const highlight = vi.spyOn(own, "codeToTokens");
+    const highlighted = () => highlight.mock.calls.splice(0).map(([, { lang }]) => lang);
+    const langs: typeof grammars = {
+      json: grammars.json!,
+      md: () => import("shiki/langs/markdown.mjs"),
+      python: () => import("shiki/langs/python.mjs"),
+    };
+    const editor = new Editor({
+      extensions: [
+        ComarkKit,
+        CodeHighlight.configure({
+          themes,
+          highlighter: async (language) => {
+            await own.loadLanguage(...(await langs[language]!()).default);
+            return own;
+          },
+        }),
+      ],
+      content: {
+        type: "doc",
+        content: [
+          { type: "codeBlock", attrs: { language: "json" }, content: [text('{ "a": 1 }')] },
+          {
+            type: "codeBlock",
+            attrs: { language: "md" },
+            content: [text("~~~python\nx = 1\n~~~")],
+          },
+          { type: "paragraph" },
+        ],
+      },
+    });
+    unmounts.push(() => editor.destroy());
+    const colored = (index: number) =>
+      editor.view.dom.querySelectorAll("pre")[index]!.querySelectorAll("span[style]").length;
+    await vi.waitFor(() => expect(Math.min(colored(0), colored(1))).toBeGreaterThan(0));
+    expect(new Set(highlighted())).toEqual(new Set(["json", "md"]));
+    const before = colored(1);
+
+    editor.commands.insertContentAt(editor.state.doc.content.size, {
+      type: "codeBlock",
+      attrs: { language: "python" },
+      content: [text("y = 2")],
+    });
+    await vi.waitFor(() => expect(colored(2)).toBeGreaterThan(1));
+    expect(highlighted()).toEqual(["md", "python"]);
+    expect(colored(1)).toBeGreaterThan(before);
+  });
+
+  it("keeps the colors a full highlight would give through edits", async () => {
+    const { editor, host, loads, markdown } = await mount();
+    await Promise.all(loads);
+    const code = (name: string) => `\`\`\`ts\nconst ${name} = 1\n\`\`\``;
+    markdown.value = `Intro\n\n${code("a")}\n\n${code("b")}\n\nMiddle\n\n${code("c")}\n\nEnd\n`;
+    const drawn = () =>
+      codeHighlightKey
+        .getState(editor.state)!
+        .find()
+        .map(({ from, to }) => `${from}-${to}`)
+        .toSorted();
+    // Loading a grammar again colors every block of its language, so it gives the whole answer.
+    const whole = () => {
+      const kept = drawn();
+      editor.view.dispatch(editor.state.tr.setMeta(codeHighlightKey, new Set(["ts"])));
+      return [kept, drawn()] as const;
+    };
+    const at = (index: number) => {
+      let pos = 0;
+      for (let child = 0; child < index; child++) pos += editor.state.doc.child(child).nodeSize;
+      return pos;
+    };
+    const check = () => {
+      const [kept, full] = whole();
+      expect(full.length).toBeGreaterThan(3);
+      expect(kept).toEqual(full);
+    };
+    await vi.waitFor(() => expect(host.querySelectorAll("pre.shiki")).toHaveLength(3));
+
+    editor.chain().setNodeSelection(at(1)).wrapIn("blockquote").run();
+    expect(editor.state.doc.child(1).type.name).toBe("blockquote");
+    check();
+    editor
+      .chain()
+      .setNodeSelection(at(1) + 1)
+      .lift("blockquote")
+      .run();
+    expect(editor.state.doc.child(1).type.name).toBe("codeBlock");
+    check();
+    // Two edits far apart, with whole blocks between them.
+    editor.view.dispatch(editor.state.tr.insertText("x", at(4) + 1).insertText("y", 1));
+    check();
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(at(2), "language", null));
+    check();
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(at(2), "language", "ts"));
+    check();
+    editor.view.dispatch(editor.state.tr.delete(at(1) + 3, at(2) + 3));
+    check();
+    editor.commands.undo();
+    check();
+  });
 });
 
 describe("CodeLanguageSelect", () => {
@@ -250,5 +358,56 @@ describe("CodeLanguageSelect", () => {
     expect(buttons.map((button) => button.textContent)).toEqual(["ts", "cobol"]);
     buttons[0]!.click();
     await vi.waitFor(() => expect(markdown.value).toContain("```json\nconst a = 1\n```"));
+  });
+
+  it("measures and sorts nothing when only the cursor moves", async () => {
+    const { editor, host } = await mount({ languages, language });
+    const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const compare = vi.spyOn(String.prototype, "localeCompare");
+    try {
+      editor.commands.setTextSelection(3);
+      editor.commands.setTextSelection(5);
+      await nextTick();
+      expect(measure).not.toHaveBeenCalled();
+
+      editor.commands.insertContentAt(0, { type: "codeBlock", attrs: { language: "json" } });
+      await nextTick();
+      expect(measure).toHaveBeenCalled();
+      expect(compare).not.toHaveBeenCalled();
+      const selects = [...host.querySelectorAll<HTMLSelectElement>(".cel-select")];
+      expect(selects.map(({ value }) => value)).toEqual(["json", "typescript", "cobol"]);
+
+      // An upload's placeholder moves blocks without an edit or a cursor move.
+      measure.mockClear();
+      editor.view.dispatch(editor.state.tr.setMeta("placeholder", true));
+      expect(measure).toHaveBeenCalled();
+    } finally {
+      measure.mockRestore();
+      compare.mockRestore();
+    }
+  });
+
+  it("follows languages that change after it mounts", async () => {
+    const offered = ref<Record<string, string>>({ json: "JSON" });
+    const { host } = await mount({
+      get languages() {
+        return offered.value;
+      },
+    });
+    const first = () => host.querySelector<HTMLSelectElement>(".cel-select")!;
+    expect([...first().options].map(({ text: label }) => label)).toEqual([
+      "Plain text",
+      "ts",
+      "JSON",
+    ]);
+    offered.value = { ts: "TypeScript", json: "JSON", c: "C" };
+    await nextTick();
+    expect([...first().options].map(({ text: label }) => label)).toEqual([
+      "Plain text",
+      "C",
+      "JSON",
+      "TypeScript",
+    ]);
+    expect(first().value).toBe("ts");
   });
 });

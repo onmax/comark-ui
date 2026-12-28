@@ -154,14 +154,18 @@ export function splitFences(tokens: Token[]) {
   }
 }
 
+const META_WORD = new RegExp(`(?:^|\\s)${META}="([^"]*)"`);
+const SUBMODULE_WORD = new RegExp(`(?:^|\\s)${SUBMODULE}="([^"]+)"`);
+const OLD_WORD = new RegExp(`(?:^|\\s)${OLD}(?:\\s|$)`);
+
 function decode(pre: ElementNode) {
-  const match = new RegExp(`(?:^|\\s)${META}="([^"]*)"`).exec(text(pre[1].meta));
+  const match = META_WORD.exec(text(pre[1].meta));
   return match ? decodeText(match[1]!) : undefined;
 }
 
 function submoduleOf(node: Node) {
   if (!isElement(node) || node[0] !== "pre") return;
-  const match = new RegExp(`(?:^|\\s)${SUBMODULE}="([^"]+)"`).exec(text(node[1].meta));
+  const match = SUBMODULE_WORD.exec(text(node[1].meta));
   if (!match) return;
   try {
     return decodeURIComponent(match[1]!);
@@ -172,33 +176,31 @@ function submoduleOf(node: Node) {
 
 // A code block that isn't a diff's file is reported and left out, rather than shown as the scope's summary.
 const isCode = (node: Node) => isElement(node) && node[0] === "pre";
-const fileOf = (node: Node) =>
-  isElement(node) && node[0] === "pre" && decode(node) !== undefined ? node : undefined;
+const fileOf = (node: Node) => (isElement(node) && node[0] === "pre" ? decode(node) : undefined);
 const isOld = (node: Node | undefined): node is ElementNode =>
-  isElement(node) &&
-  node[0] === "pre" &&
-  new RegExp(`(?:^|\\s)${OLD}(?:\\s|$)`).test(text(node[1].meta));
+  isElement(node) && node[0] === "pre" && OLD_WORD.test(text(node[1].meta));
 
-// Each file's block with the block after it that holds its old side, when it has one.
+// Each file's block with what its fence says, and the block after it that holds its old side, when it has one.
+type FileBlock = { encoded: Encoded; old?: ElementNode };
 function filesIn(nodes: Node[]) {
-  const files = new Map<ElementNode, ElementNode | undefined>();
+  const files = new Map<ElementNode, FileBlock>();
   nodes.forEach((node, at) => {
-    const pre = fileOf(node);
-    if (!pre) return;
-    const next = nodes.slice(at + 1).find((each) => isElement(each) || text(each).trim());
-    files.set(pre, decode(pre)!.split && isOld(next) ? next : undefined);
+    const encoded = fileOf(node);
+    if (!isElement(node) || !encoded) return;
+    let after = at + 1;
+    while (after < nodes.length && !isElement(nodes[after]) && !text(nodes[after])) after++;
+    const next = nodes[after];
+    files.set(node, { encoded, old: encoded.split && isOld(next) ? next : undefined });
   });
   return files;
 }
 
 function readFile(
   pre: ElementNode,
-  oldPre: ElementNode | undefined,
+  { encoded, old: oldPre }: FileBlock,
   budget: { cells: number },
   index: number,
 ): PullFile {
-  // SAFETY: `fileOf` only passes a block `decode` reads.
-  const encoded = decode(pre)!;
   const code = lines(pre);
   const before = oldPre ? lines(oldPre) : code;
   const rows: PullRow[] = [];
@@ -261,11 +263,11 @@ export function readPull(node: ElementNode, data: Data): Pull {
       scopes.push({
         title: text(propsOf(child, data).title) || undefined,
         summary: content.filter((each) => !isCode(each) && (isElement(each) || text(each))),
-        files: [...filesIn(content)].map(([pre, old]) => readFile(pre, old, budget, ++nextFile)),
+        files: [...filesIn(content)].map(([pre, file]) => readFile(pre, file, budget, ++nextFile)),
       });
     } else if (isElement(child) && files.has(child)) {
       if (!loose) scopes.push((loose = { summary: [], files: [] }));
-      loose.files.push(readFile(child, files.get(child), budget, ++nextFile));
+      loose.files.push(readFile(child, files.get(child)!, budget, ++nextFile));
     } else if (!isCode(child) && (isElement(child) || text(child))) {
       if (!loose) scopes.push((loose = { summary: [], files: [] }));
       loose.summary.push(child);
@@ -305,21 +307,22 @@ export function checkPulls(nodes: Node[], issues: Issue[]) {
   let scopes = 0;
   const checkFences = (nodes: Node[], block: string) => {
     const files = filesIn(nodes);
+    const olds = new Set([...files.values()].map((file) => file.old));
     for (const pre of nodes) {
       if (!isElement(pre) || pre[0] !== "pre") continue;
       const submodule = submoduleOf(pre);
-      const unread = files.has(pre) && decode(pre)!.unread;
+      const file = files.get(pre)?.encoded;
       if (submodule)
         issues.push({
           rule: "comark/diff/pull-unreadable-diff",
           message: `${block}: it can't draw the submodule summary for \`${submodule}\`. Regenerate the diff with \`git diff --submodule=short\`.`,
         });
-      else if (unread)
+      else if (file?.unread)
         issues.push({
           rule: "comark/diff/pull-unreadable-diff",
-          message: `${block}: the diff of \`${decode(pre)!.path}\` holds a line git doesn't print, ${JSON.stringify(unread)}. Paste \`git diff\` output as it is, with nothing added between its lines.`,
+          message: `${block}: the diff of \`${file.path}\` holds a line git doesn't print, ${JSON.stringify(file.unread)}. Paste \`git diff\` output as it is, with nothing added between its lines.`,
         });
-      else if (!files.has(pre) && ![...files.values()].includes(pre))
+      else if (!file && !olds.has(pre))
         issues.push({
           rule: "comark/diff/pull-unreadable-diff",
           message: `${block}: a ${text(pre[1].language) ? `\`\`\`${text(pre[1].language)}` : "code"} block isn't a git diff it can read. Paste \`git diff\` output, with its \`diff --git\` and \`@@\` lines, into a \`\`\`diff fence.`,
