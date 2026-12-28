@@ -1,27 +1,42 @@
 /** The candidate nearest to `word`, when one is close enough to be a typo of it. */
 export function closest(word: string, candidates: readonly string[]): string | undefined {
+  if (candidates.includes(word)) return word;
   let best: string | undefined;
   let bestDistance = Math.max(1, Math.floor(word.length / 3)) + 1;
+  const row = new Int32Array(word.length + 1);
   for (const candidate of candidates) {
-    const distance = levenshtein(word, candidate);
+    const distance = levenshtein(word, candidate, bestDistance - 1, row);
     if (distance < bestDistance) [best, bestDistance] = [candidate, distance];
+    if (bestDistance === 1) break;
   }
   return best;
 }
 
-function levenshtein(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++)
-      next[j] = Math.min(
-        next[j - 1]! + 1,
-        row[j]! + 1,
-        row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    row = next;
+/**
+ * The edit distance between `a` and `b`, or any number above `max` when it is more than `max`. Cells further than `max`
+ * from the diagonal can't be on a path that short, so only that band is computed, in `row`, which holds `a.length + 1`.
+ */
+function levenshtein(a: string, b: string, max: number, row: Int32Array): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  for (let j = 0; j <= a.length; j++) row[j] = j;
+  for (let i = 1; i <= b.length; i++) {
+    const from = Math.max(1, i - max);
+    const to = Math.min(a.length, i + max);
+    const char = b.charCodeAt(i - 1);
+    let diagonal = row[from - 1]!;
+    let left = from === 1 ? i : max + 1;
+    let least = left;
+    row[from - 1] = left;
+    for (let j = from; j <= to; j++) {
+      const above = row[j]!;
+      left = Math.min(left + 1, above + 1, diagonal + (a.charCodeAt(j - 1) === char ? 0 : 1));
+      diagonal = above;
+      row[j] = left;
+      if (left < least) least = left;
+    }
+    if (least > max) return least;
   }
-  return row[b.length]!;
+  return row[a.length]!;
 }
 
 const LISTED = 20;

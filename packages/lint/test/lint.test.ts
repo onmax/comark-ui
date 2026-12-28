@@ -8,10 +8,14 @@ import charts, { components as chartComponents } from "comark-charts/html";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { defineDoctorDiagnostics } from "vite-doctor/extension";
 import { runProjectFixture } from "vite-doctor/testkit";
-import { lint, resolveConfig } from "../src/index.ts";
+import { lint, type LintOptions, resolveConfig } from "../src/index.ts";
 import comark from "../src/doctor.ts";
 
 const options = { plugins: [annotate()], components };
+const placed = async (rule: string, markdown: string, more: LintOptions = {}) =>
+  (await lint(markdown, more))
+    .filter((found) => found.rule === rule)
+    .map(({ line, column }) => [line, column]);
 const check = async (markdown: string) =>
   (await lint(markdown, options)).map(({ rule, line, column, message, fix }) => ({
     rule,
@@ -482,6 +486,21 @@ describe("comark/unsafe-url", () => {
     ]);
   });
 
+  it("places repeated URLs in order, written plainly or with character references", async () => {
+    const markdown = [
+      '<a href="javascript:x">1</a> <a href="javascript:x">2</a>',
+      '<a href="jav&#x61;script:x">3</a>',
+      '<a href="javascript&colon;y">4</a> <a href="java&#115;cript:y">5</a>',
+    ].join("\n\n");
+    expect(await placed("comark/unsafe-url", markdown)).toEqual([
+      [1, 10],
+      [1, 39],
+      [3, 10],
+      [5, 10],
+      [5, 45],
+    ]);
+  });
+
   it("reads a character reference past U+10FFFF as U+FFFD", async () => {
     expect(await check(`<a href="&#${"9".repeat(400)};">x</a> <a href="&#x110000;">y</a>`)).toEqual(
       [],
@@ -511,6 +530,32 @@ describe("comark/duplicate-id", () => {
         ({ line }) => line,
       ),
     ).toEqual([3]);
+  });
+});
+
+describe("comark/duplicate-id placement", () => {
+  it("counts a heading whose label writes its own slug once", async () => {
+    expect(
+      await placed(
+        "comark/duplicate-id",
+        "## Setup {#setup}\n\n## Pond {#setup}\n\n## Census {#census}\n\nText {#census}",
+      ),
+    ).toEqual([
+      [3, 9],
+      [7, 6],
+    ]);
+  });
+
+  it("builds nested heading ids from the headings above", async () => {
+    const markdown = "## Pond\n\n### Ducks\n\nText {#pond-ducks}\n\nText {#ducks}";
+    expect(await placed("comark/duplicate-id", markdown, { headingIds: "nested" })).toEqual([
+      [5, 6],
+    ]);
+  });
+
+  it("falls back to the first line after the frontmatter for an id the source doesn't write", async () => {
+    const markdown = '---\ntitle: Pond\n---\n\n<b id="a&amp;b">x</b> <b id="a&amp;b">y</b>';
+    expect(await placed("comark/duplicate-id", markdown)).toEqual([[4, undefined]]);
   });
 });
 
@@ -556,6 +601,23 @@ describe("comark/missing-alt", () => {
   });
 });
 
+describe("comark/missing-alt placement", () => {
+  it("places each HTML image, on one line or several, in any quotes and case", async () => {
+    const markdown = [
+      `<img src="a.png"> <img src='a.png'> <img src="a.png?x">`,
+      `<img SRC = "a.png">`,
+      `<img src="a.png" alt=""> <img src="a.png">`,
+    ].join("\n\n");
+    expect(await placed("comark/missing-alt", markdown)).toEqual([
+      [1, 6],
+      [1, 24],
+      [1, 42],
+      [3, 6],
+      [5, 31],
+    ]);
+  });
+});
+
 describe("comark/empty-link", () => {
   it("reports a link with nothing between its brackets", async () => {
     expect(
@@ -573,6 +635,23 @@ describe("comark/empty-link", () => {
   it("locates a repeated source after a valid link and raw HTML links", async () => {
     expect(await check(`[the pond](/pond/)\n\n<a href="/pond/"></a>`)).toEqual([
       expect.objectContaining({ rule: "comark/empty-link", line: 3 }),
+    ]);
+  });
+
+  it("places each empty link, on one line or several, Markdown and HTML", async () => {
+    const markdown = [
+      `[](/a) [](/a/b) <a href="/a"></a> [](/a)`,
+      `<a HREF='/a'></a> [](/b)`,
+      `[](/b)`,
+    ].join("\n\n");
+    expect(await placed("comark/empty-link", markdown)).toEqual([
+      [1, 2],
+      [1, 9],
+      [1, 20],
+      [1, 36],
+      [3, 4],
+      [3, 20],
+      [5, 2],
     ]);
   });
 
