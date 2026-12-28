@@ -172,6 +172,106 @@ test("wrapping a paragraph keeps the outline column in place", async ({ page }) 
   await expect(page.locator(".cto-rail")).toBeHidden();
 });
 
+// Adds blocks before the outline one frame at a time, the way a streamed document grows, and counts the writes to
+// `data-comark-rail` and to the links.
+const stream = (page: Page, blocks: string[]) =>
+  page.evaluate(async (blocks) => {
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    };
+    await settle();
+    const writes = { column: 0, links: 0 };
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records)
+        writes[target === document.documentElement ? "column" : "links"]++;
+    });
+    const nav = document.querySelector(".cto-rail")!;
+    observer.observe(document.documentElement, { attributeFilter: ["data-comark-rail"] });
+    observer.observe(nav, { attributeFilter: ["aria-current"], subtree: true });
+    for (const block of blocks) {
+      nav.insertAdjacentHTML("beforebegin", block);
+      await settle();
+    }
+    observer.disconnect();
+    return writes;
+  }, blocks);
+
+test("streamed paragraphs keep the outline in place, and a streamed wide block moves it", async ({
+  page,
+}) => {
+  await open(page, 1440, { room: true, extra: carousel });
+  expect(await reserved(page)).toBe(true);
+  expect((await stream(page, Array(5).fill("<p>More text.</p>"))).column).toBe(0);
+  expect(await reserved(page)).toBe(true);
+
+  await open(page, 1440);
+  await stream(page, [
+    "<p>More text.</p>",
+    '<div data-wide class="late" style="width:50rem;height:4rem"></div>',
+  ]);
+  const [nav, late] = [await box(page, ".cto-rail"), await box(page, ".late")];
+  expect(nav.left - late.right).toBeGreaterThanOrEqual(40);
+});
+
+test("a streamed block that grows wide moves the outline when the next one arrives", async ({
+  page,
+}) => {
+  for (const block of [
+    '<div data-wide class="grows" style="width:20rem"></div>',
+    '<div><div class="grows" style="width:20rem"></div></div>',
+  ]) {
+    await open(page, 1440);
+    const before = await box(page, ".cto-rail");
+    await stream(page, [block]);
+    expect((await box(page, ".cto-rail")).left).toBe(before.left);
+    await page.locator(".grows").evaluate((part) => (part.style.width = "50rem"));
+    await stream(page, ["<p>More text.</p>"]);
+    const [nav, grown] = [await box(page, ".cto-rail"), await box(page, ".grows")];
+    expect(nav.left - grown.right).toBeGreaterThanOrEqual(40);
+  }
+});
+
+test("a heading in a closed block doesn't throw off which one is being read", async ({ page }) => {
+  await open(page, 1440);
+  await page.evaluate(() => {
+    const details = document.createElement("details");
+    const usage = document.querySelector("#usage")!;
+    usage.before(details);
+    details.append(usage);
+  });
+  const current = page.locator(".cto-rail a[aria-current]");
+  await page.locator("#faq").evaluate((heading) => heading.scrollIntoView());
+  await expect(current).toHaveText("FAQ");
+  await page.locator("#options").evaluate((heading) => heading.scrollIntoView());
+  await expect(current).toHaveText("Options");
+});
+
+test("a wide block that leaves gives the outline its place back", async ({ page }) => {
+  await open(page, 1440);
+  const before = await box(page, ".cto-rail");
+  await stream(page, ['<div data-wide class="leaves" style="width:50rem;height:4rem"></div>']);
+  expect((await box(page, ".cto-rail")).left).toBeGreaterThan(before.left);
+  await page.locator(".leaves").evaluate((block) => block.remove());
+  await expect.poll(async () => (await box(page, ".cto-rail")).left).toBe(before.left);
+});
+
+test("the outline marks a heading whose id and link change while it's read", async ({ page }) => {
+  await open(page, 1440);
+  const current = page.locator(".cto-rail a[aria-current]");
+  await page.locator("#options").evaluate((heading) => heading.scrollIntoView());
+  await expect(current).toHaveText("Options");
+  await page.evaluate(() => {
+    const heading = document.querySelector("#faq")!;
+    const next = heading.cloneNode(true) as HTMLElement;
+    next.id = "questions";
+    heading.replaceWith(next);
+    document.querySelector(".cto-rail a[href='#faq']")!.setAttribute("href", "#questions");
+  });
+  await page.locator("#questions").evaluate((heading) => heading.scrollIntoView());
+  await expect(current).toHaveText("FAQ");
+  await expect(current).toHaveCount(1);
+});
+
 test("reserving the rail cannot clip a two-slide carousel when room goes negative", async ({
   page,
 }) => {
