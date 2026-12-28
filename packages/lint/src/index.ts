@@ -1049,8 +1049,10 @@ function headingLocations(
     while (ancestors.at(-1) && ancestors.at(-1)!.level >= level) ancestors.pop();
     let headingText = content;
     if (headingIds === "nested" && level >= 3) {
-      const parts = ancestors.filter((item) => item.level >= 2).map((item) => item.text);
-      headingText = [...parts, content].join(" ");
+      const parts: string[] = [];
+      for (const { level, text } of ancestors) if (level >= 2) parts.push(text);
+      parts.push(content);
+      headingText = parts.join(" ");
     }
     const generated = slug(headingText);
     // An explicit heading label is the parser's sole source for this ID when it
