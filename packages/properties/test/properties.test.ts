@@ -1,3 +1,4 @@
+import { runInThisContext } from "node:vm";
 import { createHtmlRenderer, renderHtmlFromDocument } from "@comark/html";
 import { createMarkdownParser, parseMarkdown } from "comark";
 import { describeTime } from "comark-time/client";
@@ -105,6 +106,27 @@ describe("comark-properties", () => {
     expect(fixed).toMatch(
       date("2026-10-23", "23\\. Okt\\. 2026", "Fr\\., 23\\. Okt\\. 2026", ' lang="de-DE"'),
     );
+  });
+
+  it("writes each document's dates in its own locale, whatever came before", async () => {
+    for (const [locale, label, tip] of [
+      [undefined, "Oct 23, 2026", "Fri, Oct 23, 2026"],
+      ["de-DE", "23\\. Okt\\. 2026", "Fr\\., 23\\. Okt\\. 2026"],
+      [undefined, "Oct 23, 2026", "Fri, Oct 23, 2026"],
+    ] as const)
+      expect(await render(review, { locale })).toMatch(
+        date("2026-10-23", label, tip, locale ? ` lang="${locale}"` : ""),
+      );
+  });
+
+  it("inlines a date script that runs without comark-time's module", async () => {
+    // The second argument of the script's call is describeTime's source.
+    const source = describeTime.toString();
+    expect(scripts[0]).toContain(source.slice(0, source.indexOf("\n")));
+    const alone: typeof describeTime = runInThisContext(`(${source})`);
+    const options = { now: "2026-11-04T12:00:00Z", timeZone: "UTC" };
+    for (const at of ["2026-11-02", "2026-10-13T09:30:00Z"])
+      expect(alone(at, options)).toEqual(describeTime(at, options));
   });
 
   it("moves the automatic box when an explicit one arrives later in a stream", async () => {

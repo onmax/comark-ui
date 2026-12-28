@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { runInThisContext } from "node:vm";
 import { createHtmlRenderer } from "@comark/html";
 import { defineComarkPlugin, parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
@@ -335,5 +336,77 @@ describe("describeTime", () => {
     expect(describeTime(Number.NaN, settings)).toBeUndefined();
     expect(() => at("2026-11-02", { threshold: "soon" })).toThrow(/threshold "soon"/);
     expect(() => at("2026-11-02", { now: "never" })).toThrow(/now isn't a valid date/);
+  });
+
+  const slot = Symbol.for("comark-time:intl-cache");
+  const kept = (): Map<string, unknown> => Reflect.get(globalThis, slot);
+
+  it("builds its formatters once for dates that share a locale and zone", () => {
+    Reflect.deleteProperty(globalThis, slot);
+    const dates = ["2026-11-02", "2026-10-13", "2026-11-02T09:30:00Z", "2025-10-13T09:30"];
+    const first = dates.map((date) => at(date));
+    const formatters = [...kept().values()];
+    expect(dates.map((date) => at(date))).toEqual(first);
+    expect([...kept().values()]).toEqual(formatters);
+    expect([...kept().values()].every((value, index) => value === formatters[index])).toBe(true);
+  });
+
+  it("keeps at most 128 formatters, and says the same once one was dropped", () => {
+    Reflect.deleteProperty(globalThis, slot);
+    const locales = ["en", "es", "de", "fr", "it", "pt", "nl", "sv", "da", "fi", "pl", "cs"];
+    const zones = ["UTC", "Europe/Madrid", "America/New_York", "Asia/Tokyo", "Asia/Kolkata"];
+    const all = () =>
+      locales.flatMap((locale) =>
+        zones.map((timeZone) => {
+          const time = at("2026-10-13T09:30:00Z", { locale, timeZone });
+          expect(kept().size).toBeLessThanOrEqual(128);
+          return time;
+        }),
+      );
+    const first = all();
+    expect(kept().size).toBe(128);
+    expect(all()).toEqual(first);
+  });
+
+  it("runs from its source alone, as comark-properties inlines it", () => {
+    const alone: typeof describeTime = runInThisContext(`(${describeTime.toString()})`);
+    for (const date of ["2026-11-02", "2025-10-13", "2026-11-02T09:30:00Z", "2026-11-02T09:30"])
+      for (const options of [{}, { locale: "es", timeZone: "Europe/Madrid" }])
+        expect(alone(date, { ...settings, ...options })).toEqual(at(date, options));
+    expect(() => alone("2026-11-02", { timeZone: "Mars/Olympus" })).toThrow(RangeError);
+  });
+
+  it.each([
+    [{ locale: "en_US" }, /Incorrect locale information/],
+    [{ timeZone: "Mars/Olympus" }, /Invalid time zone/],
+    [{ threshold: "soon" }, /threshold "soon"/],
+  ])("throws a RangeError every time for %j, in the plugin too", (options, message) => {
+    for (let run = 0; run < 2; run++) {
+      expect(() => at("2026-11-02", options)).toThrow(RangeError);
+      expect(() => at("2026-11-02", options)).toThrow(message);
+      expect(() => time(options)).toThrow(message);
+    }
+  });
+
+  it("follows the runtime's zone when it changes", () => {
+    const zone = process.env.TZ;
+    const tip = (timeZone: string) => {
+      process.env.TZ = timeZone;
+      return flat(describeTime("2026-11-02T09:30:00Z", { now: settings.now })?.tip ?? "");
+    };
+    try {
+      expect(tip("UTC")).toBe("Mon, Nov 2, 2026, 9:30 AM UTC");
+      expect(tip("Asia/Tokyo")).toBe("Mon, Nov 2, 2026, 6:30 PM GMT+9");
+      // Both are Mountain Standard Time in November, and only Denver moves its clock in summer.
+      const summer = (timeZone: string) => {
+        process.env.TZ = timeZone;
+        return describeTime("2026-07-02T06:30:00Z", { now: settings.now })?.label;
+      };
+      expect(summer("America/Phoenix")).toBe("Jul 1");
+      expect(summer("America/Denver")).toBe("Jul 2");
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });
