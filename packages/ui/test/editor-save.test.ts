@@ -152,6 +152,14 @@ describe("frontmatter", () => {
     },
   );
 
+  it("protects a YAML comment when a decoded value contains its marker", async () => {
+    const markdown = '---\na: "\\uE0000\\uE000" # note\n---\n\nBody\n';
+    expect(await checkMarkdown(markdown)).toMatchObject({
+      editable: false,
+      reason: expect.stringContaining("YAML comments"),
+    });
+  });
+
   it("compares nested lists and mappings when a save rewrites them", async () => {
     const markdown = "---\na: [1, {b: [2, null]}]\nc: {}\n---\n\nBody\n";
     expect(await checkMarkdown(markdown)).toMatchObject({ editable: true });

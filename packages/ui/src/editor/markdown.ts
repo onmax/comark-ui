@@ -1048,13 +1048,16 @@ function hasComment(yaml: string, value: unknown): boolean {
   const tagged = yaml.replace(hashes, (match) => match + tag(count++));
   if (!count) return false;
   let values = "";
+  let original = "";
   try {
+    // YAML escapes can decode to a tag already present before tagging.
+    original = JSON.stringify(value);
     values = JSON.stringify(data(tagged));
   } catch {
     // Then every candidate is checked below.
   }
   return [...yaml.matchAll(hashes)].some(({ index }, at) => {
-    if (values.includes(tag(at))) return false;
+    if (values.includes(tag(at)) && !original.includes(tag(at))) return false;
     const end = yaml.indexOf("\n", index + 1);
     try {
       return equal(data(yaml.slice(0, index) + (end === -1 ? "" : yaml.slice(end))), value);
