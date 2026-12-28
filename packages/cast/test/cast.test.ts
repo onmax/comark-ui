@@ -63,7 +63,7 @@ describe("comark-cast", () => {
   it("reads escape sequences split anywhere as if they came whole", async () => {
     const text =
       "\u001b]0;title\u0007a\u001b[38;2;1;2;3mb\u001b[0m\u001b]8;;https://x.dev\u001b\\link\u001b]8;;\u001b\\\r\n" +
-      "\u001bPq#0~\u001b\\c\u001b[1;4md\u001b[0m";
+      "\u001bPq#0~\u001b\\\u001b(B\u001b)0\u001b#8c\u001b[1;4md\u001b[0m";
     const events = (chunks: string[]) =>
       inline(header, ...chunks.map((chunk) => JSON.stringify([0.1, "o", chunk])));
     const expected =
@@ -73,6 +73,13 @@ describe("comark-cast", () => {
       expect(await screen(events(chunks)), `${size} per event`).toBe(expected);
       expect(await screen(events(chunks).replace("::cast", '::cast{mode="log"}'))).toBe(expected);
     }
+  });
+
+  it("inserts and erases nothing for a negative count", async () => {
+    const event = (text: string) => inline(header, JSON.stringify([0.1, "o", text]));
+    expect(await screen(event("a\u001b[-1@b"))).toBe("ab");
+    expect(await screen(event("abc\r\u001b[-1X"))).toBe("abc");
+    expect(await screen(event("abc\r\u001b[-1P"))).toBe("abc");
   });
 
   it("drops a long clipboard sequence split across many events without rereading it", async () => {

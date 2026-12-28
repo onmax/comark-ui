@@ -190,7 +190,8 @@ export class Terminal {
 
   private erase(row: number, from: number, to: number) {
     const line = this.lines[row];
-    if (!line) return;
+    // A negative count, as in `ESC[-1X`, erases nothing.
+    if (!line || to <= from) return;
     const { chars, pens } = line;
     if (to >= chars.length && this.pen.bg === "") {
       chars.length = pens.length = Math.min(chars.length, from);
@@ -321,10 +322,12 @@ export class Terminal {
         line.chars.splice(this.x, n(0));
         line.pens.splice(this.x, n(0));
         return;
-      case "@":
-        line.chars.splice(this.x, 0, ...Array<string>(n(0)).fill(" "));
-        line.pens.splice(this.x, 0, ...Array<Pen>(n(0)).fill(blankPen));
+      case "@": {
+        const count = Math.max(0, n(0));
+        line.chars.splice(this.x, 0, ...Array<string>(count).fill(" "));
+        line.pens.splice(this.x, 0, ...Array<Pen>(count).fill(blankPen));
         return;
+      }
       case "s":
         this.stored = { x: this.x, y: this.y };
         return;
@@ -364,7 +367,8 @@ export class Terminal {
     const body = start + 1 + next.length;
     // OSC, DCS, and the like: titles and links have nothing to draw.
     const isString = next === "]" || next === "P" || next === "_" || next === "^";
-    if (!next || ((next === "[" || isString) && body === text.length)) {
+    const isCharset = next === "(" || next === ")" || next === "#";
+    if (!next || ((next === "[" || isString || isCharset) && body === text.length)) {
       this.pending = text.slice(start);
       return text.length;
     }
@@ -389,8 +393,7 @@ export class Terminal {
     if (next === "7") this.stored = { x: this.x, y: this.y };
     else if (next === "8") this.move(this.stored.x, this.stored.y);
     else if (next === "M") this.y = Math.max(0, this.y - 1);
-    else if (next === "(" || next === ")" || next === "#")
-      return body + graphemeAt(text, body).length;
+    else if (isCharset) return body + graphemeAt(text, body).length;
     return body;
   }
 
