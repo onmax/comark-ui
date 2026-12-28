@@ -173,8 +173,17 @@ export function start(css: string): () => void {
     if (node.matches(".cc-track")) resized.observe(node);
     for (const track of node.querySelectorAll(".cc-track")) resized.observe(track);
   };
-  const watch = () => observe(document.documentElement);
-  watch();
+  observe(document.documentElement);
+  // Components that mount together share one scan of the page.
+  let watchQueued = false;
+  const watch = () => {
+    if (watchQueued) return;
+    watchQueued = true;
+    queueMicrotask(() => {
+      watchQueued = false;
+      if (!signal.aborted) observe(document.documentElement);
+    });
+  };
   // The HTML renderer inlines the script after the first carousel, so the page's later carousels arrive after it.
   const added = new MutationObserver((records) => {
     for (const record of records) record.addedNodes.forEach(observe);

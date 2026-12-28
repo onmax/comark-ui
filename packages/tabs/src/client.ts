@@ -174,9 +174,20 @@ export function start(css: string, createMotion = createCodeMotion): () => void 
     { signal },
   );
 
+  // Components that mount together share one scan of the page.
+  let restoreQueued = false;
+  const queueRestore = () => {
+    if (restoreQueued) return;
+    restoreQueued = true;
+    queueMicrotask(() => {
+      restoreQueued = false;
+      if (!signal.aborted) restore();
+    });
+  };
+
   const state = {
     users: 1,
-    restore: () => restore(),
+    restore: queueRestore,
     stop: () => {
       if (--state.users > 0) return;
       listeners.abort();
