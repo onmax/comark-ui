@@ -45,3 +45,35 @@ for (const [fixture, kept, shown] of [
     for (const text of shown) await expect(page.locator(".cht")).toContainText(text);
     expect(warnings).toEqual([]);
   });
+
+test("a Svelte fold mounts its body when it first opens", async ({ page }) => {
+  await page.setContent("<!doctype html><meta charset=utf-8><body><main></main></body>");
+  await page.addScriptTag({ content: client });
+  await page.evaluate((parts) => {
+    const app = window as unknown as {
+      fixture: { mountParts: (target: Element, parts: unknown) => void };
+    };
+    app.fixture.mountParts(document.querySelector("main")!, JSON.parse(parts));
+  }, JSON.stringify(mixed));
+  await expect(page.locator("details")).toHaveCount(1);
+  await expect(page.locator("pre")).toHaveCount(0);
+  await page.locator("summary").click();
+  await expect(page.locator("pre").last()).toHaveText("ok");
+  await expect(page.locator("pre").last()).toBeVisible();
+});
+
+test("a Svelte fold opened before hydration keeps its body", async ({ page }) => {
+  const html = await svelte(mixed, "Files");
+  await page.setContent(`<!doctype html><meta charset=utf-8><body><main>${html}</main></body>`);
+  await page.locator("summary").click();
+  await page.addScriptTag({ content: client });
+  await page.evaluate((parts) => {
+    const app = window as unknown as {
+      fixture: { hydrateFixture: (name: string, target: Element, parts: unknown) => void };
+    };
+    app.fixture.hydrateFixture("Files", document.querySelector("main")!, JSON.parse(parts));
+  }, JSON.stringify(mixed));
+  await expect(page.locator("style[data-comark-chat]")).toHaveCount(1);
+  await expect(page.locator("details")).toHaveAttribute("open", "");
+  await expect(page.locator("pre").last()).toBeVisible();
+});

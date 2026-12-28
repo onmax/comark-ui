@@ -2,9 +2,12 @@ import { MarkdownClient, type MarkdownProps } from "@comark/react";
 import {
   createElement as h,
   Fragment,
+  memo,
   type ComponentProps,
   type ReactNode,
   useEffect,
+  useReducer,
+  useSyncExternalStore,
 } from "react";
 import { caret } from "comark/effects";
 import { addStyles } from "./client.ts";
@@ -43,7 +46,7 @@ export type MessagePartsProps = MarkdownOptions &
   };
 
 /** A text or reasoning part's Markdown, rendered on the client by `@comark/react`, so it updates as it streams. */
-export function MessageMarkdown({
+export const MessageMarkdown = memo(function MessageMarkdown({
   value,
   streaming = false,
   ...markdown
@@ -53,7 +56,7 @@ export function MessageMarkdown({
     { className: "cht-text" },
     h(MarkdownClient, { ...markdown, value, streaming, effects }),
   );
-}
+});
 
 // Only `undefined` keeps the default, so a render function can return `null` to hide a part.
 const or = (custom: ReactNode | undefined, fallback: () => ReactNode) =>
@@ -69,6 +72,26 @@ function line(step: Step, tag = "div", attrs: Record<string, unknown> = {}) {
     tag === "summary"
       ? h("span", { className: "cht-chevron", "aria-hidden": "true", "data-motion-chevron": "" })
       : null,
+  );
+}
+
+const subscribe = () => () => {};
+
+// A step that folds open. Its body, which can be a large tool output, mounts when it first opens. The server draws every
+// body and hydration keeps it, so the markup matches and a page without scripts can still open it.
+function Fold({ step, children }: { step: Step; children: () => ReactNode }) {
+  const fromServer = useSyncExternalStore(
+    subscribe,
+    () => false,
+    () => true,
+  );
+  const [opened, open] = useReducer(() => true, fromServer);
+  // The click comes before the fold opens, so the body is there on the first frame. `toggle` covers opening by script.
+  return h(
+    "details",
+    { onToggle: open },
+    line(step, "summary", { onClick: open }),
+    opened ? h("div", { className: "cht-detail" }, children()) : null,
   );
 }
 
@@ -127,23 +150,14 @@ export function MessageParts({
       const custom = render.reasoning?.(step);
       if (custom !== undefined) return custom;
       if (!step.text) return line(step);
-      return h(
-        "details",
-        null,
-        line(step, "summary"),
-        h("div", { className: "cht-detail" }, markdown(step.text, step.status === "running")),
-      );
+      return h(Fold, { step, children: () => markdown(step.text, step.status === "running") });
     }
     const custom = render.tool?.(step);
     if (custom !== undefined) return custom;
     if (!step.values.length) return line(step);
-    return h(
-      "details",
-      null,
-      line(step, "summary"),
-      h(
-        "div",
-        { className: "cht-detail" },
+    return h(Fold, {
+      step,
+      children: () =>
         step.values.map((value) =>
           h(
             "div",
@@ -152,8 +166,7 @@ export function MessageParts({
             h("pre", null, h("code", null, value.text)),
           ),
         ),
-      ),
-    );
+    });
   }
 
   const children: ReactNode[] = [];

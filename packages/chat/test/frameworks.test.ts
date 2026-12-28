@@ -87,6 +87,16 @@ describe("comark-chat renderers", () => {
         expect(markup, `${name}: ${piece}`).toContain(piece);
   });
 
+  it("draws the body of a closed fold on the server", async () => {
+    const vue = await renderToString(createSSRApp({ render: () => h(VueParts, { parts: mixed }) }));
+    for (const markup of [
+      vue,
+      await react(createElement(ReactParts, { parts: mixed })),
+      await svelte(mixed),
+    ])
+      expect(normalize(markup)).toContain("<pre><code>ok</code></pre>");
+  });
+
   it("shows an image by a relative URL", async () => {
     const image: UIMessage["parts"] = [
       { type: "file", mediaType: "image/png", url: "/uploads/a.png" },
@@ -276,7 +286,7 @@ describe("comark-chat renderers", () => {
   });
 
   it("ships Svelte components that compile", async () => {
-    for (const file of ["MessageParts", "MessageMarkdown", "Line"])
+    for (const file of ["MessageParts", "MessageMarkdown", "Fold", "Line"])
       await expectSvelteToCompile(import.meta.url, compile, `${file}.svelte`, file);
   });
 });
