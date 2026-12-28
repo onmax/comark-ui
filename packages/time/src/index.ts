@@ -77,8 +77,9 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
   const fallback = settings.threshold ?? "3w";
   const configuredNow = settings.now === undefined ? undefined : new Date(settings.now).getTime();
   // A bad `threshold`, `now`, `locale`, or `timeZone` throws here, where the developer sees it, rather than in the
-  // middle of a document.
-  describeTime(0, { ...settings, now: settings.now === undefined ? 0 : configuredNow });
+  // middle of a document. The defaults need no check.
+  if (Object.values(settings).some((value) => value !== undefined))
+    describeTime(0, { ...settings, now: settings.now === undefined ? 0 : configuredNow });
 
   return {
     name: "comark-time",
@@ -87,7 +88,8 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
       const data = dataOf(tree);
       const now = configuredNow ?? Date.now();
       const issues: Issue[] = [];
-      const prefix = `ctm-${hash(state.markdown)}`;
+      // Most documents have no date, so the source is hashed at the first one.
+      let prefix: string | undefined;
       let count = 0;
 
       // A date it can't draw becomes a span of the text as written, in place, since a child list can't be replaced from here.
@@ -126,6 +128,7 @@ export default defineComarkPlugin<TimeOptions, TimeMeta>((settings = {}) => {
           });
           return asWritten(node, shown);
         }
+        prefix ??= `ctm-${hash(state.markdown)}`;
         node.splice(0, node.length, TIME_TAG, {
           id: `${prefix}-${count}`,
           ...time,
