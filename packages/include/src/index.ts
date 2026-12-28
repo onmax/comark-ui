@@ -3,6 +3,7 @@ import { defineComarkPlugin } from "comark";
 import { dedent, errorText, indentOf } from "../../../shared/text.ts";
 import { OutsideRoot, diskReader, resolvePath } from "../../../shared/disk.ts";
 import { report } from "../../../shared/issues.ts";
+import { limiter } from "../../../shared/limiter.ts";
 
 /** Reads a file by its POSIX path relative to `root`, such as `guide/setup.md`. Returns undefined when it doesn't exist. */
 export type IncludeReader = (path: string) => string | undefined | Promise<string | undefined>;
@@ -153,21 +154,6 @@ function region(lines: string[], name: string) {
     else depth--;
   }
   return "unclosed";
-}
-
-function limiter(total: number) {
-  let running = 0;
-  const waiting: (() => void)[] = [];
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    while (running >= total) await new Promise<void>((wake) => waiting.push(wake));
-    running++;
-    try {
-      return await task();
-    } finally {
-      running--;
-      waiting.shift()?.();
-    }
-  };
 }
 
 function load(path: string, run: Run) {

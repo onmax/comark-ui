@@ -104,18 +104,36 @@ export function start(css: string): () => void {
   const observed = new Set<Element>();
   const defaults = new WeakMap<Element, boolean>();
   const headers = new Set<HTMLElement>();
-  const fitFloatingBar = (bar: HTMLElement) => {
-    const root = bar.parentElement;
-    if (!root || bar.offsetParent !== root) return;
-    root.style.setProperty(
-      "--_ck-bar-height",
-      `${root.clientTop + bar.offsetTop + bar.offsetHeight}px`,
-    );
+  // Reads every bar before the first write, so the browser lays the page out once and not once per bar.
+  const fitFloatingBars = (bars: HTMLElement[]) => {
+    const heights = bars.flatMap((bar) => {
+      const root = bar.parentElement;
+      return root && bar.offsetParent === root
+        ? [{ root, height: `${root.clientTop + bar.offsetTop + bar.offsetHeight}px` }]
+        : [];
+    });
+    for (const { root, height } of heights)
+      if (root.style.getPropertyValue("--_ck-bar-height") !== height)
+        root.style.setProperty("--_ck-bar-height", height);
+  };
+  // What changed since the last refresh, which leaves every other block alone.
+  const dirty = new Set<HTMLElement>();
+  const dirtyHeaders = new Set<HTMLElement>();
+  const mark = (within: Element | Document) => {
+    if (within instanceof HTMLElement && within.matches(".ck")) dirty.add(within);
+    for (const root of within.querySelectorAll<HTMLElement>(".ck")) dirty.add(root);
   };
   let frame = 0;
   const refresh = () => {
     frame = 0;
-    const blocks = [...document.querySelectorAll<HTMLElement>(".ck")].flatMap((root) => {
+    for (const root of dirty) {
+      const header = root.closest<HTMLElement>("[data-code-header]");
+      if (header) dirtyHeaders.add(header);
+    }
+    // The widest of a header's blocks sets its room for controls, so one changed block remeasures them all.
+    for (const header of dirtyHeaders) mark(header);
+    const blocks = [...dirty].flatMap((root) => {
+      if (!root.isConnected) return [];
       const pre = root.querySelector<HTMLElement>(":scope>pre");
       const button = root.querySelector(":scope>.ck-bar>.ck-wrap");
       if (!defaults.has(root)) defaults.set(root, root.hasAttribute("data-code-wrap"));
@@ -143,7 +161,8 @@ export function start(css: string): () => void {
       root.toggleAttribute("data-code-wrap", enabled);
       button.setAttribute("aria-pressed", String(enabled));
     });
-    const widths = new Map<HTMLElement, number>();
+    const floating: HTMLElement[] = [];
+    const controls: { header: HTMLElement; bar: HTMLElement }[] = [];
     for (const { root } of blocks) {
       const header = root.closest<HTMLElement>("[data-code-header]");
       const bar = root.querySelector<HTMLElement>(":scope>.ck-bar");
@@ -153,18 +172,26 @@ export function start(css: string): () => void {
         observed.add(bar);
       }
       if (!header) {
-        fitFloatingBar(bar);
+        floating.push(bar);
         continue;
       }
       // Keep feedback outside a controls scroller so it can still appear below the header.
       const status = bar.querySelector(":scope>.ck-status");
       if (status) root.append(status);
+      controls.push({ header, bar });
+    }
+    const widths = new Map<HTMLElement, number>();
+    for (const { header, bar } of controls) {
       // Hidden steps measure zero; the active step determines the space its controls need.
       const width = Math.ceil(bar.getBoundingClientRect().width);
       widths.set(header, Math.max(widths.get(header) ?? 0, width));
     }
+    fitFloatingBars(floating);
     for (const header of headers)
-      if (!widths.has(header)) {
+      if (
+        !widths.has(header) &&
+        (dirtyHeaders.has(header) || !header.matches("html [data-code-header]"))
+      ) {
         header.style.removeProperty("--ck-controls");
         headers.delete(header);
       }
@@ -178,21 +205,40 @@ export function start(css: string): () => void {
         const copy = root.querySelector<HTMLElement>(":scope>.ck-bar>.ck-copy");
         if (copy) claim(copy);
       }
+    dirty.clear();
+    dirtyHeaders.clear();
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(refresh);
   };
-  const resize = new ResizeObserver(schedule);
+  const refreshAll = () => {
+    mark(document);
+    schedule();
+  };
+  const resize = new ResizeObserver((entries) => {
+    for (const { target } of entries) if (target.parentElement) dirty.add(target.parentElement);
+    schedule();
+  });
   const mutations = new MutationObserver((records) => {
-    const affectsCode = records.some(({ type, target, addedNodes, removedNodes }) => {
+    for (const { type, target, addedNodes, removedNodes } of records) {
       const element = target instanceof Element ? target : target.parentElement;
-      if (element?.closest(".ck")) return true;
-      if (type === "attributes" && element?.querySelector(".ck")) return true;
-      return [...addedNodes, ...removedNodes].some(
-        (node) => node instanceof Element && (node.matches(".ck") || node.querySelector(".ck")),
-      );
-    });
-    if (affectsCode) schedule();
+      const root = element?.closest<HTMLElement>(".ck");
+      if (root) {
+        dirty.add(root);
+        continue;
+      }
+      if (type === "attributes" && element) mark(element);
+      for (const node of addedNodes) if (node instanceof Element) mark(node);
+      for (const node of removedNodes) {
+        if (!(node instanceof Element) || !(node.matches(".ck") || node.querySelector(".ck")))
+          continue;
+        // It has nothing left to measure, but the refresh stops observing it.
+        mark(node);
+        const header = element?.closest<HTMLElement>("[data-code-header]");
+        if (header) dirtyHeaders.add(header);
+      }
+    }
+    if (dirty.size) schedule();
   });
   mutations.observe(document.documentElement, {
     childList: true,
@@ -201,17 +247,17 @@ export function start(css: string): () => void {
     attributes: true,
     attributeFilter: ["data-inactive"],
   });
-  document.fonts.addEventListener("loadingdone", schedule, { signal });
+  document.fonts.addEventListener("loadingdone", refreshAll, { signal });
   window.addEventListener(
     "storage",
     (event) => {
       if (event.key !== wrapKey && event.key !== null) return;
       wrap = event.newValue === null ? undefined : event.newValue === "true";
-      schedule();
+      refreshAll();
     },
     { signal },
   );
-  schedule();
+  refreshAll();
 
   // SAFETY: comark-motion's runtime sets it, and this package doesn't depend on comark-motion.
   const motion = () =>
@@ -273,7 +319,7 @@ export function start(css: string): () => void {
     status.textContent = message;
     const bar = button.parentElement;
     const floating = bar && !root.closest("[data-code-header]") && !bar.querySelector(".ck-title");
-    if (floating) fitFloatingBar(bar);
+    if (floating) fitFloatingBars([bar]);
     if (state === "done") {
       swap(button, true);
       motion()?.ring(button);
@@ -283,7 +329,7 @@ export function start(css: string): () => void {
         if (status.textContent !== message) return;
         button.removeAttribute("data-state");
         status.textContent = "";
-        if (floating) fitFloatingBar(bar);
+        if (floating) fitFloatingBars([bar]);
         swap(button, false);
       },
       state === "done" ? 1500 : 6000,
@@ -343,7 +389,7 @@ export function start(css: string): () => void {
         } catch {
           // Wrapping still works when the browser refuses to save the preference.
         }
-        schedule();
+        refreshAll();
       } else {
         const detail: CodeActionDetail = {
           action: button.getAttribute("data-code-action") ?? "",

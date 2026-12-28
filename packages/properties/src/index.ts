@@ -71,6 +71,23 @@ function kindOf(key: string, value: unknown): string {
   return /^https?:\/\//.test(text) ? "link" : "text";
 }
 
+// Building a formatter is slow, and a streamed document writes its date again on every chunk.
+const formats = new Map<string, Intl.DateTimeFormat>();
+function dateFormat(locale: string): Intl.DateTimeFormat {
+  let format = formats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    if (formats.size >= 32) formats.delete(formats.keys().next().value!);
+    formats.set(locale, format);
+  }
+  return format;
+}
+
 /**
  * A date or an instant in comark-time's markup: a `time` that keeps the value for machines, with a tooltip. The words
  * depend on when and where it's read, so the server writes the date with its year, which reads right in any cached
@@ -80,12 +97,7 @@ function kindOf(key: string, value: unknown): string {
 function dateNode(text: string, locale: string | undefined): ElementNode {
   const time = describeTime(text, { locale, timeZone: "UTC", threshold: "none" });
   if (!time) return ["span", {}, text];
-  const label = new Intl.DateTimeFormat(locale ?? "en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(time.datetime));
+  const label = dateFormat(locale ?? "en-US").format(new Date(time.datetime));
   // getRandomValues is available on HTTP origins too; randomUUID requires HTTPS.
   const id = `cfm-${Array.from(crypto.getRandomValues(new Uint32Array(4)), (word) =>
     word.toString(16).padStart(8, "0"),

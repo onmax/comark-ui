@@ -67,10 +67,40 @@ export function describeTime(
     throw new RangeError(
       "comark-time: now isn't a valid date. Use a date, an ISO string, or milliseconds.",
     );
-  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style });
+  // Building a formatter is the slow part, so every call shares the last 128, the inlined copies of this function too.
+  const slot = Symbol.for("comark-time:intl-cache");
+  const formatters: Map<string, Intl.DateTimeFormat | Intl.RelativeTimeFormat> =
+    Reflect.get(globalThis, slot) ?? new Map();
+  Reflect.set(globalThis, slot, formatters);
+  const cached = <T extends Intl.DateTimeFormat | Intl.RelativeTimeFormat>(
+    key: string,
+    create: () => T,
+  ): T => {
+    // SAFETY: a key starts with the kind of formatter it holds.
+    const found = formatters.get(key) as T | undefined;
+    if (found) return found;
+    const made = create();
+    if (formatters.size >= 128) formatters.delete(formatters.keys().next().value!);
+    formatters.set(key, made);
+    return made;
+  };
+  // A formatter keeps the runtime's zone from when it was built, and a reader may travel with the page open. The zone's
+  // name and its offsets now and half a year away tell when it changed.
+  const zone =
+    timeZone === undefined
+      ? `${new Date(now).toTimeString().slice(9)}${new Date(now + 182 * DAY).getTimezoneOffset()}`
+      : timeZone;
+  const dates = (language: string, wall: boolean, fields: Intl.DateTimeFormatOptions) =>
+    cached(
+      `date|${language}|${wall ? "UTC" : zone}|${JSON.stringify(fields)}`,
+      () => new Intl.DateTimeFormat(language, { timeZone: wall ? "UTC" : timeZone, ...fields }),
+    );
+  const relative = cached(
+    `relative|${locale}|${style}`,
+    () => new Intl.RelativeTimeFormat(locale, { numeric: "auto", style }),
+  );
   // A bad zone throws here, before any date is read.
-  const calendar = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+  const calendar = dates("en-US", false, {
     hourCycle: "h23",
     year: "numeric",
     month: "numeric",
@@ -80,9 +110,8 @@ export function describeTime(
     second: "numeric",
   });
   const parts = (moment: number) => {
-    const found = Object.fromEntries(
-      calendar.formatToParts(moment).map((part) => [part.type, Number(part.value)]),
-    );
+    const found: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+    for (const { type, value } of calendar.formatToParts(moment)) found[type] = Number(value);
     // SAFETY: the formatter above asks for exactly these six numeric fields, so each is present.
     return found as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>;
   };
@@ -179,10 +208,8 @@ export function describeTime(
                 : ["year", YEAR];
   const words = relative.format(Math.trunc(distance / per) || 0, name);
   // A date alone is formatted in UTC, so no zone moves its day.
-  const format = (extra: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(locale, { timeZone: when.wall ? "UTC" : timeZone, ...extra }).format(
-      when.at,
-    );
+  const format = (fields: Intl.DateTimeFormatOptions) =>
+    dates(locale, when.wall, fields).format(when.at);
   const short = { day: "numeric", month: "short" } as const;
   const clock = { hour: "numeric", minute: "2-digit", timeZoneName: "short" } as const;
   const absolute = Math.abs(distance) >= limit;

@@ -20,7 +20,7 @@ import {
   SIDES,
   sizeOf,
 } from "./schema.ts";
-import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { childrenOf, isElement, walk as visit } from "../../../shared/nodes.ts";
 import { type Data, later } from "../../../shared/props.ts";
 import { text } from "../../../shared/text.ts";
 
@@ -471,6 +471,18 @@ export function thumbnails(nodes: Node[]): Issue[] {
     parent.splice(parent.indexOf(node), 1);
   }
   return issues;
+}
+
+/** Every screenshot in a document, on its own or in a compare, in the order they're drawn. */
+export function screenshots(nodes: Node[], data: Data): Screenshot[] {
+  const found: Screenshot[] = [];
+  visit(nodes, (node) => {
+    if (node[0] === "compare") found.push(...readCompare(node, [], data).shots);
+    else if (node[0] === "screenshot") found.push(readScreenshot(node, [], data));
+    else return;
+    return false;
+  });
+  return found;
 }
 
 /** Every problem in a document's screenshots, compares, and annotations. */

@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
+import { draw } from "../src/draw.ts";
 import gitGraph, { components } from "../src/html.ts";
+import { type Graph, readGraph } from "../src/read.ts";
 
 // Real transcripts, recorded from scratch repositories with LC_ALL=C: test/fixtures/README.md says how.
 const fixture = (name: string) =>
@@ -333,4 +335,56 @@ describe("comark-git-graph", () => {
     expect(flat(await render("::git-graph\n::"))).not.toContain("cgg");
     expect((await parse(block(fixture("backport")))).meta.issues ?? []).toEqual([]);
   });
+
+  it("gives each branch of a deep stack its own commits, whatever length its hashes print at", () => {
+    const sha = (i: number) => i.toString(16).padStart(7, "0").padEnd(40, "a");
+    // Six commits on main, then 40 stacked branches of three commits, with every other parent abbreviated.
+    const total = 6 + 40 * 3;
+    const log = Array.from({ length: total }, (_, i) => {
+      const parent = i ? ` ${sha(i - 1).slice(0, i % 2 ? 40 : 9)}` : "";
+      const branch = (i - 5) / 3;
+      const ref = i === 5 ? " (main)" : i > 5 && branch % 1 === 0 ? ` (stack/${branch})` : "";
+      return `${sha(i)}${parent}${ref} Commit ${i}`;
+    }).reverse();
+    const { commits, lanes } = readGraph(log.join("\n"));
+    expect(lanes.map(({ name, from }) => [name, from])).toEqual([
+      ["main", undefined],
+      ...Array.from({ length: 40 }, (_, k) => [`stack/${k + 1}`, 5 + k * 3]),
+    ]);
+    expect(commits.map((commit) => commit.lane)).toEqual(
+      commits.map((_, i) => (i < 6 ? 0 : Math.floor((i - 6) / 3) + 1)),
+    );
+  });
+
+  it("stops at pasted parents that form a cycle", () => {
+    const { commits, lanes } = readGraph(
+      "aaaaaaa bbbbbbb (side) A\nbbbbbbb ccccccc B\nccccccc bbbbbbb C\nddddddd (main) D",
+    );
+    expect(lanes.map(({ name, from }) => [name, from])).toEqual([
+      ["main", undefined],
+      ["side", undefined],
+    ]);
+    expect(commits.map((commit) => commit.lane)).toEqual([0, 1, 1, 1]);
+  });
+
+  it("draws a lane with more commits than a call takes arguments", () => {
+    const count = 150_000;
+    const graph: Graph = {
+      commits: Array.from({ length: count }, (_, i) => ({
+        sha: String(i),
+        hashes: [],
+        ref: "",
+        text: "",
+        lane: 0,
+        mergeFrom: undefined,
+        tags: [],
+        elided: 0,
+      })),
+      lanes: [{ name: "main", ref: "", deleted: false, from: undefined }],
+      problems: [],
+    };
+    const drawing = draw(graph, false, new Map());
+    expect(drawing.rows).toHaveLength(count);
+    expect(drawing.summary).toBe("1 branch · 150000 commits");
+  }, 20_000);
 });

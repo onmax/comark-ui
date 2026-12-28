@@ -1,8 +1,8 @@
-import type { ElementNode, Node, NodeHandler, State } from "comark";
+import type { ElementNode, MarkdownDocument, Node, NodeHandler, State } from "comark";
 import { escapeHtml, textContent } from "comark/utils";
 import { carouselHtml, scripts as carouselScripts } from "comark-carousel/html";
 import { runtime as zoomRuntime } from "comark-zoom/html";
-import { measure } from "comark-zoom/size";
+import { measure, type Size } from "comark-zoom/size";
 import { start } from "./script.ts";
 import { draw, seed } from "./marks.ts";
 import { BOX_PADDING, pixels, place } from "./place.ts";
@@ -15,11 +15,13 @@ import {
   readCompare,
   readScreenshot,
   type Screenshot,
+  screenshots,
   target,
   THUMBNAIL,
 } from "./read.ts";
 import { css } from "./styles.ts";
 import { attr, inlineScript, once } from "../../../shared/html.ts";
+import { limiter } from "../../../shared/limiter.ts";
 
 export { default } from "./index.ts";
 export type { AnnotateMeta, AnnotateOptions, Annotation, Mark } from "./index.ts";
@@ -138,6 +140,37 @@ function markSvg(annotation: Annotation, aspect?: number) {
   );
   const keep = annotation.mark === "check" || annotation.mark === "cross";
   return `<svg viewBox="${viewBox}"${keep ? "" : ' preserveAspectRatio="none"'} aria-hidden="true">${paths.map((d) => `<path d="${d}" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`;
+}
+
+const READS_AT_ONCE = 12;
+const remoteSizes = new WeakMap<object, Map<string, Promise<Size | undefined>>>();
+
+// Comark renders one block at a time, so the first screenshot starts reading the size of every one in the document.
+function measureAll(state: State) {
+  const sizes = new Map<string, Promise<Size | undefined>>();
+  // SAFETY: Comark's HTML renderer keeps the document it renders here, though its types don't name it.
+  const tree = state.context.tree as MarkdownDocument | undefined;
+  const limit = limiter(READS_AT_ONCE);
+  for (const { src, viewport } of screenshots(tree?.nodes ?? [], {
+    ...state.renderData,
+    props: {},
+  }))
+    if (!viewport && !sizes.has(src))
+      sizes.set(
+        src,
+        limit(() => measure(src, { remote: true })),
+      );
+  return sizes;
+}
+
+// The page keeps the image's room before it loads: its capture size, or the size read from the file.
+async function sizeOf({ src, viewport }: Screenshot, state: State): Promise<Size | undefined> {
+  const { annotateSize } = state.renderData.meta;
+  if (viewport || annotateSize === false) return viewport;
+  if (annotateSize !== true) return measure(src);
+  let sizes = remoteSizes.get(state.context);
+  if (!sizes) remoteSizes.set(state.context, (sizes = measureAll(state)));
+  return sizes.get(src) ?? measure(src, { remote: true });
 }
 
 // The pieces of a screenshot, which a figure stacks and a slider lays over each other.
@@ -292,13 +325,7 @@ async function parts(
   const caption = shot.caption.some((node) => Array.isArray(node) || node.trim() !== "")
     ? await children(shot.caption, state)
     : "";
-  // The page keeps the image's room before it loads: its capture size, or the size read from the file.
-  const size = body
-    ? undefined
-    : (shot.viewport ??
-      (state.renderData.meta.annotateSize !== false
-        ? await measure(shot.src, { remote: state.renderData.meta.annotateSize === true })
-        : undefined));
+  const size = body ? undefined : await sizeOf(shot, state);
   const sized = size ? ` width="${size.width}" height="${size.height}"` : "";
   return {
     width: size?.width,

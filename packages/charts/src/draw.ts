@@ -33,10 +33,20 @@ const EM = [
 ] as const;
 // Graphemes, so a family or a flag emoji counts as the one glyph it draws.
 const graphemes = new Intl.Segmenter();
+const em = (grapheme: string) => EM.find(([kind]) => kind.test(grapheme))?.[1] ?? 0.58;
+const ASCII = Float64Array.from({ length: 128 }, (_, code) => em(String.fromCharCode(code)));
 export const guess = (text: string, size: number) => {
   let width = 0;
-  for (const { segment } of graphemes.segment(text))
-    width += EM.find(([kind]) => kind.test(segment))?.[1] ?? 0.58;
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    // Past ASCII a grapheme can span characters, and so does a line break written as `\r\n`.
+    if (code > 127 || code === 13) {
+      width = 0;
+      for (const { segment } of graphemes.segment(text)) width += em(segment);
+      break;
+    }
+    width += ASCII[code]!;
+  }
   return width * size;
 };
 

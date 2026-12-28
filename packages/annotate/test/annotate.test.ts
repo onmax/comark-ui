@@ -1129,4 +1129,46 @@ describe("screenshot sizes", () => {
     );
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("reads the document's remote sizes together, each file once and a few at a time", async () => {
+    let running = 0;
+    let most = 0;
+    const fetch = vi.fn(async (src: string) => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      return src.includes("gone") ? new Response(null, { status: 404 }) : new Response(png);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const shot = (name: string, attrs = "") =>
+      `:::screenshot{src="https://many.test/${name}.png" alt="Page"${attrs}}\n:::`;
+    const markdown = [
+      ...Array.from({ length: 12 }, (_, index) => shot(`s${index}`)),
+      `::compare\n${shot("before")}\n${shot("after")}\n::`,
+      `::compare{mode="slider"}\n${shot("s0")}\n${shot("slid")}\n::`,
+      shot("gone"),
+      shot("gone"),
+      shot("sized", ' viewport="900x360"'),
+    ].join("\n\n");
+
+    expect((await run(markdown, { size: false })).html).not.toContain('width="2880"');
+    expect(fetch).not.toHaveBeenCalled();
+
+    const { html } = await run(markdown, { size: true });
+    expect(html.match(/<img[^>]* width="2880" height="1800"/g)).toHaveLength(16);
+    expect(html.match(/<img[^>]*gone\.png" alt="Page" loading/g)).toHaveLength(2);
+    expect(fetch).toHaveBeenCalledTimes(16);
+    expect(most).toBe(12);
+  });
+
+  it("reads only the screenshots a later plugin leaves in the document", async () => {
+    const fetch = vi.fn(async (_src: string) => new Response(png));
+    vi.stubGlobal("fetch", fetch);
+    const document = await parseMarkdown(
+      '::screenshot{src="https://kept.test/a.png" alt="Page"}\n::\n\n::secret\n:::screenshot{src="https://dropped.test/a.png" alt="Page"}\n:::\n::',
+      { plugins: [annotate({ size: true }), security({ blockedTags: ["secret"] })] },
+    );
+    await renderHtmlFromDocument(document, { components });
+    expect(fetch.mock.calls.map(([src]) => src)).toEqual(["https://kept.test/a.png"]);
+  });
 });
