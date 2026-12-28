@@ -1,10 +1,12 @@
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { plan, toScreen, cameraAt, type TourNote } from "../src/tour/plan.ts";
 import { tour } from "../src/tour.ts";
 
@@ -188,6 +190,84 @@ ${side === "after" ? notes : ""}
     ]);
     expect(stdout).toContain("sheet.png");
     expect(size(await readFile(join(dir, "sheet.png"))).width).toBe(1920);
+  });
+});
+
+describe("tour downloads", () => {
+  const closers: (() => void)[] = [];
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const close of closers.splice(0)) close();
+  });
+  const serve = async (answer: RequestListener) => {
+    const server = createServer(answer);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    // SAFETY: a server that listens on a port has an address with that port.
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+  const png = Buffer.from(page({ x: 90, y: 72 }).split(",")[1]!, "base64");
+
+  it("downloads images together, each once, and keeps the document's order", async () => {
+    const requests: string[] = [];
+    let running = 0;
+    let most = 0;
+    const base = await serve((request, response) => {
+      requests.push(request.url!);
+      most = Math.max(most, ++running);
+      // The first images answer last.
+      setTimeout(() => {
+        running--;
+        response.end(png);
+      }, 60 / requests.length);
+    });
+    const pairs = Array.from({ length: 6 }, (_, index) =>
+      doc("/shared.png", `/after-${index}.png`),
+    );
+    const video = await tour(pairs.join("\n"), { base });
+    expect(video.issues).toEqual([]);
+    expect(video.shots).toEqual((await tour(Array(6).fill(doc()).join("\n"))).shots);
+    expect(requests.sort()).toEqual([
+      ...Array.from({ length: 6 }, (_, index) => `/after-${index}.png`),
+      "/shared.png",
+    ]);
+    expect(most).toBeGreaterThan(1);
+  });
+
+  it("reports an image that never arrives, is too large, or is missing, and keeps the rest", async () => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(1500));
+    const base = await serve((request, response) => {
+      if (request.url === "/hung.png") return;
+      if (request.url === "/gone.png") response.statusCode = 404;
+      if (request.url !== "/large.png") return void response.end(png);
+      const chunk = Buffer.alloc(1024 * 1024);
+      const send = () => {
+        while (!response.destroyed && response.write(chunk));
+      };
+      response.on("drain", send);
+      send();
+    });
+    const video = await tour(
+      [
+        doc("/hung.png", "/ok.png"),
+        doc("/large.png", "/ok.png"),
+        doc("/gone.png", "/ok.png"),
+        doc("/ok.png", "/new.png"),
+      ].join("\n"),
+      { base },
+    );
+    expect(video.issues).toEqual([
+      expect.stringMatching(/^screenshot "\/hung\.png": .*timeout/),
+      expect.stringContaining(
+        'screenshot "/large.png": the tour can\'t load the image (larger than 64 MB)',
+      ),
+      expect.stringContaining('screenshot "/gone.png": the tour can\'t load the image (HTTP 404)'),
+    ]);
+    expect(video.shots).toHaveLength(4);
   });
 });
 
