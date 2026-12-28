@@ -134,6 +134,30 @@ describe("scanSource", () => {
     });
   });
 
+  it("reads each function's parameter only inside its own body", () => {
+    const code = `import a from "markdown-it-a";
+import b from "markdown-it-b";
+import c from "markdown-it-c";
+export function outer(md) {
+  md.use(a);
+  const inner = (it) => it.use(b);
+  return inner;
+}
+md.use(c);
+export const last = (md) => md.use(c);
+`;
+    expect(
+      scanSource(code, "a.ts").map((setup) => [
+        setup.name,
+        setup.plugins.map((plugin) => plugin.name),
+      ]),
+    ).toEqual([
+      ["outer", ["markdown-it-a"]],
+      ["inner", ["markdown-it-b"]],
+      ["last", ["markdown-it-c"]],
+    ]);
+  });
+
   it("ignores a function whose parameter isn't given markdown-it plugins", () => {
     expect(scanSource("export function f(app) { app.use(router) }", "a.ts")).toEqual([]);
   });

@@ -141,12 +141,19 @@ function scanScript(source: string, file: string): Setup[] {
   // Names bound by `const x = require("y")`, which count as declarations too.
   const required = new Set<string>();
   const parents = new Map<Node, Node>();
+  // Every identifier by name, in source order, so finding a binding's uses doesn't walk the tree again.
+  const identifiers = new Map<string, Node[]>();
   const declarations = new Map<string, number>();
   const declare = (name: string) => declarations.set(name, (declarations.get(name) ?? 0) + 1);
   // The name each import binding has in its module.
   const exported = new Map<string, string>();
   walk(program, (node, parent) => {
     if (parent) parents.set(node, parent);
+    if (node.type === "Identifier") {
+      const same = identifiers.get(node.name);
+      if (same) same.push(node);
+      else identifiers.set(node.name, [node]);
+    }
     if (node.type === "ImportDeclaration")
       for (const specifier of node.specifiers) {
         imports.set(specifier.local.name, node.source.value);
@@ -196,6 +203,11 @@ function scanScript(source: string, file: string): Setup[] {
     )
       parent = parents.get(parent);
     return parent;
+  };
+  /** The identifiers called `name` inside `scope`. */
+  const named = (name: string, scope: Node): Node[] => {
+    const all = identifiers.get(name) ?? [];
+    return all.slice(firstFrom(all, scope.start), firstFrom(all, scope.end));
   };
   const isMarkdownIt = (node: Node): boolean => {
     if (node.type === "Identifier") return MARKDOWN_IT.test(imports.get(node.name) ?? "");
@@ -433,27 +445,23 @@ function scanScript(source: string, file: string): Setup[] {
         if ((declarations.get(name) ?? 0) > 1)
           setup.unresolved ??= `\`${name}\` is declared more than once in the file, so which instance each call uses can't be known`;
         // Every later read of the binding.
-        walk(program, (reference, owner) => {
-          if (
-            reference.type !== "Identifier" ||
-            reference.name !== name ||
-            reference === declarator.id
-          )
-            return;
+        for (const reference of identifiers.get(name) ?? []) {
+          if (reference === declarator.id) continue;
+          const owner = parents.get(reference);
           if (owner?.type === "MemberExpression" && owner.property === reference && !owner.computed)
-            return;
-          if (owner?.type === "Property" && owner.key === reference && !owner.shorthand) return;
+            continue;
+          if (owner?.type === "Property" && owner.key === reference && !owner.shorthand) continue;
           const last = follow(setup, reference);
           const holder = up(last);
           if (last === reference) {
             creation.escapes.push(lineOf(reference.start));
-            return;
+            continue;
           }
           if (last.type === "MemberExpression" && HARMLESS.has(methodOf(last) ?? "")) {
             creation.reads.push(lineOf(reference.start));
-            return;
+            continue;
           }
-          if (last.type !== "CallExpression" || isRender(methodOf(last.callee))) return;
+          if (last.type !== "CallExpression" || isRender(methodOf(last.callee))) continue;
           // `md.use(x);` beside the declaration runs once, right after it, so the plugins can move into Comark's
           // options; anywhere else it may run later, or not at all.
           // A change after a render would reach that render too once it moves to the options.
@@ -466,7 +474,7 @@ function scanScript(source: string, file: string): Setup[] {
           )
             creation.statements.push({ start: holder.start, end: holder.end });
           else creation.scattered.push(lineOf(reference.start));
-        });
+        }
       } else if (
         parent?.type === "AssignmentExpression" ||
         parent?.type === "ReturnStatement" ||
@@ -545,18 +553,18 @@ function scanScript(source: string, file: string): Setup[] {
             if (name && name !== "config") setup.options[name] = text(property.value);
           }
       let uses = false;
-      walk(node.body, (reference, holder) => {
-        if (reference.type !== "Identifier" || reference.name !== param.name) return;
+      for (const reference of node.body ? named(param.name, node.body) : []) {
+        const holder = parents.get(reference);
         if (
           holder?.type === "MemberExpression" &&
           holder.property === reference &&
           !holder.computed
         )
-          return;
+          continue;
         const before = setup.plugins.length;
         follow(setup, reference);
         if (setup.plugins.length > before) uses = true;
-      });
+      }
       // A function counts only when it's a known hook, or when it registers a markdown-it plugin on its parameter.
       if (!host && !setup.plugins.some((found) => /^(?:@[\w.-]+\/)?markdown-it/.test(found.name)))
         return;
@@ -647,6 +655,18 @@ export const mentions = (source: string, file: string) =>
   /markdown-?it|MarkdownIt|extendMarkdown|extendsMarkdown|markdownItSetup|amendLibrary|setLibrary/i.test(
     source,
   ) || hostOfFile(file) !== undefined;
+
+/** The index of the first node that starts at `offset` or later, in nodes sorted by where they start. */
+function firstFrom(nodes: Node[], offset: number): number {
+  let low = 0;
+  let high = nodes.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (nodes[middle]!.start < offset) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 
 /** Every name a binding pattern declares: `a`, `{ a, b: c }`, `[a = 1, ...d]`. */
 function patternNames(pattern: Node | null | undefined): string[] {

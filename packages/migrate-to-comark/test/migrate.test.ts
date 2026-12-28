@@ -316,6 +316,44 @@ describe("plan and apply", () => {
     ]);
   });
 
+  it("holds only the setups whose content another migrator writes", async () => {
+    const root = project({
+      "package.json": manifest({}),
+      "a/package.json": manifest({ remark: "*" }),
+      "b/package.json": manifest({ marked: "*" }),
+    });
+    const edit = { start: 0, end: 1, text: "\\{", source: "{x}" };
+    const result = await plan(root, {
+      load: async (name) => {
+        const [prefix, setups, documents] =
+          name === "remark-to-comark"
+            ? ["RTC", ["a/one.ts", "a/two.ts"], ["a/x.md", "b/y.md"]]
+            : ["MKC", ["b/three.ts"], ["b/y.md"]];
+        const finding = (code: string) => (file: string) => ({
+          code: `${prefix}${code}`,
+          params: { at: `${file}:1` },
+          file,
+          line: 1,
+          edit,
+        });
+        return {
+          check: async () => [...setups.map(finding("0202")), ...documents.map(finding("0302"))],
+          catalog: {},
+          toDiagnostic: () => ({ why: "", fix: "" }),
+        };
+      },
+    });
+    expect(result.changes.map(({ file, migrator }) => [file, migrator])).toEqual([
+      ["a/x.md", "remark-to-comark"],
+      ["b/three.ts", "marked-to-comark"],
+      ["b/y.md", "marked-to-comark"],
+    ]);
+    expect(result.held).toEqual([
+      { file: "a/one.ts", migrator: "remark-to-comark", waiting: ["b/y.md"] },
+      { file: "a/two.ts", migrator: "remark-to-comark", waiting: ["b/y.md"] },
+    ]);
+  });
+
   it("keeps a setup unchanged while another migrator also wants its content", async () => {
     const root = project({
       "package.json": manifest({ remark: "*", marked: "*" }),

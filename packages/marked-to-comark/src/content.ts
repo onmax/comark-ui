@@ -72,11 +72,16 @@ type Span = [start: number, end: number];
  */
 function locate(source: string, text: string, from: number, limit: number): Span[] | undefined {
   if (!text) return [];
-  const exact = source.indexOf(text, from);
-  if (exact !== -1 && exact + text.length <= limit) return [[exact, exact + text.length]];
+  if (from + text.length <= limit && source.startsWith(text, from))
+    return [[from, from + text.length]];
+  // Searching past the limit would read the rest of the document for every token that isn't verbatim in it.
+  const within = source.slice(from, limit);
+  const exact = within.indexOf(text);
+  if (exact !== -1) return [[from + exact, from + exact + text.length]];
   const lines = text.split("\n");
-  const first = source.indexOf(lines[0]!, from);
-  if (first === -1 || first + lines[0]!.length > limit) return undefined;
+  const found = within.indexOf(lines[0]!);
+  if (found === -1) return undefined;
+  const first = from + found;
   const spans: Span[] = [[first, first + lines[0]!.length]];
   let cursor = first + lines[0]!.length;
   for (const line of lines.slice(1)) {
@@ -93,12 +98,6 @@ function locate(source: string, text: string, from: number, limit: number): Span
     cursor = start + line.length;
   }
   return spans;
-}
-
-/** The HTML the bundled marked renders, for when the project's own copy isn't given. */
-function bundled(options: ContentOptions): (markdown: string) => string {
-  const marked = new Marked(...(options.extensions ?? []));
-  return (markdown) => marked.parse(markdown, { ...options.options, async: false });
 }
 
 const hasChildren = (token: Token): token is Token & { tokens: Token[] } =>
@@ -349,22 +348,45 @@ export function migrateContent(original: string, options: ContentOptions = {}): 
   };
 
   // marked must render the result byte for byte as before. Each block is tried on its own first (with the document's
-  // reference definitions, which reach every block), and a block that fails keeps the units of edits that pass. The
-  // whole document is checked last; if blocks interact, every edit is tried in turn against the whole document.
-  const render = options.render ?? bundled(options);
-  const reference = render(source);
-  const definitions = tokens
-    .filter((token) => token.type === "def")
-    .map((token) => token.raw.trim())
-    .join("\n");
+  // reference definitions, which reach every block), and a block that fails is split in halves to find the units of
+  // edits that pass. The whole document is checked last; if blocks interact, it's halved the same way.
+  const render =
+    options.render ??
+    ((markdown: string) => marked.parse(markdown, { ...options.options, async: false }));
   const unitsOf = (edits: Edit[]) => {
     const byUnit = new Map<number, Edit[]>();
-    for (const edit of edits)
-      byUnit.set(edit.unit ?? 0, [...(byUnit.get(edit.unit ?? 0) ?? []), edit]);
+    for (const edit of edits) {
+      const unit = byUnit.get(edit.unit ?? 0);
+      if (unit) unit.push(edit);
+      else byUnit.set(edit.unit ?? 0, [edit]);
+    }
     return [...byUnit.values()];
   };
+  /** The edits that keep the output, out of a set that doesn't: halved until each unit that changes it is alone. */
+  const narrow = (edits: Edit[], keeps: (list: Edit[]) => boolean) => {
+    let accepted: Edit[] = [];
+    const split = (units: Edit[][]) => {
+      if (units.length === 1) {
+        skipped.add(units[0]![0]!.offset);
+        return;
+      }
+      const half = Math.ceil(units.length / 2);
+      for (const part of [units.slice(0, half), units.slice(half)]) {
+        const next = [...accepted, ...part.flat()];
+        if (keeps(next)) accepted = next;
+        else split(part);
+      }
+    };
+    split(unitsOf(edits));
+    return accepted;
+  };
   let kept: Edit[] = groups.flatMap((item) => item.edits);
+  const reference = kept.length ? render(source) : "";
   if (kept.length && render(apply(kept).text) !== reference) {
+    const definitions = tokens
+      .filter((token) => token.type === "def")
+      .map((token) => token.raw.trim())
+      .join("\n");
     kept = [];
     for (const { edits, start, end } of groups) {
       const alone = (list: Edit[]) => render(`${apply(list, start, end).text}\n\n${definitions}\n`);
@@ -373,21 +395,10 @@ export function migrateContent(original: string, options: ContentOptions = {}): 
         kept.push(...edits);
         continue;
       }
-      const accepted: Edit[] = [];
-      for (const unit of unitsOf(edits)) {
-        if (alone([...accepted, ...unit]) === expected) accepted.push(...unit);
-        else skipped.add(unit[0]!.offset);
-      }
-      kept.push(...accepted);
+      kept.push(...narrow(edits, (list) => alone(list) === expected));
     }
-    if (kept.length && render(apply(kept).text) !== reference) {
-      const accepted: Edit[] = [];
-      for (const unit of unitsOf(kept)) {
-        if (render(apply([...accepted, ...unit]).text) === reference) accepted.push(...unit);
-        else skipped.add(unit[0]!.offset);
-      }
-      kept = accepted;
-    }
+    if (kept.length && render(apply(kept).text) !== reference)
+      kept = narrow(kept, (list) => render(apply(list).text) === reference);
   }
   const result = apply(kept);
   // Offsets into the normalized text map back to the original; an edit before a `\r\n` goes before its `\r`.

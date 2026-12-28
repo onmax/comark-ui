@@ -185,7 +185,7 @@ function inputUse(
   let assigned = false;
   const containsName = (node: Node): boolean =>
     (node.type === "Identifier" && node.name === name) ||
-    children(node).some(([, child]) => containsName(child));
+    children(node).some((child) => containsName(child));
   const visit = (node: Node) => {
     const ids: BindingIdentifier[] = [];
     if (node.type === "VariableDeclarator") bindingNames(node.id, ids);
@@ -204,7 +204,7 @@ function inputUse(
       containsName(node.left)
     )
       assigned = true;
-    for (const [, child] of children(node)) visit(child);
+    for (const child of children(node)) visit(child);
   };
   visit(program);
   const unknown = `passes \`${name}\`, whose binding isn't proven to be a string, to \`process\`; pass a string literal, a const string, or a parameter typed as \`string\``;
@@ -397,7 +397,7 @@ function rewriteScript(source: string, file: string, outside = ""): RewriteResul
   const nodes = new Map<number, Node>();
   const find = (node: Node) => {
     if (node.type === "CallExpression") nodes.set(node.start * 1e7 + node.end, node);
-    for (const [, child] of children(node)) find(child);
+    for (const child of children(node)) find(child);
   };
   find(program);
   const code = new MagicString(source);

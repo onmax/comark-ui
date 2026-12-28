@@ -113,6 +113,35 @@ describe("migrateContent", () => {
     expect(result.skipped).toEqual([1]);
   });
 
+  it("finds the one edit that changes a long block without rendering it once per edit", () => {
+    let renders = 0;
+    const markdown = Array.from({ length: 256 }, (_, i) => `{v${i}}`).join("\n");
+    const result = migrateContent(markdown, {
+      render: (text) => {
+        renders++;
+        return text.includes("\\{v99}") ? "changed" : text.replace(/\\/g, "");
+      },
+    });
+    expect(result.markdown).toBe(markdown.replace(/\{(?!v99\})/g, "\\{"));
+    expect(result.skipped).toEqual([100]);
+    expect(renders).toBeLessThan(40);
+  });
+
+  it("doesn't render a document with nothing to edit", () => {
+    let renders = 0;
+    const render = (text: string) => {
+      renders++;
+      return text;
+    };
+    expect(migrateContent("# Plain\n\nText.\n", { render }).changes).toEqual([]);
+    expect(renders).toBe(0);
+  });
+
+  it("escapes a quote's own lines when a later block repeats its text without the markers", async () => {
+    const result = await migrated("> a {b}\n> c\n\n- d\n\na {b}\nc\n");
+    expect(result.markdown).toBe("> a \\{b}\n> c\n\n- d\n\na \\{b}\nc\n");
+  });
+
   it("widens single tildes in plain mode and escapes nothing else", async () => {
     const result = await migrated("a ~b {c}~ d", { syntax: "plain" });
     expect(result.markdown).toBe("a ~~b {c}~~ d");
