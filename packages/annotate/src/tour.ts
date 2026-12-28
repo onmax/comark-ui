@@ -10,6 +10,7 @@ import { bracketEdge, readCompare, type Screenshot } from "./read.ts";
 import { drawFrame, FONT } from "./tour/draw.ts";
 import { plan, type Scene, type TourCompare, type TourImage, type TourSide } from "./tour/plan.ts";
 import { childrenOf, isElement } from "../../../shared/nodes.ts";
+import { limiter } from "../../../shared/limiter.ts";
 import { dataOf } from "../../../shared/props.ts";
 
 export type { Scene } from "./tour/plan.ts";
@@ -54,6 +55,27 @@ async function loadCanvas(): Promise<Canvas> {
   }
 }
 
+const DOWNLOADS_AT_ONCE = 8;
+const TIMEOUT = 30_000;
+const LIMIT_MB = 64;
+
+async function download(url: URL): Promise<Uint8Array> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(`HTTP ${response.status}`);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // Throwing out of the loop cancels the rest of the download.
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+    if (size > LIMIT_MB * 1024 * 1024) throw new Error(`larger than ${LIMIT_MB} MB`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 async function bytes(src: string, base: string | URL): Promise<Uint8Array> {
   if (src.startsWith("data:")) {
     const comma = src.indexOf(",");
@@ -71,9 +93,7 @@ async function bytes(src: string, base: string | URL): Promise<Uint8Array> {
         : pathToFileURL(`${base}/`);
   const url = new URL(src, root);
   if (url.protocol === "file:") return readFile(url);
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+  return download(url);
 }
 
 const noteText = (note: Node[]) =>
@@ -116,11 +136,21 @@ export async function tour(markdown: string, options: TourOptions = {}): Promise
   const images: TourImage[] = [];
   const read: TourCompare[] = [];
   const probe = canvas.createCanvas(16, 16).getContext("2d");
-  for (const compare of compares(document.nodes, data)) {
+  const found = compares(document.nodes, data);
+  const limit = limiter(DOWNLOADS_AT_ONCE);
+  const loading = new Map<string, ReturnType<Canvas["loadImage"]>>();
+  for (const { src } of found.flatMap((compare) => compare.shots))
+    if (!loading.has(src))
+      loading.set(
+        src,
+        limit(async () => canvas.loadImage(Buffer.from(await bytes(src, base)))),
+      );
+  await Promise.allSettled(loading.values());
+  for (const compare of found) {
     const sides: TourSide[] = [];
     for (const shot of compare.shots) {
       try {
-        const image = await canvas.loadImage(Buffer.from(await bytes(shot.src, base)));
+        const image = await loading.get(shot.src)!;
         // Its corners say whether the page is dark, which picks the background and the ink.
         probe.clearRect(0, 0, 16, 16);
         probe.drawImage(image, 0, 0, 16, 16);
