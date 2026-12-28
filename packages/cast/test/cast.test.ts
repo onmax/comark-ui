@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import cast, { components } from "../src/html.ts";
 
 const root = fileURLToPath(new URL("fixtures/", import.meta.url));
@@ -58,6 +58,53 @@ describe("comark-cast", () => {
     expect(await screen(inline(header, '[0.1, "o", "\\u001b[31"]', '[0.2, "o", "mred"]'))).toBe(
       '<span class="cca-f1">red</span>',
     );
+  });
+
+  it("reads escape sequences split anywhere as if they came whole", async () => {
+    const text =
+      "\u001b]0;title\u0007a\u001b[38;2;1;2;3mb\u001b[0m\u001b]8;;https://x.dev\u001b\\link\u001b]8;;\u001b\\\r\n" +
+      "\u001bPq#0~\u001b\\c\u001b[1;4md\u001b[0m";
+    const events = (chunks: string[]) =>
+      inline(header, ...chunks.map((chunk) => JSON.stringify([0.1, "o", chunk])));
+    const expected =
+      'a<span style="color:#010203">b</span>link\nc<span class="cca-bold cca-underline">d</span>';
+    for (let size = 1; size <= text.length; size++) {
+      const chunks = text.match(new RegExp(`[^]{1,${size}}`, "g"))!;
+      expect(await screen(events(chunks)), `${size} per event`).toBe(expected);
+      expect(await screen(events(chunks).replace("::cast", '::cast{mode="log"}'))).toBe(expected);
+    }
+  });
+
+  it("drops a long clipboard sequence split across many events without rereading it", async () => {
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    const events = Array.from({ length: 500 }, () => JSON.stringify([0.1, "o", "QUJD".repeat(25)]));
+    expect(
+      await screen(
+        inline(
+          header,
+          '[0.1, "o", "a\\u001b]52;c;"]',
+          ...events,
+          '[0.2, "o", "\\u0007b\\u001b[1;"]',
+          ...events.map(() => '[0.2, "o", "31;"]'),
+          '[0.3, "o", "4mc"]',
+        ),
+      ),
+    ).toBe('ab<span class="cca-f1 cca-bold cca-underline">c</span>');
+    expect(segment).not.toHaveBeenCalled();
+    segment.mockRestore();
+  });
+
+  it("keeps marks, joined emoji, and wide characters whole next to ASCII", async () => {
+    // `|` drawn at a fixed column shows how many cells the text before it took.
+    const cells = async (text: string, ...more: string[]) =>
+      screen(inline(header, ...[text, ...more].map((chunk) => JSON.stringify([0.1, "o", chunk]))));
+    expect(await cells("cafe\u0301 x\u001b[7G|")).toBe("cafe\u0301 x|");
+    expect(await cells("cafe", "\u0301 x\u001b[7G|")).toBe("cafe\u0301 x|");
+    expect(await cells("ab漢字c\u001b[7G|")).toBe("ab漢字|");
+    expect(await cells("a👩‍👩‍👧b👍🏽c\u001b[7G|")).toBe("a👩‍👩‍👧b👍🏽|");
+    expect(await cells("⠋ one\r⠙ two\u001b[3G|")).toBe("⠙ |wo");
+    // A wide character that doesn't fit the last column moves to the next line.
+    expect(await cells("1234567890123456789漢")).toBe("1234567890123456789\n漢");
   });
 
   it("replays cursor moves, erases, wide characters, wrapping, and the alternate screen", async () => {

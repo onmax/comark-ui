@@ -17,10 +17,13 @@ interface Pen {
   inverse: boolean;
 }
 
-interface Cell {
-  char: string;
-  pen: Pen;
+/** A line's cells, as one array of characters and one of the pens that drew them, so a cell needs no object. */
+interface Line {
+  chars: string[];
+  pens: Pen[];
 }
+
+const blankLine = (): Line => ({ chars: [], pens: [] });
 
 const blankPen: Pen = {
   fg: "",
@@ -37,6 +40,32 @@ const blankPen: Pen = {
 const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|\p{Emoji_Presentation}/u;
 const COMBINING = /^\p{M}$/u;
 const graphemes = new Intl.Segmenter();
+
+// A grapheme never spans a control character or two ASCII characters in a row, so only the text around a character past
+// ASCII needs the segmenter. `\r\n` is the one exception.
+const isControl = (code: number) => code < 0x20 || code === 0x7f;
+
+/** Whether a character ends a CSI: one from `@` to `~`. */
+const isFinal = (code: number) => code >= 0x40 && code <= 0x7e;
+
+/** Where the text from `start` that has to be segmented together ends. */
+function clusterEnd(text: string, start: number) {
+  let end = start + 1;
+  for (; end < text.length; end++) {
+    const code = text.charCodeAt(end);
+    if (isControl(code) || (code < 0x80 && text.charCodeAt(end - 1) < 0x80)) break;
+  }
+  return end;
+}
+
+/** The grapheme that starts at `index`, or "" at the end of the text. */
+function graphemeAt(text: string, index: number) {
+  if (text.startsWith("\r\n", index)) return "\r\n";
+  if (!(text.charCodeAt(index) >= 0x80 || text.charCodeAt(index + 1) >= 0x80))
+    return text.charAt(index);
+  const [first] = graphemes.segment(text.slice(index, clusterEnd(text, index)));
+  return first!.segment;
+}
 
 const hex = (value: number) => value.toString(16).padStart(2, "0");
 const rgb = (r: number, g: number, b: number) => `#${hex(r)}${hex(g)}${hex(b)}`;
@@ -63,15 +92,18 @@ const byte = (value: number | undefined) =>
 export class Terminal {
   private cols: number;
   private rows: number;
-  private lines: Cell[][] = [];
-  private history: Cell[][] = [];
-  private saved: { lines: Cell[][]; x: number; y: number } | undefined;
+  private lines: Line[] = [];
+  private history: Line[] = [];
+  private saved: { lines: Line[]; x: number; y: number } | undefined;
   private x = 0;
   private y = 0;
   private wrap = false;
   private pen: Pen = { ...blankPen };
   private stored = { x: 0, y: 0 };
+  /** The start of an escape sequence the last write left unfinished. */
   private pending = "";
+  /** Whether the last write ended inside an OSC, DCS, or the like, whose text is dropped as it arrives. */
+  private skipping = false;
 
   constructor(cols: number, rows: number) {
     this.cols = cols;
@@ -80,13 +112,13 @@ export class Terminal {
   }
 
   private blank(count: number) {
-    return Array.from({ length: count }, (): Cell[] => []);
+    return Array.from({ length: count }, blankLine);
   }
 
   resize(cols: number, rows: number) {
     this.cols = cols;
     while (this.lines.length > rows) this.history.push(this.lines.shift()!);
-    while (this.lines.length < rows) this.lines.push([]);
+    while (this.lines.length < rows) this.lines.push(blankLine());
     this.rows = rows;
     this.x = Math.min(this.x, cols - 1);
     this.y = Math.min(this.y, rows - 1);
@@ -98,27 +130,26 @@ export class Terminal {
       const top = this.lines.shift()!;
       // A full-screen app's alternate screen leaves nothing behind in the log.
       if (!this.saved) this.history.push(top);
-      this.lines.push([]);
+      this.lines.push(blankLine());
     }
   }
 
-  private put(char: string) {
-    const line = this.lines[this.y]!;
-    if (COMBINING.test(char)) {
-      const previous = line[Math.max(0, this.x - 1)];
-      if (previous) previous.char += char;
-      return;
-    }
-    const width = WIDE.test(char) ? 2 : 1;
+  /** The line to draw the next character on, `width` cells wide, padded up to the cursor. */
+  private lineFor(width: number) {
     if (this.wrap || this.x + width > this.cols) {
       this.x = 0;
       this.wrap = false;
       this.lineFeed();
     }
-    const row = this.lines[this.y]!;
-    while (row.length < this.x) row.push({ char: " ", pen: blankPen });
-    row[this.x] = { char, pen: this.pen };
-    if (width === 2) row[this.x + 1] = { char: "", pen: this.pen };
+    const line = this.lines[this.y]!;
+    while (line.chars.length < this.x) {
+      line.chars.push(" ");
+      line.pens.push(blankPen);
+    }
+    return line;
+  }
+
+  private advance(width: number) {
     this.x += width;
     if (this.x >= this.cols) {
       this.x = this.cols - 1;
@@ -126,12 +157,47 @@ export class Terminal {
     }
   }
 
+  /** Draws printable ASCII, where every character is one cell. */
+  private putAscii(text: string, start: number, end: number) {
+    for (let i = start; i < end;) {
+      const { chars, pens } = this.lineFor(1);
+      const count = Math.min(end - i, this.cols - this.x);
+      for (let x = this.x; x < this.x + count; x++) {
+        chars[x] = text[i++]!;
+        pens[x] = this.pen;
+      }
+      this.advance(count);
+    }
+  }
+
+  private put(char: string) {
+    if (COMBINING.test(char)) {
+      const { chars } = this.lines[this.y]!;
+      const previous = Math.max(0, this.x - 1);
+      if (previous < chars.length) chars[previous] += char;
+      return;
+    }
+    const width = WIDE.test(char) ? 2 : 1;
+    const { chars, pens } = this.lineFor(width);
+    chars[this.x] = char;
+    pens[this.x] = this.pen;
+    if (width === 2) {
+      chars[this.x + 1] = "";
+      pens[this.x + 1] = this.pen;
+    }
+    this.advance(width);
+  }
+
   private erase(row: number, from: number, to: number) {
     const line = this.lines[row];
     if (!line) return;
-    for (let x = from; x < Math.min(to, line.length); x++)
-      line[x] = { char: " ", pen: { ...blankPen, bg: this.pen.bg } };
-    if (to >= line.length && this.pen.bg === "") line.length = Math.min(line.length, from);
+    const { chars, pens } = line;
+    if (to >= chars.length && this.pen.bg === "") {
+      chars.length = pens.length = Math.min(chars.length, from);
+      return;
+    }
+    chars.fill(" ", from, to);
+    pens.fill({ ...blankPen, bg: this.pen.bg }, from, to);
   }
 
   private move(x: number, y: number) {
@@ -141,10 +207,15 @@ export class Terminal {
   }
 
   private sgr(params: string) {
+    // The most common sequence by far, and the one whose pen every plain cell can share.
+    if (params === "" || params === "0") {
+      this.pen = blankPen;
+      return;
+    }
+    const pen = { ...this.pen };
     const codes = params.split(";").map((param) => param.split(":").map((n) => Number(n || 0)));
     for (let i = 0; i < codes.length; i++) {
       const [code = 0, ...sub] = codes[i]!;
-      const pen = { ...this.pen };
       if (code === 0) Object.assign(pen, blankPen);
       else if (code === 1) pen.bold = true;
       else if (code === 2) pen.dim = true;
@@ -177,12 +248,13 @@ export class Terminal {
         if (!sub.length) i += used;
         if (value !== undefined) pen[code === 38 ? "fg" : "bg"] = value;
       }
-      this.pen = pen;
     }
+    this.pen = pen;
   }
 
   private csi(params: string, final: string) {
     const isPrivate = params.startsWith("?");
+    if (final === "m" && !isPrivate) return this.sgr(params);
     const numbers = params
       .replace(/^[?>=]/, "")
       .split(";")
@@ -199,9 +271,8 @@ export class Terminal {
         this.alternate(final === "h");
       return;
     }
+    const line = this.lines[this.y]!;
     switch (final) {
-      case "m":
-        return this.sgr(params);
       case "A":
         return this.move(this.x, this.y - n(0));
       case "B":
@@ -238,7 +309,7 @@ export class Terminal {
           this.erase(this.y, 0, this.x + 1);
         } else {
           // A cleared screen is still in the log: what was on it scrolls into the history first.
-          if (!this.saved) this.history.push(...this.lines.filter((line) => line.length));
+          if (!this.saved) this.history.push(...this.lines.filter(({ chars }) => chars.length));
           this.lines = this.blank(this.rows);
           if (mode === 3) this.history = [];
         }
@@ -247,14 +318,12 @@ export class Terminal {
       case "X":
         return this.erase(this.y, this.x, this.x + n(0));
       case "P":
-        this.lines[this.y]!.splice(this.x, n(0));
+        line.chars.splice(this.x, n(0));
+        line.pens.splice(this.x, n(0));
         return;
       case "@":
-        this.lines[this.y]!.splice(
-          this.x,
-          0,
-          ...Array.from({ length: n(0) }, () => ({ char: " ", pen: blankPen })),
-        );
+        line.chars.splice(this.x, 0, ...Array<string>(n(0)).fill(" "));
+        line.pens.splice(this.x, 0, ...Array<Pen>(n(0)).fill(blankPen));
         return;
       case "s":
         this.stored = { x: this.x, y: this.y };
@@ -274,56 +343,91 @@ export class Terminal {
     }
   }
 
-  write(text: string) {
-    // One cell per grapheme, so an emoji built from several code points stays whole. `\r\n` is one grapheme too.
-    const chars = Array.from(graphemes.segment(this.pending + text), ({ segment }) => segment);
+  /** Drops an OSC, DCS, or the like up to its BEL or ST, and returns where it ends. */
+  private skip(text: string, start: number) {
+    this.skipping = false;
+    for (let i = start; i < text.length; i++) {
+      const char = text[i]!;
+      if (char === "\u0007") return i + 1;
+      if (char !== "\u001b") continue;
+      const next = graphemeAt(text, i + 1);
+      if (next === "\\") return i + 2;
+      if (!next) this.pending = char;
+    }
+    this.skipping = true;
+    return text.length;
+  }
+
+  /** Runs the escape sequence at `start`, or keeps it for the next write when it's unfinished. Returns where it ends. */
+  private escape(text: string, start: number) {
+    const next = graphemeAt(text, start + 1);
+    const body = start + 1 + next.length;
+    // OSC, DCS, and the like: titles and links have nothing to draw.
+    const isString = next === "]" || next === "P" || next === "_" || next === "^";
+    if (!next || ((next === "[" || isString) && body === text.length)) {
+      this.pending = text.slice(start);
+      return text.length;
+    }
+    if (isString) return this.skip(text, body);
+    if (next === "[") {
+      let index = body;
+      while (index < text.length && !isFinal(text.charCodeAt(index))) index++;
+      if (index === text.length) {
+        this.pending = text.slice(start);
+        return index;
+      }
+      let final = text[index]!;
+      if (text.charCodeAt(index - 1) >= 0x80 || text.charCodeAt(index + 1) >= 0x80) {
+        const parts = graphemes.segment(text.slice(body, clusterEnd(text, index)));
+        const part = parts.containing(index - body)!;
+        final = part.segment;
+        index = body + part.index;
+      }
+      this.csi(text.slice(body, index), final);
+      return index + final.length;
+    }
+    if (next === "7") this.stored = { x: this.x, y: this.y };
+    else if (next === "8") this.move(this.stored.x, this.stored.y);
+    else if (next === "M") this.y = Math.max(0, this.y - 1);
+    else if (next === "(" || next === ")" || next === "#")
+      return body + graphemeAt(text, body).length;
+    return body;
+  }
+
+  write(data: string) {
+    // Only a CSI is kept past its first two characters. Until its last one arrives there's nothing to read again.
+    if (this.pending.length > 2 && !/[@-~]/.test(data)) {
+      this.pending += data;
+      return;
+    }
+    const text = this.pending + data;
     this.pending = "";
-    for (let i = 0; i < chars.length; i++) {
-      const char = chars[i]!;
+    let i = this.skipping ? this.skip(text, 0) : 0;
+    while (i < text.length) {
+      const char = text[i]!;
       if (char === "\u001b") {
-        const next = chars[i + 1];
-        if (next === undefined) {
-          this.pending = chars.slice(i).join("");
-          break;
+        i = this.escape(text, i);
+        continue;
+      }
+      if (!isControl(text.charCodeAt(i))) {
+        let end = i;
+        while (text.charCodeAt(end) < 0x80 && !isControl(text.charCodeAt(end))) end++;
+        // The character before one past ASCII may be part of its grapheme.
+        if (text.charCodeAt(end) >= 0x80) end--;
+        if (end > i) this.putAscii(text, i, end);
+        else {
+          // One cell per grapheme, so an emoji built from several code points stays whole.
+          end = clusterEnd(text, i);
+          if (end === i + 1) this.put(char);
+          else for (const { segment } of graphemes.segment(text.slice(i, end))) this.put(segment);
         }
-        if (next === "[") {
-          let j = i + 2;
-          while (j < chars.length && !/[@-~]/.test(chars[j]!)) j++;
-          if (j === chars.length) {
-            this.pending = chars.slice(i).join("");
-            break;
-          }
-          this.csi(chars.slice(i + 2, j).join(""), chars[j] ?? "");
-          i = j;
-        } else if (next === "]" || next === "P" || next === "_" || next === "^") {
-          // OSC, DCS, and the like run to BEL or ST; titles and links have nothing to draw.
-          let j = i + 2;
-          while (
-            j < chars.length &&
-            chars[j] !== "\u0007" &&
-            !(chars[j] === "\u001b" && chars[j + 1] === "\\")
-          )
-            j++;
-          if (j === chars.length) {
-            this.pending = chars.slice(i).join("");
-            break;
-          }
-          i = chars[j] === "\u001b" ? j + 1 : j;
-        } else if (next === "7") {
-          this.stored = { x: this.x, y: this.y };
-          i++;
-        } else if (next === "8") {
-          this.move(this.stored.x, this.stored.y);
-          i++;
-        } else if (next === "M") {
-          if (this.y > 0) this.y--;
-          i++;
-        } else if (next === "(" || next === ")" || next === "#") i += 2;
-        else i++;
-      } else if (char === "\r") {
+        i = end;
+        continue;
+      }
+      if (char === "\r") {
         this.x = 0;
         this.wrap = false;
-      } else if (char === "\n" || char === "\r\n") {
+      } else if (char === "\n") {
         // Recordings carry `\r\n`; a bare `\n` starts the line over too, as hand-written casts expect.
         this.x = 0;
         this.wrap = false;
@@ -332,15 +436,16 @@ export class Terminal {
         this.x = Math.max(0, this.x - 1);
         this.wrap = false;
       } else if (char === "\t") this.move((Math.floor(this.x / 8) + 1) * 8, this.y);
-      else if (char >= " " && char !== "\u007f") this.put(char);
+      i++;
     }
   }
 
   /** The screen's lines, or with `log` every line printed, with the blank lines at the end left out. */
-  text(log: boolean): Cell[][] {
+  text(log: boolean): Line[] {
     const lines = [...(log ? this.history : []), ...this.lines];
-    while (lines.length && !lines.at(-1)!.some((cell) => cell.char.trim() || cell.pen.bg !== ""))
-      lines.pop();
+    const isBlank = ({ chars, pens }: Line) =>
+      !chars.some((char) => char.trim()) && !pens.some((pen) => pen.bg !== "");
+    while (lines.length && isBlank(lines.at(-1)!)) lines.pop();
     return lines;
   }
 }
@@ -365,20 +470,19 @@ const classOf = (pen: Pen) => {
 };
 
 /** Lines of cells as text and spans, one span per run of cells that look alike. */
-export function toNodes(lines: Cell[][]): (string | ElementNode)[] {
+export function toNodes(lines: Line[]): (string | ElementNode)[] {
   const nodes: (string | ElementNode)[] = [];
-  for (const [index, line] of lines.entries()) {
+  // Cells drawn in a row share their pen, so its classes are read once per run of them.
+  let pen = blankPen;
+  let next = classOf(pen);
+  let nextKey = `${next.class}|${next.style}`;
+  for (const [index, { chars, pens }] of lines.entries()) {
     // An HTML parser drops a newline right after `<pre>`, so a blank first line goes in a span, where server HTML keeps
     // it too.
     if (index) nodes.push(nodes.length ? "\n" : ["span", {}, "\n"]);
     // Blanks at the end of a line with no background are padding, not output.
-    let end = line.length;
-    while (
-      end &&
-      !line[end - 1]!.char.trim() &&
-      line[end - 1]!.pen.bg === "" &&
-      !line[end - 1]!.pen.inverse
-    )
+    let end = chars.length;
+    while (end && !chars[end - 1]!.trim() && pens[end - 1]!.bg === "" && !pens[end - 1]!.inverse)
       end--;
     let run = "";
     let key = "";
@@ -397,15 +501,18 @@ export function toNodes(lines: Cell[][]): (string | ElementNode)[] {
         ]);
       run = "";
     };
-    for (const cell of line.slice(0, end)) {
-      const next = classOf(cell.pen);
-      const nextKey = `${next.class}|${next.style}`;
+    for (let x = 0; x < end; x++) {
+      if (pens[x] !== pen) {
+        pen = pens[x]!;
+        next = classOf(pen);
+        nextKey = `${next.class}|${next.style}`;
+      }
       if (nextKey !== key) {
         flush();
         key = nextKey;
         attrs = next;
       }
-      run += cell.char;
+      run += chars[x]!;
     }
     flush();
   }
