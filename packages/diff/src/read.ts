@@ -26,15 +26,80 @@ export interface Diff {
   code: { class?: string; style?: string };
 }
 
-// Line matching and every word pair share this budget; after it runs out, changes stay whole lines.
+// Line matching and every word pair share this budget, spent on each pair of lines or words they compare; after it runs
+// out, changes stay whole lines.
 export const MAX_CELLS = 4_000_000;
 type Budget = { cells: number };
 
 type Step = ["same", number, number] | ["del", number] | ["add", number];
 
+// How far back `d` edits reach from the ends of both lists: for each diagonal `k` from `lo` to `hi`, in steps of two,
+// `reach[(k - from) / 2]` items of `a` and `k` fewer of `b`.
+type Layer = { from: number; lo: number; hi: number; reach: Uint16Array | Uint32Array };
+
+// Myers' algorithm, from the ends of `a` and `b` to their starts: one layer per edit until one covers both lists, so
+// the work grows with the size of the change, not of the lists. A layer never compares the same pair of items as
+// another, so the work stays under one table of every pair. Without a match, or the budget for one, it returns nothing.
+function search(a: readonly string[], b: readonly string[], budget: Budget): Layer[] | undefined {
+  const countA = a.length;
+  const countB = b.length;
+  // Each item as a number, since comparing long lines that differ late is slow.
+  const ids = new Map<string, number>();
+  const idsA = a.map((item) => ids.get(item) ?? (ids.set(item, ids.size), ids.size - 1));
+  const idsB = b.map((item) => ids.get(item) ?? -1);
+  const onlyB = idsB.filter((id) => id < 0).length;
+  const cells = countA * countB;
+  // Nothing in common, or in a large change too little for its fewest possible edits to fit the budget.
+  const edits = countA - countB + 2 * onlyB;
+  if (onlyB === countB || (cells > budget.cells && edits > Math.sqrt(2 * budget.cells))) {
+    budget.cells = Math.max(0, budget.cells - cells);
+    return;
+  }
+  const Reach = countA > 0xffff ? Uint32Array : Uint16Array;
+  const layers: Layer[] = [];
+  let work = 0;
+  let from = 0;
+  let to = 0;
+  for (;;) {
+    const before = layers.at(-1);
+    const layer: Layer = { from, lo: from, hi: to, reach: new Reach((to - from) / 2 + 1) };
+    layers.push(layer);
+    for (let k = from; k <= to; k += 2) {
+      let x = 0;
+      if (before) {
+        const at = (k - 1 - before.from) / 2;
+        if (k > before.lo) x = before.reach[at]! + 1;
+        if (k < before.hi) x = Math.max(x, before.reach[at + 1]!);
+      }
+      const start = x;
+      while (x < countA && x - k < countB && idsA[countA - 1 - x] === idsB[countB - 1 - x + k]) x++;
+      layer.reach[(k - from) / 2] = x;
+      work += x - start + 1;
+      if (work > budget.cells) {
+        budget.cells = 0;
+        return;
+      }
+      // At the start of `b` the diagonals below only lead to longer edits, and at the start of `a` those above do.
+      if (x - k === countB) layer.lo = k;
+      if (x === countA) {
+        layer.hi = k;
+        break;
+      }
+    }
+    const { lo, hi, reach } = layer;
+    const pastB = reach[(lo - from) / 2]! - lo === countB;
+    const pastA = reach[(hi - from) / 2]! === countA;
+    if (pastA && pastB && lo === hi) break;
+    from = pastB ? lo + 1 : lo - 1;
+    to = pastA ? hi - 1 : hi + 1;
+  }
+  budget.cells -= work;
+  return layers;
+}
+
 // The longest common subsequence of two lists, as the steps that turn `a` into `b`; a run of changes lists its
 // removals before its additions.
-function lcs(a: readonly string[], b: readonly string[], budget: Budget): Step[] {
+export function lcs(a: readonly string[], b: readonly string[], budget: Budget): Step[] {
   const steps: Step[] = [];
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) {
@@ -47,38 +112,25 @@ function lcs(a: readonly string[], b: readonly string[], budget: Budget): Step[]
     endA--;
     endB--;
   }
-  const countA = endA - start;
-  const countB = endB - start;
-  const cells = countA * countB;
-  if (!cells || cells > budget.cells) {
-    if (cells > budget.cells) budget.cells = 0;
-    for (let i = start; i < endA; i++) steps.push(["del", i]);
-    for (let j = start; j < endB; j++) steps.push(["add", j]);
-  } else {
-    budget.cells -= cells;
-    const width = countB + 1;
-    // A match is at most min(countA, countB), bounded by sqrt(MAX_CELLS) = 2,000.
-    const table = new Uint16Array((countA + 1) * width);
-    for (let i = countA - 1; i >= 0; i--)
-      for (let j = countB - 1; j >= 0; j--)
-        table[i * width + j] =
-          a[start + i] === b[start + j]
-            ? table[(i + 1) * width + j + 1]! + 1
-            : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
-    let i = 0;
-    let j = 0;
-    while (i < countA || j < countB) {
-      if (i < countA && j < countB && a[start + i] === b[start + j])
-        steps.push(["same", start + i++, start + j++]);
-      else if (
-        j >= countB ||
-        (i < countA && table[(i + 1) * width + j]! >= table[i * width + j + 1]!)
-      )
-        steps.push(["del", start + i++]);
-      else steps.push(["add", start + j++]);
-    }
+  const layers =
+    endA > start && endB > start
+      ? search(a.slice(start, endA), b.slice(start, endB), budget)
+      : undefined;
+  let i = start;
+  let j = start;
+  // Each edit goes one layer down. A removal goes first when what follows it is as short as after an addition.
+  for (let edits = (layers?.length ?? 0) - 1; edits > 0; edits--) {
+    while (i < endA && j < endB && a[i] === b[j]) steps.push(["same", i++, j++]);
+    const { from, lo, hi, reach } = layers![edits - 1]!;
+    const left = endA - i - 1;
+    const k = left - (endB - j);
+    if (left >= 0 && k >= lo && k <= hi && reach[(k - from) / 2]! >= left) steps.push(["del", i++]);
+    else steps.push(["add", j++]);
   }
-  for (let i = endA, j = endB; i < a.length; i++, j++) steps.push(["same", i, j]);
+  if (layers) while (i < endA) steps.push(["same", i++, j++]);
+  while (i < endA) steps.push(["del", i++]);
+  while (j < endB) steps.push(["add", j++]);
+  while (i < a.length) steps.push(["same", i++, j++]);
   return steps;
 }
 
@@ -114,11 +166,15 @@ export function lines(pre: ElementNode): Node[][] {
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 // Comark prints a `&` in text as it is, so `&lt;` in code reaches the browser as a character reference.
 const REFERENCE = /(&(?:[a-z][\da-z]*|#\d+|#x[\da-f]+);)/i;
+// The same pieces in ASCII, where a grapheme is one character, so most code skips the slower segmenter.
+const ASCII_WORDS = new RegExp(`${REFERENCE.source}|\\w+|\\s+|[^\\w\\s]`, "gi");
 
 // Words, runs of spaces, and single symbols, so a changed name is marked whole and a changed bracket alone. Each piece
 // is made of whole graphemes and a reference is one symbol, so a mark never splits an emoji, an accent from its
 // letter, or a reference into the letters of its name.
-function words(line: string) {
+export function words(line: string): string[] {
+  // oxlint-disable-next-line no-control-regex
+  if (!/[^\x00-\x7f]/.test(line)) return line.match(ASCII_WORDS) ?? [];
   const tokens: string[] = [];
   let last = "";
   for (const [index, part] of line.split(REFERENCE).entries()) {
