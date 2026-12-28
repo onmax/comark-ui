@@ -71,9 +71,10 @@ it("runs every other script each time: your own, one that names ours, one with a
   const named = add("if (window.__comarkTabs) window.seen = 1");
   const typed = add(tabs, { type: "module" });
   const linked = add(tabs, { src: "/tabs.js" });
+  const combined = add(`${tabs};window.count=1;`);
   const ours = add(tabs);
   runScripts(root);
-  for (const script of [own, named, typed, linked]) expect(script.parentNode).toBeNull();
+  for (const script of [own, named, typed, linked, combined]) expect(script.parentNode).toBeNull();
   expect(ours.parentNode).toBe(root);
-  expect(root.querySelectorAll("script")).toHaveLength(5);
+  expect(root.querySelectorAll("script")).toHaveLength(6);
 });

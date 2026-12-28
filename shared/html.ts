@@ -8,7 +8,11 @@ export const attr = (value: unknown): string => escapeHtml(rawText(value), { '"'
  * U+2028 is a JavaScript line terminator, but HTML formatting only indents LF lines.
  * Unlike joining lines, this preserves line comments and automatic semicolon insertion.
  */
-export const inlineScript = (source: string): string => source.replace(/\r\n?|\n/g, "\u2028");
+export function inlineScript(source: string): string {
+  const body = source.replace(/\r\n?|\n/g, "\u2028");
+  // ComarkHtml can skip a running script only when the host kept it as a standalone script.
+  return `${body}/*comark:${body.length}*/`;
+}
 
 /**
  * Markup a document carries once, such as a block's styles or script: the function it returns gives `markup` the first

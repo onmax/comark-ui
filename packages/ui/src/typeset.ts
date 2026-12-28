@@ -33,18 +33,17 @@ function sizeImage(node: ElementNode): ElementNode {
 }
 
 /** `nodes` from `start` with their images sized, or `nodes` itself when none is. */
-function sizeImages<T extends Node[]>(nodes: T, start = 0): T {
+function sizeImages<T extends Node[] | ElementNode>(nodes: T, start = 0): T {
   let sized = nodes;
   for (let index = start; index < nodes.length; index++) {
     const node = nodes[index];
     // A fence holds a span for each token Shiki colored and never an image; a raw HTML `pre` can hold one.
     if (!isElement(node) || (node[0] === "pre" && node[1].$?.html !== 1)) continue;
-    // SAFETY: an element node is [tag, attributes, ...children], so its items from index 2 are nodes.
-    const next = node[0] === "img" ? sizeImage(node) : sizeImages(node as Node[], 2);
+    const next = node[0] === "img" ? sizeImage(node) : sizeImages(node, 2);
     if (next === node) continue;
     // SAFETY: a copy of the same array.
     if (sized === nodes) sized = nodes.slice() as T;
-    sized[index] = next as Node;
+    sized[index] = next;
   }
   return sized;
 }

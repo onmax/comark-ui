@@ -15,6 +15,9 @@ const STARTS = /window\.(__comark\w+) ?= ?[\w${]/g;
  * two and may find only one of them running.
  */
 export function join(script: string): boolean {
+  const end = /\/\*comark:(\d+)\*\/$/.exec(script);
+  if (!end || end.index !== Number(end[1])) return false;
+  script = script.slice(0, end.index);
   const shared = SHARED.exec(script);
   const name =
     shared?.[2] ??
