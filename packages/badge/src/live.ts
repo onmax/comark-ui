@@ -1,11 +1,10 @@
-import { timedOut } from "../../../shared/timeouts.ts";
+import { unlessHung } from "../../../shared/timeouts.ts";
 import type { BadgeSpec } from "./svg.ts";
 
 export type LiveResult = {
   value: string;
   color?: string;
   unavailable: boolean;
-  timedOut?: boolean;
 };
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -32,7 +31,18 @@ export const liveKey = (spec: BadgeSpec) =>
 
 const maxJsonBytes = 64 * 1024;
 
-async function json(url: string, request: typeof fetch, token?: string, maxBytes = maxJsonBytes) {
+function json(url: string, request: typeof fetch, token?: string, maxBytes = maxJsonBytes) {
+  const run = () => download(url, request, token, maxBytes);
+  // A fetch the host passes in can reach the upstream its own way, so it doesn't share what the global one learned.
+  return request === globalThis.fetch ? unlessHung(url, run) : run();
+}
+
+async function download(
+  url: string,
+  request: typeof fetch,
+  token: string | undefined,
+  maxBytes: number,
+) {
   const response = await request(url, {
     signal: AbortSignal.timeout(5000),
     redirect: "manual",
@@ -197,7 +207,7 @@ export async function resolveLive(
       } else throw new Error("Unknown workflow conclusion");
     }
     return { value, color, unavailable: false };
-  } catch (error) {
-    return { value: "unavailable", color: "neutral", unavailable: true, timedOut: timedOut(error) };
+  } catch {
+    return { value: "unavailable", color: "neutral", unavailable: true };
   }
 }

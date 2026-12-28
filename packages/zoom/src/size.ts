@@ -1,4 +1,5 @@
-import { forget } from "../../../shared/timeouts.ts";
+import { keep } from "../../../shared/cache.ts";
+import { unlessHung } from "../../../shared/timeouts.ts";
 
 /** A picture's or a video's size in pixels, as the browser lays it out before it scales it to the page. */
 export type Size = { width: number; height: number };
@@ -294,7 +295,7 @@ function decode(src: string) {
 }
 
 // Each file by URL, kept across parses, so a site that builds many pages reads each once. A failed read isn't kept, so
-// the next parse tries again, except after a timeout, which is kept for a short while.
+// the next parse tries again.
 const measured = new Map<string, Promise<Size | undefined>>();
 
 /**
@@ -310,14 +311,14 @@ export function measure(src: string, options?: { remote?: boolean }): Promise<Si
   if (options?.remote !== true || !/^https?:\/\//i.test(src)) return Promise.resolve(undefined);
   let size = measured.get(src);
   if (!size) {
-    size = download(src, 0)
-      .then((bytes) => (bytes ? sizeOf(bytes, (from) => download(src, from)) : undefined))
+    const read = (from: number) => unlessHung(src, () => download(src, from));
+    size = read(0)
+      .then((bytes) => (bytes ? sizeOf(bytes, read) : undefined))
       .then((result) => {
         if (!result) measured.delete(src);
         return result;
       });
-    measured.set(src, size);
-    size.catch((error: unknown) => forget(measured, src, error));
+    keep(measured, src, size);
   }
   return size.catch(() => undefined);
 }

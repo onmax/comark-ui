@@ -459,7 +459,7 @@ describe("fetch", () => {
   );
 
   it("remembers a timeout reading the post body for 30 seconds but retries invalid JSON", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const post = "https://x.com/ada/status/932";
     const api = "https://api.fxtwitter.com/i/status/932";
     answers.set(
@@ -530,10 +530,16 @@ describe("fetch", () => {
     const post = "https://x.com/ada/status/933";
     await expect(fetchPost(post)).rejects.toThrow("didn't answer");
     await expect(fetchPost(post)).rejects.toThrow("didn't answer");
+    await expect(fetchPost("https://x.com/ada/status/934")).rejects.toThrow("didn't answer");
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
     await expect(fetchPost(post)).rejects.toThrow("didn't answer");
     expect(fetch).toHaveBeenCalledTimes(2);
+
+    // The host answers again, so the next tests don't find it hung.
+    vi.advanceTimersByTime(30_001);
+    fetch.mockRejectedValue(new Error("dropped"));
+    await expect(fetchPost(post)).rejects.toThrow("dropped");
   });
 
   it("keeps non-allowlisted status and image destinations off the default transport", async () => {

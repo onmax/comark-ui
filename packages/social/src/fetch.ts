@@ -1,5 +1,6 @@
 import { PLATFORM, platformOf, type Count, type Platform } from "./platforms.ts";
-import { forget } from "../../../shared/timeouts.ts";
+import { keep } from "../../../shared/cache.ts";
+import { unlessHung } from "../../../shared/timeouts.ts";
 import { request, type SocialRequest } from "./request.ts";
 
 /** A picture or a video's still in a post, at its address on the platform. */
@@ -43,7 +44,13 @@ export class FetchPostError extends Error {
 
 const HEADERS = { accept: "application/json", "user-agent": "comark-social" };
 
-async function json(url: string, options: FetchPostOptions): Promise<unknown> {
+function json(url: string, options: FetchPostOptions): Promise<unknown> {
+  const run = () => download(url, options);
+  // The host's own transport or deadline says nothing about how the platform answers everyone else.
+  return options.request || options.signal ? run() : unlessHung(url, run);
+}
+
+async function download(url: string, options: FetchPostOptions): Promise<unknown> {
   let response: Response;
   try {
     response = await request(
@@ -377,7 +384,7 @@ const cache = new Map<string, Promise<FetchedPost>>();
 /**
  * Fetches a public post from X (through api.fxtwitter.com), Bluesky (public.api.bsky.app), or a Mastodon server, by its
  * address. A Mastodon server outside the default allowlist requires a host-provided `request`. Default requests are
- * cached per process. Timeouts stay cached for 30 seconds. Other failures and requests with a caller-supplied signal are never cached.
+ * cached per process. A host that times out is not asked again for 30 seconds. Failures and requests with a caller-supplied signal are never cached.
  */
 export function fetchPost(address: string, options: FetchPostOptions = {}): Promise<FetchedPost> {
   let url: URL;
@@ -401,10 +408,7 @@ export function fetchPost(address: string, options: FetchPostOptions = {}): Prom
   let found = cache.get(key);
   if (!found) {
     found = fetcher(url, options);
-    found.catch((error: unknown) =>
-      forget(cache, key, error instanceof FetchPostError ? error.cause : error),
-    );
-    cache.set(key, found);
+    keep(cache, key, found);
   }
   return found;
 }

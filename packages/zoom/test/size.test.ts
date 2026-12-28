@@ -309,6 +309,7 @@ describe("comark-zoom hung hosts", () => {
     const src = `https://example.com/hung-${name.replaceAll(/\W/g, "")}.png`;
     expect(await measure(src, { remote: true })).toBeUndefined();
     expect(await measure(src, { remote: true })).toBeUndefined();
+    expect(await measure(`${src}?other`, { remote: true })).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
     expect(await measure(src, { remote: true })).toEqual({ width: 2560, height: 1600 });

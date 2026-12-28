@@ -79,20 +79,17 @@ describe("comark-diagrams", () => {
     expect(html).toContain('<figure class="cdg" data-comark-frame data-type="svgbob">');
   });
 
-  it("tries a diagram again when Kroki times out, drops it, or fails, but not when it refuses the source", async () => {
+  it("tries a diagram again when Kroki drops it or fails, but not when it refuses the source", async () => {
     const fetch = vi
       .fn()
-      .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"))
-      .mockResolvedValueOnce(new Response(svg("after a timeout")))
       .mockRejectedValueOnce(new TypeError("fetch failed"))
       .mockResolvedValueOnce(new Response(svg("after a drop")))
       .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }))
       .mockResolvedValueOnce(new Response(svg("after a 502")));
     vi.stubGlobal("fetch", fetch);
-    expect(await render("```dot\nretry timeout\n```")).toContain("after a timeout");
     expect(await render("```dot\nretry drop\n```")).toContain("after a drop");
     expect(await render("```dot\nretry 502\n```")).toContain("after a 502");
-    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(fetch).toHaveBeenCalledTimes(4);
     vi.stubGlobal("fetch", kroki);
     await render("```dot\nbad once\n```");
     expect(requests.filter(({ body }) => body === "bad once")).toHaveLength(1);
@@ -103,13 +100,18 @@ describe("comark-diagrams", () => {
     const fetch = vi.fn().mockRejectedValue(new DOMException("Timed out", "TimeoutError"));
     vi.stubGlobal("fetch", fetch);
     const markdown = "```dot\nhung server\n```";
-    expect(await issues(markdown)).toHaveLength(1);
-    expect(await issues(markdown)).toHaveLength(1);
-    // Two attempts for the first drawing, none for the second.
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await issues(markdown, { server: "https://hung.example" })).toEqual([
+      "The ```dot fence 1: couldn't reach the Kroki server at https://hung.example (Timed out). Check `server`, or build again.",
+    ]);
+    expect(await issues(markdown, { server: "https://hung.example" })).toHaveLength(1);
+    expect(
+      await issues("```d2\nanother -> diagram\n```", { server: "https://hung.example" }),
+    ).toHaveLength(1);
+    // One attempt for the first drawing, none for the others.
+    expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
-    expect(await issues(markdown)).toHaveLength(1);
-    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(await issues(markdown, { server: "https://hung.example" })).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("reports a persistent server error without blaming the diagram source", async () => {
@@ -122,33 +124,15 @@ describe("comark-diagrams", () => {
     ]);
   });
 
-  it.each(["TimeoutError", "AbortError"])(
-    "retries when a timeout interrupts the SVG body with %s",
-    async (name) => {
-      const controller = new AbortController();
-      vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
-      const response = new Response(svg("interrupted"));
-      vi.spyOn(response, "text").mockImplementationOnce(async () => {
-        controller.abort(new DOMException("timed out", "TimeoutError"));
-        throw new DOMException("body interrupted", name);
-      });
-      const fetch = vi
-        .fn()
-        .mockResolvedValueOnce(response)
-        .mockResolvedValueOnce(new Response(svg("recovered body")));
-      vi.stubGlobal("fetch", fetch);
-      expect(await render(`\`\`\`dot\nretry body ${name}\n\`\`\``)).toContain("recovered body");
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect(fetch.mock.calls[1]?.[1].signal).not.toBe(controller.signal);
-    },
-  );
-
-  it("reports a repeated timeout after two attempts", async () => {
-    const fetch = vi.fn().mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+  it("retries an SVG body that's cut off, with a deadline of its own", async () => {
+    const response = new Response(svg("interrupted"));
+    vi.spyOn(response, "text").mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(new Response(svg("recovered body")));
     vi.stubGlobal("fetch", fetch);
-    expect(await issues("```dot\nrepeated timeout\n```")).toEqual([
-      "The ```dot fence 1: couldn't reach the Kroki server at https://kroki.io (timed out). Check `server`, or build again.",
-    ]);
+    expect(await render("```dot\nretry body\n```")).toContain("recovered body");
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1]?.[1].signal).not.toBe(fetch.mock.calls[0]?.[1].signal);
   });

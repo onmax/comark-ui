@@ -153,6 +153,7 @@ describe("comark-icon", () => {
     const markdown = ':icon{name="ph:hung"}';
     expect(await issues(markdown)).toHaveLength(1);
     expect(await issues(markdown)).toHaveLength(1);
+    expect(await issues(':icon{name="mdi:not-hung"}')).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
     expect(await issues(markdown)).toEqual([]);

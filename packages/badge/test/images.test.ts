@@ -248,6 +248,9 @@ describe("image badges", () => {
     const markdown = ':badge{source="npm-version" package="hung-badge-package"}';
     expect(await render(markdown)).toContain("https://comark-ui.onmax.me/badge.svg?");
     expect(await render(markdown)).toContain("https://comark-ui.onmax.me/badge.svg?");
+    expect(await render(markdown.replace("hung", "other"))).toContain(
+      "https://comark-ui.onmax.me/badge.svg?",
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(30_001);
     expect(await render(markdown)).toContain("data:image/svg+xml,");
