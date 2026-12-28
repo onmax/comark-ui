@@ -24,20 +24,20 @@ function columns(graph: Graph) {
   commits.forEach((commit, i) => {
     rows[commit.lane].push(i);
   });
+  // The row that first merges each lane after its last commit.
+  const mergedAt: (number | undefined)[] = [];
+  commits.forEach(({ mergeFrom }, i) => {
+    if (mergeFrom === undefined) return;
+    const { lane } = commits[mergeFrom];
+    const own = rows[lane];
+    if (i > own[own.length - 1]) mergedAt[lane] ??= i;
+  });
   const spans: (Span | undefined)[] = lanes.map((lane, l) => {
     const own = rows[l];
     if (!own.length) return undefined;
-    const first = Math.min(...own);
-    const last = Math.max(...own);
-    const lastCommit = Math.max(-1, ...own.filter((row) => commits[row].lane === l));
-    const merged = commits.findIndex(
-      (commit, i) =>
-        commit.mergeFrom !== undefined &&
-        commits[commit.mergeFrom].lane === l &&
-        commit.lane !== l &&
-        i > lastCommit,
-    );
-    return { start: lane.from ?? first, first, last, end: merged >= 0 ? merged : last };
+    const first = own[0];
+    const last = own[own.length - 1];
+    return { start: lane.from ?? first, first, last, end: mergedAt[l] ?? last };
   });
   const column: number[] = lanes.map(() => -1);
   const taken: { lane: number; span: Span }[][] = [];
@@ -141,9 +141,10 @@ export function draw(graph: Graph, reverse: boolean, notes: Map<string, Node[]>)
   });
   const svg = `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-hidden="true" focusable="false"><g class="cgg-edges">${lines.join("")}</g>${dots.join("")}</svg>`;
 
-  const tipOf = lanes.map((_, l) =>
-    commits.findLastIndex((commit) => commit.lane === l && !commit.elided),
-  );
+  const tipOf: number[] = [];
+  commits.forEach((commit, i) => {
+    if (!commit.elided) tipOf[commit.lane] = i;
+  });
   const rows: ElementNode[] = display.map((i, k) => {
     const commit = commits[i];
     const attrs = { class: "cgg-row", ...(heights[k] === NOTES_ROW && { "data-notes": "" }) };
@@ -171,20 +172,20 @@ export function draw(graph: Graph, reverse: boolean, notes: Map<string, Node[]>)
         commit.text,
       ],
     ];
-    lanes.forEach((other, l) => {
-      if (tipOf[l] !== i) return;
+    if (tipOf[commit.lane] === i) {
+      const other = lanes[commit.lane];
       line.push([
         "span",
         {
           class: "cgg-branch",
-          "data-lane": String(l % LANE_COLORS),
+          "data-lane": String(commit.lane % LANE_COLORS),
           ...(other.deleted && { "data-deleted": "" }),
           title: other.deleted ? `${other.name}, merged and deleted` : other.name,
         },
         other.name,
       ]);
       if (other.deleted && other.ref) line.push(["span", { class: "cgg-muted" }, `#${other.ref}`]);
-    });
+    }
     for (const tag of commit.tags) line.push(["span", { class: "cgg-tag" }, tag]);
     line.push(["span", { class: "cgg-sha" }, commit.sha.slice(0, 7)]);
     const row: Node[] = [["div", { class: "cgg-line" }, ...line]];
