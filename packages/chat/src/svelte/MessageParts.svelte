@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import { read } from "comark-chat";
   import { addStyles } from "comark-chat/client";
+  import Fold from "./Fold.svelte";
   import Line from "./Line.svelte";
   import MessageMarkdown from "./MessageMarkdown.svelte";
 
@@ -48,22 +49,16 @@
     {#if item.kind === "source" && item.href}
       <Line step={item} tag="a" href={item.href} rel="noreferrer" target="_blank" />
     {:else if item.kind === "reasoning" && item.text}
-      <details>
-        <Line step={item} tag="summary" />
-        <div class="cht-detail">{@render prose(item.text, item.status === "running")}</div>
-      </details>
+      <Fold step={item}>{@render prose(item.text, item.status === "running")}</Fold>
     {:else if item.kind === "tool" && item.values.length}
-      <details>
-        <Line step={item} tag="summary" />
-        <div class="cht-detail">
-          {#each item.values as value (value.label)}
-            <div class="cht-value" data-label={value.label}>
-              <div class="cht-value-label">{value.label}</div>
-              <pre><code>{value.text}</code></pre>
-            </div>
-          {/each}
-        </div>
-      </details>
+      <Fold step={item}>
+        {#each item.values as value (value.label)}
+          <div class="cht-value" data-label={value.label}>
+            <div class="cht-value-label">{value.label}</div>
+            <pre><code>{value.text}</code></pre>
+          </div>
+        {/each}
+      </Fold>
     {:else}<Line step={item} />{/if}
   {/snippet}
   {@render over(

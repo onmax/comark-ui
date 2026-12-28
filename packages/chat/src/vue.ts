@@ -7,6 +7,7 @@ import {
   h,
   isVNode,
   onMounted,
+  ref,
   Suspense,
   type PropType,
   type SlotsType,
@@ -77,6 +78,38 @@ export const MessageMarkdown = defineComponent({
   },
 });
 
+const line = (step: Step, tag = "div", attrs: Record<string, unknown> = {}) =>
+  h(tag, { class: "cht-line", ...attrs }, [
+    h("span", { class: "cht-dot", "aria-hidden": "true" }),
+    h("span", { class: "cht-title" }, step.title),
+    step.kind === "tool" && step.state ? h("span", { class: "cht-state" }, step.state) : null,
+    tag === "summary"
+      ? h("span", { class: "cht-chevron", "aria-hidden": "true", "data-motion-chevron": "" })
+      : null,
+  ]);
+
+// A step that folds open. Its body, which can be a large tool output, mounts when it first opens. The server draws every
+// body and hydration keeps it, so the markup matches and a page without scripts can still open it.
+const Fold = defineComponent({
+  props: {
+    // SAFETY: Vue checks only that this is an object; `MessageParts` passes a step from `read()`.
+    step: { type: Object as PropType<Step>, required: true },
+  },
+  setup(props, { slots }) {
+    // Vue gives a component's vnode its element before setup only when it hydrates that element.
+    const opened = ref(!("document" in globalThis) || Boolean(getCurrentInstance()?.vnode.el));
+    const open = () => {
+      opened.value = true;
+    };
+    // The click comes before the fold opens, so the body is there on the first frame. `toggle` covers opening by script.
+    return () =>
+      h("details", { onToggle: open }, [
+        line(props.step, "summary", { onClick: open }),
+        opened.value ? h("div", { class: "cht-detail" }, slots.default?.()) : null,
+      ]);
+  },
+});
+
 /**
  * An AI SDK message's parts: text as Markdown, files, and the turn's reasoning, tool calls, and sources as one trace.
  * Every slot gets what `read()` made of its part, with `index` and `part`; `part` replaces any part, and the others
@@ -117,16 +150,6 @@ export const MessageParts = defineComponent({
         }),
       );
 
-    const line = (step: Step, tag = "div", attrs: Record<string, unknown> = {}) =>
-      h(tag, { class: "cht-line", ...attrs }, [
-        h("span", { class: "cht-dot", "aria-hidden": "true" }),
-        h("span", { class: "cht-title" }, step.title),
-        step.kind === "tool" && step.state ? h("span", { class: "cht-state" }, step.state) : null,
-        tag === "summary"
-          ? h("span", { class: "cht-chevron", "aria-hidden": "true", "data-motion-chevron": "" })
-          : null,
-      ]);
-
     function stepBody(step: Step): VNodeChild {
       if (step.kind === "source")
         return or(slots.source?.(step), () =>
@@ -137,10 +160,7 @@ export const MessageParts = defineComponent({
       if (step.kind === "reasoning")
         return or(slots.reasoning?.(step), () =>
           step.text
-            ? h("details", [
-                line(step, "summary"),
-                h("div", { class: "cht-detail" }, [markdown(step.text, step.status === "running")]),
-              ])
+            ? h(Fold, { step }, () => [markdown(step.text, step.status === "running")])
             : line(step),
         );
       return or(slots.tool?.(step), () => tool(step));
@@ -148,19 +168,14 @@ export const MessageParts = defineComponent({
 
     function tool(step: Of<Step, "tool">): VNodeChild {
       if (!step.values.length) return line(step);
-      return h("details", [
-        line(step, "summary"),
-        h(
-          "div",
-          { class: "cht-detail" },
-          step.values.map((value) =>
-            h("div", { class: "cht-value", "data-label": value.label }, [
-              h("div", { class: "cht-value-label" }, value.label),
-              h("pre", h("code", value.text)),
-            ]),
-          ),
+      return h(Fold, { step }, () =>
+        step.values.map((value) =>
+          h("div", { class: "cht-value", "data-label": value.label }, [
+            h("div", { class: "cht-value-label" }, value.label),
+            h("pre", h("code", value.text)),
+          ]),
         ),
-      ]);
+      );
     }
 
     function file(block: Of<Block, "file">): VNodeChild {

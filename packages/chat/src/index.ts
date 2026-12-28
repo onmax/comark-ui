@@ -10,7 +10,10 @@ export type MessagePart = { type: string };
 /** How far a tool call or a thought has got. `waiting` is a call that needs the user's approval. */
 export type StepStatus = "running" | "waiting" | "error" | "done";
 
-/** One labelled value of a tool call, as text: its input, its output, or its error. */
+/**
+ * One labelled value of a tool call, as text: its input, its output, or its error. Reading `text` formats the value, so
+ * a value nobody looks at costs nothing.
+ */
 export type ToolValue = { label: "Input" | "Output" | "Error"; text: string };
 
 /** What the steps of a turn show, one per reasoning, tool, or source part. */
@@ -79,6 +82,16 @@ const isImageUrl = (value: string) =>
 /** A tool's value as text. Values come from the model and from tools, so they can be cyclic or throw when read. */
 export function valueText(value: unknown): string {
   if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value, null, 2) ?? String(value);
+  } catch {
+    return safeText(value);
+  }
+}
+
+// A replacer slows `JSON.stringify` down, so only a value it refuses, a cyclic one or one with a
+// bigint, goes through this.
+function safeText(value: unknown): string {
   const ancestors: unknown[] = [];
   try {
     return (
@@ -111,6 +124,13 @@ const toolStates = new Map<string, [StepStatus, string]>([
   ["output-denied", ["error", "Denied"]],
 ]);
 
+const toolValue = (label: ToolValue["label"], value: unknown): ToolValue => ({
+  label,
+  get text() {
+    return valueText(value);
+  },
+});
+
 function toolStep<Part extends MessagePart>(part: Part, index: number): Step<Part> {
   const data = fields(part);
   // Tool titles are often phrases already, such as "Run focused tests", so the state goes beside the title, not in it.
@@ -121,10 +141,8 @@ function toolStep<Part extends MessagePart>(part: Part, index: number): Step<Par
       : part.type.slice("tool-".length).replaceAll(/[-_]/g, " "));
   const [status, state] = toolStates.get(string(data.state) ?? "") ?? ["done", ""];
   const values: ToolValue[] = [];
-  if ("input" in data && data.input !== undefined)
-    values.push({ label: "Input", text: valueText(data.input) });
-  if ("output" in data && data.output !== undefined)
-    values.push({ label: "Output", text: valueText(data.output) });
+  if ("input" in data && data.input !== undefined) values.push(toolValue("Input", data.input));
+  if ("output" in data && data.output !== undefined) values.push(toolValue("Output", data.output));
   const error = string(data.errorText);
   if (error) values.push({ label: "Error", text: error });
   return {

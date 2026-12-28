@@ -45,6 +45,8 @@ How most packages work, so the bullets below don't repeat it:
   - Parts come from the model, so `read()` never throws and links only safe URLs.
   - `src/vue.ts`, `src/react.ts`, and `src/svelte/` render the same markup. Text goes through the framework's Comark `Markdown` with the caller's plugins; React uses `MarkdownClient`, since its `Markdown` is a server component.
   - An override that handles only some parts keeps the default for the rest: a Vue slot renders nothing, a React function returns `undefined`, and a Svelte snippet renders its second argument, the default as a snippet. All three put other attributes on the root.
+  - A fold's body mounts when it first opens. The server draws it, Vue and React keep it through hydration, and Svelte drops it unless the fold is already open.
+  - A tool value's `text` is a getter that formats on every read. Don't cache it by the part's fields: a tool can change its output object in place, and Vue and Svelte track that change through the read.
   - There is no HTML renderer, because a chat runs in an app.
   - `bench/stream.mjs` streams a long reply into the React `MessageParts` with comark-ui's preset and Shiki in Chromium, built once from `--base` and once from the working tree, and compares commit time, main-thread time, the DOM, and a stateful component's state. Its README has the modes.
 - `packages/chips` is `comark-chips`.

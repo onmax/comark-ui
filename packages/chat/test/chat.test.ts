@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 import { css } from "../src/client.ts";
-import { read } from "../src/index.ts";
+import { read, valueText } from "../src/index.ts";
 
 // Typed as the AI SDK's own message, so a change to its parts that this package can't read fails the typecheck.
 const message: UIMessage = {
@@ -239,6 +239,57 @@ describe("read()", () => {
     expect(unnamed).toMatchObject({ href: undefined });
     expect(named).toMatchObject({ href: "data:text/plain,hi", download: "hi.txt" });
     expect(blocks).toHaveLength(4);
+  });
+});
+
+describe("valueText()", () => {
+  it("writes what JSON can and marks what it can't", () => {
+    const cyclic: Record<string, unknown> = { name: "a" };
+    cyclic.self = cyclic;
+    const shared = { ok: true };
+    expect(valueText("as is")).toBe("as is");
+    expect(valueText({ a: [1, null], skipped: undefined })).toBe(
+      '{\n  "a": [\n    1,\n    null\n  ]\n}',
+    );
+    expect(valueText(undefined)).toBe("undefined");
+    expect(valueText(10n)).toBe('"10n"');
+    expect(valueText({ big: 10n })).toBe('{\n  "big": "10n"\n}');
+    expect(valueText(cyclic)).toBe('{\n  "name": "a",\n  "self": "[Circular]"\n}');
+    // The same object twice isn't a cycle, also when a bigint sends the value down the slower path.
+    expect(JSON.parse(valueText({ a: shared, b: shared, big: 1n }))).toEqual({
+      a: shared,
+      b: shared,
+      big: "1n",
+    });
+    expect(
+      valueText({
+        get broken() {
+          throw new Error("nope");
+        },
+      }),
+    ).toBe("[Value cannot be shown]");
+  });
+
+  it("follows a tool part that changes in place", () => {
+    const part = {
+      type: "tool-a",
+      toolCallId: "1",
+      state: "input-available",
+      input: { step: 1 },
+      output: undefined as unknown,
+    };
+    const tool = () => {
+      const [trace] = read([part]);
+      const step = trace?.kind === "trace" ? trace.steps[0] : undefined;
+      return step?.kind === "tool" ? [step.status, ...step.values.map(({ text }) => text)] : [];
+    };
+    expect(tool()).toEqual(["running", '{\n  "step": 1\n}']);
+    part.input.step = 2;
+    part.output = { lines: ["a"] };
+    part.state = "output-available";
+    expect(tool()).toEqual(["done", '{\n  "step": 2\n}', '{\n  "lines": [\n    "a"\n  ]\n}']);
+    (part.output as { lines: string[] }).lines.push("b");
+    expect(tool()[2]).toContain('"b"');
   });
 });
 

@@ -32,6 +32,8 @@ const { messages, status } = useChat();
 - Images and files.
 - Each run of reasoning, tool calls, and sources as one trace. Its lines fold open to the thought, or to a call's input, output, and error.
 
+In the browser, what a line folds away mounts when it first opens, so a long tool output costs nothing until someone looks at it. The browser's find in page doesn't reach it before then. A server render holds it all.
+
 It only renders. Your app sends, stores, and lays out messages, with `useChat()` or anything that keeps AI SDK `UIMessage`s.
 
 ## Usage
@@ -115,7 +117,7 @@ Use `read()` from `comark-chat` to build your own renderer. It returns the block
 | `file` | `name`, `mediaType`, `href` for a link the browser may open, `download`, and `image` for an image the page may load. |
 | `step-start`, `other` | The part, for the `step` and `fallback` slots. |
 
-A tool's `status` is `running`, `waiting` for the user's approval, `error`, or `done`. Its title is the part's `title` when it has one. Otherwise it's the tool's name with dashes and underscores as spaces, or a dynamic tool's `toolName`. Values show as JSON. A cyclic one shows `[Circular]`, and one that throws shows `[Value cannot be shown]`. Only http and https URLs, and a named file's data URL, get a link. Images load only from http and https URLs, URLs relative to the page such as `/uploads/a.png`, data image URLs, and blob URLs.
+A tool's `status` is `running`, `waiting` for the user's approval, `error`, or `done`. Its title is the part's `title` when it has one. Otherwise it's the tool's name with dashes and underscores as spaces, or a dynamic tool's `toolName`. Values show as JSON, formatted each time you read a value's `text`. A cyclic one shows `[Circular]`, and one that throws shows `[Value cannot be shown]`. Only http and https URLs, and a named file's data URL, get a link. Images load only from http and https URLs, URLs relative to the page such as `/uploads/a.png`, data image URLs, and blob URLs.
 
 ### Package
 
