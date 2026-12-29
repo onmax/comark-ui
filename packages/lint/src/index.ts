@@ -757,62 +757,48 @@ function collectElements(nodes: Node[]): ElementNode[] {
 // Repeated values are matched in order, so the second bad link is placed on the second one in the source.
 type Location = { line: number; column: number };
 
-type NeedleNode = { next: Map<string, number>; fail: number; outputs: number[] };
-
 /**
  * Indexes the needles a rule will look up in one pass over prose. Rules often locate hundreds of links or issues;
- * calling `find` for each one would rescan the same source from the beginning each time.
+ * calling `find` for each one would rescan the same source from the beginning each time. In sorted order, the
+ * needles that start at a position are the last one at or before its text and the needles that one starts with.
  */
 function locations(
   source: Source,
   needles: readonly string[],
   attribute: boolean,
 ): Map<string, Location[]> {
-  const unique = [...new Set(needles)].filter(Boolean).sort((a, b) => b.length - a.length);
-  const found = new Map(unique.map((needle): [string, Location[]] => [needle, []]));
-  if (!unique.length) return found;
+  const sorted = [...new Set(needles)].filter(Boolean).sort();
+  const found = new Map(sorted.map((needle): [string, Location[]] => [needle, []]));
+  if (!sorted.length) return found;
 
-  const trie: NeedleNode[] = [{ next: new Map(), fail: 0, outputs: [] }];
-  for (const [index, needle] of unique.entries()) {
-    let node = 0;
-    for (let at = 0; at < needle.length; at++) {
-      const char = needle[at]!;
-      const next = trie[node]!.next.get(char);
-      if (next === undefined) {
-        trie[node]!.next.set(char, trie.length);
-        trie.push({ next: new Map(), fail: 0, outputs: [] });
-        node = trie.length - 1;
-      } else node = next;
-    }
-    trie[node]!.outputs.push(index);
-  }
-  const queue: number[] = [];
-  for (const child of trie[0]!.next.values()) queue.push(child);
-  for (let at = 0; at < queue.length; at++) {
-    const node = queue[at]!;
-    for (const [char, child] of trie[node]!.next) {
-      let fallback = trie[node]!.fail;
-      while (fallback && !trie[fallback]!.next.has(char)) fallback = trie[fallback]!.fail;
-      trie[child]!.fail = trie[fallback]!.next.get(char) ?? 0;
-      queue.push(child);
-    }
+  const initials = new Set(sorted.map((needle) => needle[0]));
+  // The longest other needle that each one starts with, or -1.
+  const shorter: number[] = [];
+  for (const [index, needle] of sorted.entries()) {
+    let prefix = index - 1;
+    while (prefix >= 0 && !needle.startsWith(sorted[prefix]!)) prefix = shorter[prefix]!;
+    shorter.push(prefix);
   }
 
   for (let index = source.body; index < source.prose.length; index++) {
     const line = source.prose[index]!;
-    let node = 0;
     for (let at = 0; at < line.length; at++) {
-      const char = line[at]!;
-      while (node && !trie[node]!.next.has(char)) node = trie[node]!.fail;
-      node = trie[node]!.next.get(char) ?? 0;
-      for (let match = node; match; match = trie[match]!.fail)
-        for (const needleIndex of trie[match]!.outputs) {
-          const needle = unique[needleIndex]!;
-          const start = at - needle.length + 1;
-          if (/[\w-]/.test(line[at + 1] ?? "") && /[\w-]$/.test(needle)) continue;
-          if (attribute && !/["'=(<]/.test(line[start - 1] ?? "")) continue;
-          found.get(needle)!.push({ line: index + 1, column: start + 1 });
-        }
+      if (!initials.has(line[at])) continue;
+      if (attribute && !/["'=(<]/.test(line[at - 1] ?? "")) continue;
+      const text = line.slice(at);
+      let low = 0;
+      let high = sorted.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (sorted[middle]! <= text) low = middle + 1;
+        else high = middle;
+      }
+      for (let match = low - 1; match >= 0; match = shorter[match]!) {
+        const needle = sorted[match]!;
+        if (!text.startsWith(needle)) continue;
+        if (/[\w-]/.test(text[needle.length] ?? "") && /[\w-]$/.test(needle)) continue;
+        found.get(needle)!.push({ line: index + 1, column: at + 1 });
+      }
     }
   }
   return found;
