@@ -248,6 +248,20 @@ describe("hosted badge handler", () => {
     );
   });
 
+  it("keeps looking for the first upstream run after a page of active fork runs", async () => {
+    const fetch = github({
+      main: [
+        ...Array.from({ length: 5 }, () => ({ ...fork, status: "in_progress" })),
+        { ...upstream, status: "in_progress" },
+      ],
+      "*": [{ status: "completed", conclusion: "success" }],
+    });
+    const response = await createBadgeHandler({ fetch })(
+      get("source=github-actions&repository=onmax/comark-ui&workflow=release.yaml"),
+    );
+    expect(await response.text()).toContain("unavailable");
+  });
+
   it("finds the last completed upstream run past active and same-name fork runs", async () => {
     const forkRun = { ...fork, status: "completed", conclusion: "action_required" };
     const fetch = github({

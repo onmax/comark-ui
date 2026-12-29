@@ -143,10 +143,11 @@ async function latestOnDefaultBranch(
       if (hasUpstreamRun) throw new Error("No completed run on the default branch");
       return undefined;
     }
-    // A page of only active runs says the branch is busy, so the rest of the search skips them. The first page takes
-    // every run, since a workflow whose only run is active has no result yet, and one that never ran here falls back.
+    // Fork runs alone cannot rule out an active first upstream run on a later page.
+    // Only skip active runs once we know the workflow ran on the default branch.
     if (
       !completed &&
+      hasUpstreamRun &&
       data.workflow_runs.every((entry: unknown) => record(entry).status !== "completed")
     ) {
       completed = true;
