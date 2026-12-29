@@ -25,6 +25,7 @@ import {
   componentViewCss,
   type FieldModel,
   nodeAt,
+  type PanelModel,
   PropsPanel,
   stopEvent,
 } from "./component-model.ts";
@@ -129,6 +130,63 @@ function typedField(field: FieldModel<ReactNode>) {
   );
 }
 
+/** What the panel holds once it has opened. */
+const form = ({ info, tag, title, ...view }: PanelModel<ComponentIcon, ReactNode>) => [
+  h(
+    "p",
+    { className: "cev-panel-title" },
+    title,
+    info?.label ? h("span", { className: "cev-code" }, tag) : null,
+  ),
+  ...view.fields.map(typedField),
+  ...view.raw.map((raw) =>
+    h(
+      "div",
+      { key: raw.key, className: "cev-field cev-raw" },
+      h("label", { htmlFor: raw.id, className: "cev-code" }, raw.key),
+      h(PropInput, {
+        id: raw.id,
+        value: raw.text,
+        disabled: raw.disabled,
+        onChange: native(raw.input),
+      }),
+      raw.remove
+        ? h(
+            "button",
+            {
+              type: "button",
+              className: "cev-remove",
+              "aria-label": `Remove ${raw.key}`,
+              onClick: raw.remove,
+            },
+            "×",
+          )
+        : null,
+    ),
+  ),
+  view.empty ? h("p", { className: "cev-empty" }, "No props.") : null,
+  view.add
+    ? h(
+        "form",
+        { className: "cev-add", onSubmit: native(view.add.submit) },
+        h("input", {
+          className: "cev-code",
+          placeholder: "prop",
+          "aria-label": "New prop's name",
+          value: view.add.key,
+          onChange: native(view.add.setKey),
+        }),
+        h("input", {
+          placeholder: "value",
+          "aria-label": "New prop's value",
+          value: view.add.value,
+          onChange: native(view.add.setValue),
+        }),
+        h("button", { type: "submit" }, "Add"),
+      )
+    : null,
+];
+
 const chrome = { contentEditable: false, suppressContentEditableWarning: true, [CHROME]: "" };
 
 function ComponentView(props: ReactNodeViewProps & { options: ComponentViewOptions }) {
@@ -156,62 +214,9 @@ function ComponentView(props: ReactNodeViewProps & { options: ComponentViewOptio
       className: "cev-panel",
       style: { positionAnchor: `--${id}` },
       popover: "auto",
-      onToggle: panel.toggle,
       ...chrome,
     },
-    h(
-      "p",
-      { className: "cev-panel-title" },
-      title,
-      info?.label ? h("span", { className: "cev-code" }, tag) : null,
-    ),
-    ...view.fields.map(typedField),
-    ...view.raw.map((raw) =>
-      h(
-        "div",
-        { key: raw.key, className: "cev-field cev-raw" },
-        h("label", { htmlFor: raw.id, className: "cev-code" }, raw.key),
-        h(PropInput, {
-          id: raw.id,
-          value: raw.text,
-          disabled: raw.disabled,
-          onChange: native(raw.input),
-        }),
-        raw.remove
-          ? h(
-              "button",
-              {
-                type: "button",
-                className: "cev-remove",
-                "aria-label": `Remove ${raw.key}`,
-                onClick: raw.remove,
-              },
-              "×",
-            )
-          : null,
-      ),
-    ),
-    view.empty ? h("p", { className: "cev-empty" }, "No props.") : null,
-    view.add
-      ? h(
-          "form",
-          { className: "cev-add", onSubmit: native(view.add.submit) },
-          h("input", {
-            className: "cev-code",
-            placeholder: "prop",
-            "aria-label": "New prop's name",
-            value: view.add.key,
-            onChange: native(view.add.setKey),
-          }),
-          h("input", {
-            placeholder: "value",
-            "aria-label": "New prop's value",
-            value: view.add.value,
-            onChange: native(view.add.setValue),
-          }),
-          h("button", { type: "submit" }, "Add"),
-        )
-      : null,
+    ...(view.opened ? form(view) : []),
   );
   const button = (attrs: Record<string, unknown>, ...children: ReactNode[]) =>
     h(

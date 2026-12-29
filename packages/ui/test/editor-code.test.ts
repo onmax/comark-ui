@@ -200,6 +200,16 @@ describe("CodeHighlight", () => {
     expect(colored(1)).toBeGreaterThan(before);
   });
 
+  it("colors the whole document again when a transaction asks with `true`", async () => {
+    const { editor, host } = await mount();
+    await vi.waitFor(() => expect(host.querySelector("pre.shiki")).not.toBeNull());
+    const before = codeHighlightKey.getState(editor.state)!;
+    editor.view.dispatch(editor.state.tr.setMeta(codeHighlightKey, true));
+    const after = codeHighlightKey.getState(editor.state)!;
+    expect(after).not.toBe(before);
+    expect(after.find()).toEqual(before.find());
+  });
+
   it("keeps the colors a full highlight would give through edits", async () => {
     const { editor, host, loads, markdown } = await mount();
     await Promise.all(loads);

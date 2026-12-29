@@ -163,57 +163,58 @@ const ComponentView = defineComponent({
           popover: "auto",
           [CHROME]: "",
           contenteditable: "false",
-          onToggle: panel.toggle,
         },
-        [
-          h("p", { class: "cev-panel-title" }, [
-            title,
-            info?.label ? h("span", { class: "cev-code" }, tag) : null,
-          ]),
-          ...view.fields.map(typedField),
-          ...view.raw.map((raw) =>
-            h("div", { class: "cev-field cev-raw" }, [
-              h("label", { for: raw.id, class: "cev-code" }, raw.key),
-              h("input", {
-                id: raw.id,
-                value: raw.text,
-                disabled: raw.disabled,
-                onInput: raw.input,
-              }),
-              raw.remove
-                ? h(
-                    "button",
-                    {
-                      type: "button",
-                      class: "cev-remove",
-                      "aria-label": `Remove ${raw.key}`,
-                      onClick: raw.remove,
-                    },
-                    "×",
-                  )
+        view.opened
+          ? [
+              h("p", { class: "cev-panel-title" }, [
+                title,
+                info?.label ? h("span", { class: "cev-code" }, tag) : null,
+              ]),
+              ...view.fields.map(typedField),
+              ...view.raw.map((raw) =>
+                h("div", { class: "cev-field cev-raw" }, [
+                  h("label", { for: raw.id, class: "cev-code" }, raw.key),
+                  h("input", {
+                    id: raw.id,
+                    value: raw.text,
+                    disabled: raw.disabled,
+                    onInput: raw.input,
+                  }),
+                  raw.remove
+                    ? h(
+                        "button",
+                        {
+                          type: "button",
+                          class: "cev-remove",
+                          "aria-label": `Remove ${raw.key}`,
+                          onClick: raw.remove,
+                        },
+                        "×",
+                      )
+                    : null,
+                ]),
+              ),
+              view.empty ? h("p", { class: "cev-empty" }, "No props.") : null,
+              view.add
+                ? h("form", { class: "cev-add", onSubmit: view.add.submit }, [
+                    h("input", {
+                      class: "cev-code",
+                      placeholder: "prop",
+                      "aria-label": "New prop's name",
+                      value: view.add.key,
+                      onInput: view.add.setKey,
+                    }),
+                    h("input", {
+                      placeholder: "value",
+                      "aria-label": "New prop's value",
+                      value: view.add.value,
+                      onInput: view.add.setValue,
+                    }),
+                    h("button", { type: "submit" }, "Add"),
+                  ])
                 : null,
-            ]),
-          ),
-          view.empty ? h("p", { class: "cev-empty" }, "No props.") : null,
-          view.add
-            ? h("form", { class: "cev-add", onSubmit: view.add.submit }, [
-                h("input", {
-                  class: "cev-code",
-                  placeholder: "prop",
-                  "aria-label": "New prop's name",
-                  value: view.add.key,
-                  onInput: view.add.setKey,
-                }),
-                h("input", {
-                  placeholder: "value",
-                  "aria-label": "New prop's value",
-                  value: view.add.value,
-                  onInput: view.add.setValue,
-                }),
-                h("button", { type: "submit" }, "Add"),
-              ])
-            : null,
-        ],
+            ]
+          : undefined,
       );
       const button = (attrs: Record<string, unknown>, children: VNodeChild[]) =>
         h(
