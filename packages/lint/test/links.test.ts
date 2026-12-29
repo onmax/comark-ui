@@ -341,6 +341,66 @@ describe("comark/blocked-url", () => {
       },
     ]);
   });
+
+  it("places long URLs, ones another starts with or contains, and repeats", async () => {
+    const long = Array.from(
+      { length: 300 },
+      (_, index) => `https://blocked.test/${String(index).padStart(4, "0")}/${"a".repeat(190)}`,
+    );
+    const first = long[0]!;
+    const markdown = [
+      ...long.map((url) => `[page](${url})`),
+      `[in](${first}/more) [out](${first}) [again](${first})`,
+      "[a](https://blocked.test/a) [ab](https://blocked.test/a/b) [a](https://blocked.test/a)",
+      "[outer](https://blocked.test/?to=https://blocked.test/z)",
+      "[inner](https://blocked.test/z)",
+    ];
+    const found = await lint(markdown.join("\n\n"), { links: { block: [/blocked\.test/] } });
+    expect(
+      found.map(({ rule, line, column, message }) => [rule, line, column, message.split("`")[1]]),
+    ).toEqual(
+      [
+        ...long.map((url, index) => [2 * index + 1, 8, url]),
+        [601, 6, `${first}/more`],
+        // A URL is also found where a longer one starts with it or contains it.
+        [601, 6, first],
+        [601, 235, first],
+        [603, 5, "https://blocked.test/a"],
+        [603, 34, "https://blocked.test/a/b"],
+        [603, 34, "https://blocked.test/a"],
+        [605, 9, "https://blocked.test/?to=https://blocked.test/z"],
+        [605, 34, "https://blocked.test/z"],
+      ].map((place) => ["comark/blocked-url", ...place]),
+    );
+  });
+
+  it("matches a web URL in prose, and a local one only where an attribute can start", async () => {
+    const markdown = [
+      "Read ./gone.md or https://blocked.test/é🌲, then [open](./gone.md) it.",
+      "🌲 [tree](https://blocked.test/é🌲) [猫](./猫🌲.md)",
+      '<a href="./gone.md">gone</a>',
+    ].join("\n\n");
+    const found = await lint(markdown, {
+      ...site,
+      file: "docs/page.md",
+      links: { block: [/blocked\.test/] },
+    });
+    expect(found.map(({ rule, line, column }) => [rule, line, column])).toEqual([
+      ["comark/blocked-url", 1, 19],
+      ["comark/broken-link", 1, 57],
+      ["comark/blocked-url", 3, 11],
+      ["comark/broken-link", 3, 41],
+      ["comark/broken-link", 5, 10],
+    ]);
+  });
+
+  it("places a long URL that repeats itself without rescanning it at every character", async () => {
+    const url = "http://".repeat(10_000);
+    const found = await lint(`[a](${url})`, { links: { block: [/^http:/] } });
+    expect(found.map(({ rule, line, column }) => [rule, line, column])).toEqual([
+      ["comark/blocked-url", 1, 5],
+    ]);
+  });
 });
 
 describe("comark/dead-url", () => {
