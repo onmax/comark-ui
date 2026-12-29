@@ -3,6 +3,7 @@ import { parseMarkdown } from "comark";
 import { readdir, readFile } from "node:fs/promises";
 import { describe, expect, it } from "vite-plus/test";
 import bundle, { components, type BundleOptions } from "../src/html.ts";
+import { fromFolder } from "../src/read.ts";
 
 const root = new URL("fixtures/", import.meta.url).pathname;
 const render = (markdown: string, options: BundleOptions = { root }) =>
@@ -107,6 +108,63 @@ describe("comark-bundle", () => {
       expect(html).toMatch(/class="cbr-top" title="[^"]*, 1 chunk"/);
     },
   );
+
+  it("finds the entry of a large build whose shared chunks import each other and the entry", async () => {
+    const files: Record<string, string> = {};
+    const count = 300;
+    const pages = Array.from({ length: count }, (_, i) => i);
+    files["entry.js"] =
+      `import"./core.js";${pages.map((i) => `const p${i}=()=>import("./page-${i}.js");`).join("")}`;
+    files["core.js"] = 'import"./entry.js";';
+    for (const i of pages) {
+      files[`page-${i}.js`] =
+        `import"./entry.js";import"./shared-${i}.js";const d=()=>import("./dialog-${i}.js");`;
+      files[`shared-${i}.js`] = `import"./entry.js";import"./shared-${(i + 1) % count}.js";`;
+      // Each dialog also loads its page back, so the chains of `import()` have cycles.
+      files[`dialog-${i}.js`] =
+        `import"./only-${i}.js";const p=()=>import("./page-${i}.js"),q=()=>import("./dialog-${(i + 1) % count}.js");`;
+      files[`only-${i}.js`] = "export{};";
+    }
+    // The entry and the core it's in a cycle with.
+    expect(await one(files)).toMatch(/class="cbr-top" title="[^"]*, 2 chunks"/);
+  });
+
+  it("splits a chunk by its sourcemap's segments, across lines and multi-digit values", async () => {
+    // Line 1: columns 0-15 unmapped, 16-39 `a`, 40-49 no source, 50-60 `b`. Line 2 has no segments. Line 3: 11 of `a`.
+    const code = `${"x".repeat(60)}\nyyyyyyyyy\n${"z".repeat(10)}`;
+    const map = {
+      version: 3,
+      sources: ["../node_modules/a/index.js", "../node_modules/b/index.js"],
+      names: [],
+      mappings: "gBAAA,wB,UCAAA;;ADAA",
+    };
+    const build = await fromFolder(
+      "",
+      (path) => ({ "entry.js": code, "entry.js.map": JSON.stringify(map) })[path],
+      () => ["entry.js", "entry.js.map"],
+    );
+    const chunk = build!.chunks.get("entry.js")!;
+    expect(chunk.raw).toBe(81);
+    // The last line's end counts as a character too, so the parts are of 82.
+    const parts = [...chunk.packages].map(([name, size]) => [
+      name,
+      Math.round((size.raw * 82) / 81),
+    ]);
+    expect(parts).toEqual([
+      ["a", 35],
+      ["b", 11],
+      ["", 36],
+    ]);
+  });
+
+  it("measures a chunk's raw size in UTF-8 bytes", async () => {
+    const build = await fromFolder(
+      "",
+      (path) => (path === "entry.js" ? "é€😀\ud800" : undefined),
+      () => ["entry.js"],
+    );
+    expect(build!.chunks.get("entry.js")!.raw).toBe(12);
+  });
 
   // What Vite writes: the default base, a relative base, and a `?worker` import.
   it.each([

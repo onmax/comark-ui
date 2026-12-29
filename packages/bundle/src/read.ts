@@ -61,52 +61,58 @@ const parse = (text: string): unknown => JSON.parse(text);
 
 // --- A build folder ------------------------------------------------------------------------------------------------
 
-const B64 = new Map(
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    .split("")
-    .map((c, i) => [c, i]),
-);
+// The value of each base64 digit, by character code.
+const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const B64 = new Uint8Array(128);
+for (let i = 0; i < DIGITS.length; i++) B64[DIGITS.charCodeAt(i)] = i;
+const COMMA = 44;
+const SEMICOLON = 59;
 
-/** Characters of generated code per source, from a sourcemap's VLQ mappings. Unmapped code counts as `-1`. */
+/**
+ * Characters of generated code per source, from a sourcemap's VLQ mappings. Unmapped code counts in the last item. Reads
+ * the mappings in one pass, since a big chunk has hundreds of thousands of segments.
+ */
 function charsBySource(code: string, mappings: string, sources: number): number[] {
   const out: number[] = Array.from({ length: sources + 1 }, () => 0);
-  const lines = code.split("\n");
   let source = 0;
-  const groups = mappings.split(";");
-  for (let line = 0; line < lines.length; line++) {
-    const length = lines[line]!.length + 1;
-    const segments: [number, number][] = [];
+  let at = 0;
+  for (let start = 0, newline = 0; newline >= 0; start = newline + 1) {
+    newline = code.indexOf("\n", start);
+    const length = (newline < 0 ? code.length : newline) - start + 1;
     let column = 0;
-    for (const segment of (groups[line] ?? "").split(",")) {
-      if (!segment) continue;
-      const fields: number[] = [];
+    // The segment being counted: where it starts, and the item its characters go to. A line starts unmapped.
+    let from = 0;
+    let owner = sources;
+    let char = 0;
+    for (; at < mappings.length && char !== SEMICOLON; at++) {
+      const first = at;
+      let fields = 0;
+      let sourceBy = 0;
       let value = 0;
       let shift = 0;
-      for (const char of segment) {
-        const digit = B64.get(char) ?? 0;
+      for (; at < mappings.length; at++) {
+        char = mappings.charCodeAt(at);
+        if (char === COMMA || char === SEMICOLON) break;
+        const digit = B64[char] ?? 0;
         value += (digit & 31) << shift;
         if (digit & 32) shift += 5;
         else {
-          fields.push(value & 1 ? -(value >>> 1) : value >>> 1);
+          const field = value & 1 ? -(value >>> 1) : value >>> 1;
+          if (fields === 0) column += field;
+          else if (fields === 1) sourceBy = field;
+          fields++;
           value = 0;
           shift = 0;
         }
       }
-      column += fields[0] ?? 0;
-      if (fields.length >= 4) source += fields[1]!;
+      if (at === first) continue;
+      out[owner]! += Math.max(0, column - from);
+      from = column;
       // Segments with only a column map generated code to no source.
-      segments.push([column, fields.length >= 4 ? source : -1]);
+      if (fields >= 4) source += sourceBy;
+      owner = fields >= 4 && source >= 0 && source < sources ? source : sources;
     }
-    if (!segments.length) {
-      out[sources]! += length;
-      continue;
-    }
-    if (segments[0]![0] > 0) out[sources]! += segments[0]![0];
-    for (let i = 0; i < segments.length; i++) {
-      const [start, index] = segments[i]!;
-      const end = i + 1 < segments.length ? segments[i + 1]![0] : length;
-      out[index < 0 || index >= sources ? sources : index]! += Math.max(0, end - start);
-    }
+    out[owner]! += Math.max(0, length - from);
   }
   return out;
 }
@@ -134,6 +140,10 @@ type Compress = (text: string) => Promise<[number, number]>;
 // gzip -9 and brotli 11 take a while, so each chunk's sizes are kept per process, keyed by a SHA-256 of its contents
 // rather than the contents, so a long-running server doesn't keep every build's code.
 const measured = new Map<string, Promise<[number, number]>>();
+
+// Only the length, so a big chunk isn't copied into bytes to count them.
+const byteLength = (text: string) =>
+  typeof Buffer === "undefined" ? new TextEncoder().encode(text).length : Buffer.byteLength(text);
 
 async function compressor(): Promise<Compress> {
   let zlib: typeof import("node:zlib");
@@ -188,6 +198,7 @@ export async function fromFolder(
       throw new Unreadable("it's a file. Point it at the build's output folder, such as `dist`");
     return undefined;
   }
+  const present = new Set(files);
   const scripts = files.filter((file) => /\.m?js$/.test(file)).sort();
   if (!scripts.length)
     throw new Unreadable("it has no JavaScript files. Point it at the build's output folder");
@@ -200,13 +211,13 @@ export async function fromFolder(
     scripts.map(async (name) => {
       const code = (await read(at(name))) ?? "";
       const sizes = compress(code);
-      const map = files.includes(`${name}.map`) ? await read(at(`${name}.map`)) : undefined;
+      const map = present.has(`${name}.map`) ? await read(at(`${name}.map`)) : undefined;
       return { name, code, sizes: await sizes, map };
     }),
   );
   for (const { name, code, sizes, map } of loaded) {
     const [gzip, brotli] = sizes;
-    const raw = new TextEncoder().encode(code).length;
+    const raw = byteLength(code);
     const chunk: Chunk = {
       name,
       raw,
@@ -320,25 +331,36 @@ function guessEntries(chunks: Map<string, Chunk>): string[] {
     reached.set(from, seen);
     return seen;
   };
-  const targets = new Set([...chunks.values()].flatMap((chunk) => chunk.dynamic));
+  // Each chunk's importers and loaders, by the name they import.
+  const importers = new Map<string, string[]>();
+  const loaders = new Map<string, string[]>();
+  const link = (into: Map<string, string[]>, to: string, from: string) => {
+    const known = into.get(to);
+    if (known) known.push(from);
+    else into.set(to, [from]);
+  };
+  for (const { name, imports, dynamic } of chunks.values()) {
+    for (const to of imports) link(importers, to, name);
+    for (const to of dynamic) link(loaders, to, name);
+  }
   // The chunks that start a chain of `import()` down to the target. A loader that is a target itself, such as a route
   // that loads a dialog, passes the question up, since the entry is never one.
-  const startsOf = (target: string, seen = new Set([target])): string[] =>
-    [...chunks.values()].flatMap((from) => {
-      if (!from.dynamic.includes(target) || seen.has(from.name)) return [];
-      seen.add(from.name);
-      return targets.has(from.name) ? startsOf(from.name, seen) : [from.name];
-    });
-  const lazy = (name: string) =>
-    [...targets].some(
-      (target) =>
-        reach(target).has(name) &&
-        startsOf(target).some((from) => from !== name && !reach(from).has(name)),
-    );
-  const rest = [...chunks.keys()].filter((name) => !targets.has(name) && !lazy(name));
-  return rest.filter((name) =>
-    rest.every(
-      (other) => chunks.get(other)?.imports.includes(name) !== true || reach(name).has(other),
-    ),
+  const startsOf = (target: string): string[] => {
+    const seen = new Set([target]);
+    // A Set's iteration also visits what is added during it.
+    for (const name of seen) for (const from of loaders.get(name) ?? []) seen.add(from);
+    return [...seen].filter((name) => !loaders.has(name));
+  };
+  const lazy = new Set(loaders.keys());
+  for (const target of loaders.keys()) {
+    const starts = startsOf(target).map((name) => ({ name, needs: reach(name) }));
+    for (const name of reach(target))
+      if (!lazy.has(name) && starts.some((from) => from.name !== name && !from.needs.has(name)))
+        lazy.add(name);
+  }
+  return [...chunks.keys()].filter(
+    (name) =>
+      !lazy.has(name) &&
+      (importers.get(name) ?? []).every((from) => lazy.has(from) || reach(name).has(from)),
   );
 }

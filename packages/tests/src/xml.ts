@@ -24,8 +24,15 @@ const ENTITIES = new Map([
 ]);
 const NAME = /[A-Za-z_:][\w:.-]*/y;
 const ATTRIBUTE = /\s+([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
+const CLOSE = /\s*(\/?)>/y;
+const BANG = 33;
+const SPACE = 32;
+const SLASH = 47;
+const GREATER = 62;
+const QUESTION = 63;
 
 function decode(text: string, line: () => number) {
+  if (!text.includes("&")) return text;
   return text.replace(/&(#x[\da-f]+|#\d+|\w+);|&/gi, (whole, entity: string | undefined) => {
     if (!entity) throw new XmlError("a bare `&` must be written `&amp;`", line());
     if (entity[0] !== "#") {
@@ -68,17 +75,20 @@ export function parseXml(source: string): XmlElement {
     const lt = source.indexOf("<", at);
     const text = source.slice(at, lt === -1 ? source.length : lt);
     const open = stack.at(-1);
-    if (open) {
+    if (!text) {
+      // Two tags with nothing between them.
+    } else if (open) {
       if (text.includes("]]>")) fail("the `]]>` sequence is only valid inside CDATA");
       open.text += decode(text, line);
     } else if (text.trim()) fail("there's text outside the root element");
     if (lt === -1) break;
     at = lt;
-    if (source.startsWith("<?", at)) {
+    const kind = source.charCodeAt(at + 1);
+    if (kind === QUESTION) {
       const end = source.indexOf("?>", at);
       if (end === -1) fail("a `<?` is never closed with `?>`");
       at = end + 2;
-    } else if (source.startsWith("<!--", at)) {
+    } else if (kind === BANG && source.startsWith("<!--", at)) {
       const end = source.indexOf("-->", at);
       if (end === -1) fail("a comment is never closed with `-->`");
       const body = source.slice(at + 4, end);
@@ -86,13 +96,13 @@ export function parseXml(source: string): XmlElement {
         fail("a comment contains an invalid `--` sequence");
       }
       at = end + 3;
-    } else if (source.startsWith("<![CDATA[", at)) {
+    } else if (kind === BANG && source.startsWith("<![CDATA[", at)) {
       const end = source.indexOf("]]>", at);
       if (end === -1) fail("a CDATA section is never closed with `]]>`");
       if (!open) fail("there's CDATA outside the root element");
       else open.text += source.slice(at + 9, end);
       at = end + 3;
-    } else if (source.startsWith("<!", at)) {
+    } else if (kind === BANG) {
       if (!source.startsWith("<!DOCTYPE", at) || !/[\s]/.test(source[at + 9] ?? "")) {
         fail("an XML declaration is unsupported");
       }
@@ -129,8 +139,16 @@ export function parseXml(source: string): XmlElement {
         fail("a doctype is malformed or never closed");
       }
       at = end + 1;
-    } else if (source.startsWith("</", at)) {
+    } else if (kind === SLASH) {
       at += 2;
+      if (open && source.startsWith(open.name, at)) {
+        const after = at + open.name.length;
+        if (source.charCodeAt(after) === GREATER) {
+          stack.pop();
+          at = after + 1;
+          continue;
+        }
+      }
       NAME.lastIndex = at;
       const name = NAME.exec(source)?.[0] ?? fail("a closing tag has no name");
       at = NAME.lastIndex;
@@ -146,23 +164,38 @@ export function parseXml(source: string): XmlElement {
       const name = NAME.exec(source)?.[0] ?? fail("a `<` starts no tag; write it `&lt;`");
       at = NAME.lastIndex;
       const element: XmlElement = { name, attributes: {}, children: [], text: "" };
-      for (;;) {
-        ATTRIBUTE.lastIndex = at;
-        const attribute = ATTRIBUTE.exec(source);
-        if (!attribute) break;
-        const [, key = "", double, single] = attribute;
+      // An attribute starts with a space, so a tag that ends here has no more of them.
+      while (source.charCodeAt(at) !== GREATER && source.charCodeAt(at) !== SLASH) {
+        let key = "";
+        let value = "";
+        let end = -1;
+        // Most attributes are written ` name="value"`, which reads faster without the pattern's captures.
+        NAME.lastIndex = at + 1;
+        if (source.charCodeAt(at) === SPACE && NAME.test(source)) {
+          const equals = NAME.lastIndex;
+          if (source.startsWith('="', equals)) end = source.indexOf('"', equals + 2);
+          key = source.slice(at + 1, equals);
+          value = source.slice(equals + 2, end);
+        }
+        if (end === -1 || value.includes("<")) {
+          ATTRIBUTE.lastIndex = at;
+          const attribute = ATTRIBUTE.exec(source);
+          if (!attribute) break;
+          key = attribute[1]!;
+          value = attribute[2] ?? attribute[3]!;
+          end = ATTRIBUTE.lastIndex - 1;
+        }
         if (key in element.attributes) fail(`\`<${name}>\` has \`${key}\` twice`);
-        element.attributes[key] = decode(double ?? single ?? "", line);
-        at = ATTRIBUTE.lastIndex;
+        element.attributes[key] = decode(value, line);
+        at = end + 1;
       }
-      const close = /\s*(\/?)>/y;
-      close.lastIndex = at;
+      CLOSE.lastIndex = at;
       const end =
-        close.exec(source) ??
+        CLOSE.exec(source) ??
         fail(
           `\`<${name}\` has an attribute that isn't \`name="value"\`, or isn't closed with \`>\``,
         );
-      at = close.lastIndex;
+      at = CLOSE.lastIndex;
       if (open) open.children.push(element);
       else if (root) fail("there's a second root element");
       else root = element;

@@ -2,6 +2,7 @@ import { createHtmlRenderer } from "@comark/html";
 import { parseMarkdown } from "comark";
 import { describe, expect, it } from "vite-plus/test";
 import tests, { components, type TestsOptions } from "../src/html.ts";
+import { parseXml, XmlError } from "../src/xml.ts";
 
 const root = new URL("fixtures/", import.meta.url).pathname;
 const render = (markdown: string, options: TestsOptions = { root }) =>
@@ -88,6 +89,51 @@ describe("comark-tests", () => {
       "`::tests` 1: it isn't a JUnit report: its root is `<coverage>`, not `<testsuites>` or `<testsuite>`.",
     ]);
     expect(await render(inline("<coverage/>"))).not.toContain("ctr");
+  });
+
+  it.each([
+    ["<a>\n<b>\n</bc>\n</a>", 3, "`</bc>` closes `<b>`"],
+    ["<a>\n<ab>\n</a>\n</ab>", 3, "`</a>` closes `<ab>`"],
+    ["<a>\n</a>\n</a>", 3, "`</a>` closes nothing"],
+    ["<a>\n</a\n<b/>", 2, "`</a` isn't closed with `>`"],
+    ["<a>\n</>", 2, "a closing tag has no name"],
+    ['<a>\n<b x="1"\n x="2"/></a>', 2, "`<b>` has `x` twice"],
+    ['<a>\n<b x="1"/ ></a>', 2, "`<b` has an attribute that isn't"],
+    ["<a>\n\n< b/></a>", 3, "a `<` starts no tag"],
+    ["<a>\n<b/>x &nope; y</a>", 2, "`&nope;` isn't an XML entity"],
+    ["<a>\n<b/>\n]]></a>", 2, "the `]]>` sequence is only valid inside CDATA"],
+    ["<a>\n<!-- x -- y --></a>", 2, "a comment contains an invalid `--` sequence"],
+    ["<a>\n<![CDATA[x</a>", 2, "a CDATA section is never closed"],
+    ["<a>\n<!ELEMENT b></a>", 2, "an XML declaration is unsupported"],
+    ["<a>\n<?pi></a>", 2, "a `<?` is never closed"],
+    ["<a/>\n<b/>", 2, "there's a second root element"],
+    ["<a/>\n<![CDATA[x]]>", 2, "there's CDATA outside the root element"],
+    ["<a/>\nx", 1, "there's text outside the root element"],
+  ])("throws for %j at line %i", (xml, line, message) => {
+    let error: unknown;
+    try {
+      parseXml(xml);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(XmlError);
+    expect(error).toMatchObject({ line, message: expect.stringContaining(message) });
+  });
+
+  it("reads spaced tags, both quotes, entities, and CDATA", () => {
+    expect(
+      parseXml(
+        `<?xml version="1.0"?><!-- n --><a\n x = "1 &gt; 0" y='"'><b.c /><b.c></b.c >t &amp; <![CDATA[<&>]]></a >`,
+      ),
+    ).toEqual({
+      name: "a",
+      attributes: { x: "1 > 0", y: '"' },
+      children: [
+        { name: "b.c", attributes: {}, children: [], text: "" },
+        { name: "b.c", attributes: {}, children: [], text: "" },
+      ],
+      text: "t & <&>",
+    });
   });
 
   it("reports a missing src, a missing file, a path outside the root, and a URL", async () => {
