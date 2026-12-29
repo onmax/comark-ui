@@ -62,6 +62,22 @@ export const MessageMarkdown = memo(function MessageMarkdown({
 const or = (custom: ReactNode | undefined, fallback: () => ReactNode) =>
   custom === undefined ? fallback() : custom;
 
+// A fresh parts array arrives with each chunk. Only pass the values the Markdown override sees.
+const Markdown = memo(function Markdown({
+  render,
+  value,
+  streaming,
+  ...markdown
+}: MarkdownOptions & {
+  render?: MessagePartsRender["markdown"];
+  value: string;
+  streaming: boolean;
+}) {
+  return or(render?.({ value, streaming }), () =>
+    h(MessageMarkdown, { ...markdown, value, streaming }),
+  );
+});
+
 function line(step: Step, tag = "div", attrs: Record<string, unknown> = {}) {
   return h(
     tag,
@@ -135,9 +151,7 @@ export function MessageParts({
 }: MessagePartsProps) {
   useEffect(addStyles, []);
   const markdown = (value: string, live: boolean) =>
-    or(render.markdown?.({ value, streaming: live }), () =>
-      h(MessageMarkdown, { plugins, components, options, value, streaming: live }),
-    );
+    h(Markdown, { render: render.markdown, plugins, components, options, value, streaming: live });
 
   function stepBody(step: Step): ReactNode {
     if (step.kind === "source")

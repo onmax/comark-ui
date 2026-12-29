@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { createApp, createSSRApp, h, nextTick, shallowReactive } from "vue";
 import { renderToString as vueToString } from "vue/server-renderer";
 import type { MessagePart } from "../src/index.ts";
-import { MessageParts as ReactParts } from "../src/react.ts";
+import { MessageParts as ReactParts, type MessagePartsRender } from "../src/react.ts";
 import { MessageParts as VueParts } from "../src/vue.ts";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -140,4 +140,38 @@ describe.each(["react", "vue"] as const)("folds in %s", (name) => {
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
+});
+
+it("only redraws changed Markdown as a React message streams", async () => {
+  const root = createRoot(host);
+  const first = { type: "text", text: "First", state: "done" };
+  const markdown = vi.fn(({ value, streaming }: { value: string; streaming: boolean }) =>
+    createElement("input", { defaultValue: value, disabled: streaming }),
+  );
+  const show = (
+    text: string,
+    streaming: boolean,
+    draw: MessagePartsRender["markdown"] = markdown,
+  ) =>
+    act(async () => {
+      const parts = [{ ...first }, { type: "text", text }];
+      root.render(createElement(ReactParts, { parts, streaming, render: { markdown: draw } }));
+    });
+  try {
+    await show("Next", true);
+    const input = host.querySelector("input")!;
+    input.value = "Edited";
+    await show("Next chunk", true);
+    expect(markdown).toHaveBeenCalledTimes(3);
+    expect(host.querySelector("input")?.value).toBe("Edited");
+    expect(host.querySelector("input:last-child")?.hasAttribute("disabled")).toBe(true);
+    await show("Next chunk", false);
+    expect(markdown).toHaveBeenCalledTimes(4);
+    expect(host.querySelector("input:last-child")?.hasAttribute("disabled")).toBe(false);
+    const other = () => createElement("b", null, "Replaced");
+    await show("Next chunk", false, other);
+    expect(host.textContent).toBe("ReplacedReplaced");
+  } finally {
+    await act(async () => root.unmount());
+  }
 });
