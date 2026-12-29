@@ -36,7 +36,7 @@ function literalLink(source: string, index: number, lastIndex: number, url: stri
 
 const literalParser = unified().use(remarkParse).use(remarkGfm);
 
-function literalLinks(source: string): LiteralLink[] {
+function parsedLinks(source: string): LiteralLink[] {
   const links: LiteralLink[] = [];
   // A prefix keeps a text token's leading spaces or punctuation from opening a Markdown block.
   const input = `x ${source}`;
@@ -46,6 +46,84 @@ function literalLinks(source: string): LiteralLink[] {
     if (start === undefined || end === undefined || /^[<[]/.test(input.slice(start))) return;
     links.push(literalLink(source, start - 2, end - 2, node.url));
   });
+  return links;
+}
+
+// Text that can hold other Markdown, which decides what a literal link may touch: brackets, HTML, escapes, code, line starts.
+const mayHoldMarkdown = /[\0\n\r<[\\`]/;
+
+// The scanner below follows micromark-extension-gfm-autolink-literal, whose links are the only ones remark-gfm gives a position.
+// An email, or where a `www.` or `http(s)://` link may start, each after a character that allows it.
+const literalStart =
+  /(?<![\w+./-])[\w+.-]+@[\w-]*(?:\.(?=[a-z\d])[\w-]+)+(?<=[a-z])(?![\w-]|\.[a-z\d])|(?<![^\t (*_\]~])(?<www>www\.)(?!$)|(?<![a-z])(?<protocol>https?:\/\/)/gi;
+// Micromark reads UTF-16 units, so an emoji doesn't count as punctuation, and only ASCII controls stop a link.
+const domainStart = /[^\s\p{P}\p{S}\p{Cc}]|[\x80-\x9f\u{10000}-\u{10FFFF}]/uy;
+const domainPart = /(?:[^\s\p{P}\p{S}]|[-\u{10000}-\u{10FFFF}])+/uy;
+/** Punctuation and character references that run up to the end of the link, so they stay out of it. */
+const trail = /(?:[!"'),*.:;?_~\]]|&[a-z]+;)*(?:$|\s|(?<=\])\()/iy;
+const pathStop = /[\s!"&'),*.:;?\]_~]/;
+
+function matchesAt(pattern: RegExp, source: string, index: number): boolean {
+  pattern.lastIndex = index;
+  return pattern.test(source);
+}
+
+/** Where the domain from `index` ends, or -1 when one of its last two segments has an underscore. */
+function domainEnd(source: string, index: number): number {
+  let underscore = false;
+  let previousUnderscore = false;
+  while (index < source.length) {
+    if (matchesAt(domainPart, source, index)) {
+      index = domainPart.lastIndex;
+      continue;
+    }
+    const char = source[index];
+    if ((char !== "." && char !== "_") || matchesAt(trail, source, index)) break;
+    if (char === "_") underscore = true;
+    else {
+      previousUnderscore = underscore;
+      underscore = false;
+    }
+    index++;
+  }
+  return underscore || previousUnderscore ? -1 : index;
+}
+
+function pathEnd(source: string, index: number): number {
+  let openParens = 0;
+  for (; index < source.length; index++) {
+    const char = source[index]!;
+    const closes = char === ")" && openParens > 0;
+    if (!closes && pathStop.test(char) && matchesAt(trail, source, index)) break;
+    if (char === "(") openParens++;
+    else if (char === ")") openParens--;
+  }
+  return index;
+}
+
+function literalLinks(source: string): LiteralLink[] {
+  if (mayHoldMarkdown.test(source)) return parsedLinks(source);
+  const links: LiteralLink[] = [];
+  literalStart.lastIndex = 0;
+  for (let found = literalStart.exec(source); found; found = literalStart.exec(source)) {
+    const { index } = found;
+    const { www, protocol } = found.groups!;
+    if (!www && !protocol) {
+      links.push(literalLink(source, index, literalStart.lastIndex, `mailto:${found[0]}`));
+      continue;
+    }
+    const domain = www ? index : literalStart.lastIndex;
+    const afterDomain =
+      www || matchesAt(domainStart, source, domain) ? domainEnd(source, domain) : -1;
+    if (afterDomain < 0) {
+      literalStart.lastIndex = index + 1;
+      continue;
+    }
+    const end = pathEnd(source, afterDomain);
+    const text = source.slice(index, end);
+    links.push(literalLink(source, index, end, www ? `http://${text}` : text));
+    literalStart.lastIndex = end;
+  }
   return links;
 }
 
