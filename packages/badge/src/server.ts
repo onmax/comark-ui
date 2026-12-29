@@ -63,7 +63,7 @@ export function createBadgeHandler(options: BadgeServerOptions = {}) {
   function refresh(spec: BadgeSpec, key: string, address: URL, last?: Entry) {
     let task = pending.get(key);
     if (task || pending.size >= 16) return task;
-    task = resolveLive(spec, upstream, options.token)
+    task = resolveLive(spec, upstream, options.token, now())
       .then(async (result) => {
         const time = now();
         let entry: Entry;

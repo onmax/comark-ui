@@ -1,6 +1,21 @@
 /** A host-provided transport that enforces egress policy at connection time and does not follow redirects. */
 export type SocialRequest = (url: URL, init: RequestInit) => Promise<Response>;
 
+/**
+ * A download cache per transport, and one for the default. A transport decides what a document may reach, so nothing
+ * it fetched is given to a document that uses another. A transport's cache goes when the transport does.
+ */
+export function perTransport<T>() {
+  const shared = new Map<string, Promise<T>>();
+  const own = new WeakMap<SocialRequest, Map<string, Promise<T>>>();
+  return (transport?: SocialRequest) => {
+    if (!transport) return shared;
+    let cache = own.get(transport);
+    if (!cache) own.set(transport, (cache = new Map()));
+    return cache;
+  };
+}
+
 const origins = {
   post: new Set(["https://api.fxtwitter.com", "https://public.api.bsky.app"]),
   image: new Set([

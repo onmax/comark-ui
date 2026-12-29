@@ -11,6 +11,7 @@ import {
   threadMarkdown,
   type FetchedPost,
   type PostData,
+  type SocialRequest,
 } from "../src/index.ts";
 
 const NOW = "2026-11-28T12:00:00Z";
@@ -43,8 +44,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-// Mastodon servers outside the allowlist need a transport; the stubbed fetch is one.
-const request = (url: URL, init: RequestInit) => fetch(url, init);
+// Mastodon servers outside the allowlist need a transport; the stubbed fetch is one. What a transport fetched is cached
+// for it, so each test gets its own.
+let request: SocialRequest;
+beforeEach(() => {
+  request = (url, init) => fetch(url, init);
+});
 
 /** The card `::post{url}` draws with `fetch` on, and the one drawn from `postMarkdown()` of the same post, unfetched. */
 async function bothWays(url: string, post: FetchedPost) {

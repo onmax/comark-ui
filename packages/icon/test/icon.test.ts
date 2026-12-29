@@ -9,6 +9,7 @@ import icon, {
   type IconCollection,
   type IconOptions,
   type Icons,
+  parseIconName,
 } from "../src/html.ts";
 
 const lucide: IconCollection = {
@@ -138,6 +139,52 @@ describe("comark-icon", () => {
     expect(
       new Set(urls.flatMap((url) => new URL(url).searchParams.get("icons")?.split(","))),
     ).toHaveProperty("size", 62);
+  });
+
+  it("asks once for an icon written several ways", async () => {
+    const fetch = vi.fn(async (_url: string) =>
+      Response.json({ icons: { home: { body: "<g/>" } } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const names = ["i-lucide-home", "lucide:home", "i-lucide:home"];
+    const resolved = await createIcons().resolve(names);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.iconify.design/lucide.json?icons=home",
+    ]);
+    for (const name of names) expect(resolved.get(name)).toMatchObject({ name: "lucide:home" });
+  });
+
+  it("draws every icon of a page past the cache's limit, and drops the oldest", async () => {
+    const fetch = vi.fn(async (url: string) => {
+      const names = new URL(url).searchParams.get("icons")?.split(",") ?? [];
+      return Response.json({
+        icons: Object.fromEntries(names.map((name) => [name, { body: "<g/>" }])),
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const names = Array.from({ length: 2100 }, (_, at) => `bulk:n${String(at).padStart(4, "0")}`);
+    const resolved = await createIcons().resolve(names);
+    expect([...resolved.values()].filter((icon) => "problem" in icon)).toEqual([]);
+    const asked = fetch.mock.calls.length;
+    await createIcons().resolve([names.at(-1)!]);
+    expect(fetch).toHaveBeenCalledTimes(asked);
+    await createIcons().resolve([names[0]!]);
+    expect(fetch).toHaveBeenCalledTimes(asked + 1);
+  });
+
+  it("takes the longest known set in a hyphenated name, yours included", () => {
+    expect(parseIconName("i-fluent-emoji-flat-cat")).toEqual({
+      prefix: "fluent-emoji-flat",
+      name: "cat",
+    });
+    expect(parseIconName("i-fluent-emoji-cat")).toEqual({ prefix: "fluent-emoji", name: "cat" });
+    expect(parseIconName("i-my-own-set-cat")).toEqual({ prefix: "my", name: "own-set-cat" });
+    expect(parseIconName("i-my-own-set-cat", ["my", "my-own-set", "my-own"])).toEqual({
+      prefix: "my-own-set",
+      name: "cat",
+    });
+    expect(parseIconName("i-mdi-light-cat", ["mdi"])).toEqual({ prefix: "mdi-light", name: "cat" });
+    expect(parseIconName("i-simple-icons")).toEqual({ prefix: "simple", name: "icons" });
   });
 
   it("asks an API that timed out once in 30 seconds, then again", async () => {

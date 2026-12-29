@@ -260,6 +260,7 @@ The handler takes GET and HEAD, answers malformed options with HTTP 400, and cal
 | npm version | Five minutes |
 | npm downloads | One hour |
 | GitHub Actions | One minute |
+| A repository's default branch | One hour |
 | Unavailable upstream | 30 seconds |
 
 When a lifetime ends, the handler serves the last value and refreshes it in the background. With no earlier value, a missing package or workflow, no runs, a rate limit, or a failed request shows `unavailable`, never a passing status. Browsers and image proxies show the last image while they fetch the next.

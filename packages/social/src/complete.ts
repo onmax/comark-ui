@@ -64,8 +64,10 @@ export async function complete(
   issues: Issue[],
   fetched?: FetchedPost,
 ): Promise<Post> {
-  const finish = async (
+  // Fills a post, and gives back the rest of its work: its pictures, and the check of its author.
+  const fill = async (
     written: Post,
+    issues: Issue[],
     quoted: boolean,
     fromResponse: boolean,
     parentFetched = false,
@@ -93,19 +95,26 @@ export async function complete(
         });
       }
     }
-    if (options.fetch && (didFetch || fromResponse || hasApi || parentFetched))
-      await inlinePictures(filled, fetchedMedia, options, issues);
-    if (!filled.author && !filled.handle)
-      issues.push({
-        rule: "comark/social/missing-author",
-        message: `${filled.name} has no \`author\` or \`handle\`, so the card names no one. Write \`author\`, or give it a \`url\` and turn on the \`fetch\` option.`,
-      });
-    return { filled, didFetch };
+    const finish = async () => {
+      if (options.fetch && (didFetch || fromResponse || hasApi || parentFetched))
+        await inlinePictures(filled, fetchedMedia, options, issues);
+      if (!filled.author && !filled.handle)
+        issues.push({
+          rule: "comark/social/missing-author",
+          message: `${filled.name} has no \`author\` or \`handle\`, so the card names no one. Write \`author\`, or give it a \`url\` and turn on the \`fetch\` option.`,
+        });
+    };
+    return { filled, didFetch, finish };
   };
-  const { filled, didFetch } = await finish(post, false, false, false, fetched);
-  if (filled.quote) {
-    const quote = await finish(filled.quote, true, !post.quote, didFetch);
+  const { filled, didFetch, finish } = await fill(post, issues, false, false, false, fetched);
+  // The quote loads beside the post's pictures, and its issues still come after the post's.
+  const quoteIssues: Issue[] = [];
+  const finishQuote = async (written: Post) => {
+    const quote = await fill(written, quoteIssues, true, !post.quote, didFetch);
     filled.quote = quote.filled;
-  }
+    await quote.finish();
+  };
+  await Promise.all([finish(), filled.quote && finishQuote(filled.quote)]);
+  issues.push(...quoteIssues);
   return filled;
 }

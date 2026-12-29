@@ -3,6 +3,7 @@ import { getIconData } from "@iconify/utils/lib/icon-set/get-icon";
 import { iconToSVG } from "@iconify/utils/lib/svg/build";
 import { iconToHTML } from "@iconify/utils/lib/svg/html";
 import { svgToData } from "@iconify/utils/lib/svg/url";
+import { keep } from "../../../shared/cache.ts";
 import { errorText } from "../../../shared/text.ts";
 import { unlessHung } from "../../../shared/timeouts.ts";
 
@@ -41,7 +42,7 @@ const API = "https://api.iconify.design";
 const PART = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LINK = /^(?:https?:\/\/|\.{0,2}\/)/;
 // Iconify's prefixes with a hyphen. An `i-simple-icons-nuxt` name has no colon to split at, so these are matched
-// first, longest first, before the first word is taken as the prefix.
+// first, and the longest wins, before the first word is taken as the prefix.
 const HYPHENATED =
   "akar-icons ant-design at-icons bitcoin-icons circle-flags cryptocurrency-color devicon-plain dinkie-icons duo-icons emojione-monotone emojione-v1 energy-icons entypo-social eos-icons fa-brands fa-regular fa-solid fa6-brands fa6-regular fa6-solid fa7-brands fa7-regular fa7-solid file-icons flat-color-icons flat-ui fluent-color fluent-emoji fluent-emoji-flat fluent-emoji-high-contrast fluent-mdl2 game-icons glyphs-poly gravity-ui griddy-icons grommet-icons heroicons-outline heroicons-solid icomoon-free icon-park icon-park-outline icon-park-solid icon-park-twotone keyline-icons lets-icons line-md lucide-extended lucide-lab material-icon-theme material-symbols material-symbols-light mdi-light medical-icon meteor-icons mono-icons noto-v1 pepicons-pencil pepicons-pop pepicons-print qlementine-icons radix-icons rivet-icons si-glyph simple-icons simple-line-icons skill-icons streamline-block streamline-color streamline-cyber streamline-cyber-color streamline-emojis streamline-flex streamline-flex-color streamline-freehand streamline-freehand-color streamline-kameleon-color streamline-logos streamline-pixel streamline-plump streamline-plump-color streamline-sharp streamline-sharp-color streamline-stickies-color streamline-ultimate streamline-ultimate-color svg-spinners system-uicons thesvg-color token-branded vscode-icons".split(
     " ",
@@ -57,17 +58,24 @@ export function parseIconName(value: string, prefixes: Iterable<string> = []) {
   if (parts.length > 2) return undefined;
   let [prefix, name] = parts;
   if (name === undefined && value.startsWith("i-")) {
-    prefix =
-      [...prefixes, ...HYPHENATED]
-        .sort((a, b) => b.length - a.length)
-        .find((known) => bare.startsWith(`${known}-`)) ?? bare.split("-")[0];
+    let longest: string | undefined;
+    for (const known of [...prefixes, ...HYPHENATED])
+      if (
+        bare[known.length] === "-" &&
+        known.length > (longest?.length ?? -1) &&
+        bare.startsWith(known)
+      )
+        longest = known;
+    prefix = longest ?? bare.split("-")[0];
     name = bare.slice(prefix.length + 1);
   }
   return prefix && name && PART.test(prefix) && PART.test(name) ? { prefix, name } : undefined;
 }
 
 // Each icon's data by API, set, and name, kept across parses and instances, so a site that builds many pages asks
-// once per icon. A failed request isn't kept, so the next parse tries again.
+// once per icon. A failed request isn't kept, so the next parse tries again. The oldest go past the limit, so a server
+// that runs for weeks doesn't keep every icon it ever drew.
+const DOWNLOADED = 2048;
 const downloaded = new Map<string, Promise<IconifyJSON | undefined>>();
 
 async function download(api: string, prefix: string, names: string[]) {
@@ -82,8 +90,16 @@ async function download(api: string, prefix: string, names: string[]) {
 }
 
 // Iconify asks for sorted names and URLs under 500 characters, so each set's names go in as few such requests as fit.
-function request(api: string, prefix: string, names: string[]) {
-  const missing = names.filter((name) => !downloaded.has(`${api}/${prefix}:${name}`)).sort();
+// Gives back each name's set, since a page with more icons than the cache holds pushes its own first ones out.
+function request(api: string, prefix: string, names: Iterable<string>) {
+  const sets = new Map<string, Promise<IconifyJSON | undefined>>();
+  const missing: string[] = [];
+  for (const name of names) {
+    const kept = downloaded.get(`${api}/${prefix}:${name}`);
+    if (kept) sets.set(name, kept);
+    else missing.push(name);
+  }
+  missing.sort();
   while (missing.length) {
     const batch: string[] = [];
     while (
@@ -94,11 +110,11 @@ function request(api: string, prefix: string, names: string[]) {
       batch.push(missing.shift() ?? "");
     const set = unlessHung(api, () => download(api, prefix, batch));
     for (const name of batch) {
-      const key = `${api}/${prefix}:${name}`;
-      downloaded.set(key, set);
-      set.catch(() => downloaded.delete(key));
+      sets.set(name, set);
+      keep(downloaded, `${api}/${prefix}:${name}`, set, DOWNLOADED);
     }
   }
+  return sets;
 }
 
 const isIconify = (set: IconCollection): set is IconifyJSON =>
@@ -132,6 +148,7 @@ function fromSet(set: IconCollection, name: string) {
 /** Resolves icon names from `collections`, then the Iconify API. Share one between the plugins of a page. */
 export function createIcons(options: IconOptions = {}): Icons {
   const collections = options.collections ?? {};
+  const prefixes = Object.keys(collections);
   const api =
     options.fetch === false
       ? undefined
@@ -141,15 +158,18 @@ export function createIcons(options: IconOptions = {}): Icons {
   return {
     async resolve(values) {
       const unique = [...new Set(values)];
-      const parsed = new Map(
-        unique.map((value) => [value, parseIconName(value, Object.keys(collections))]),
-      );
+      const parsed = new Map(unique.map((value) => [value, parseIconName(value, prefixes)]));
+      const sets = new Map<string, ReturnType<typeof request>>();
       if (api) {
-        const wanted = new Map<string, string[]>();
-        for (const [value, name] of parsed)
-          if (name && !LINK.test(value) && !collections[name.prefix])
-            wanted.set(name.prefix, [...(wanted.get(name.prefix) ?? []), name.name]);
-        for (const [prefix, names] of wanted) request(api, prefix, names);
+        // By name, so `i-lucide-apple` and `lucide:apple` on one page ask for one icon.
+        const wanted = new Map<string, Set<string>>();
+        for (const [value, name] of parsed) {
+          if (!name || LINK.test(value) || collections[name.prefix]) continue;
+          const names = wanted.get(name.prefix);
+          if (names) names.add(name.name);
+          else wanted.set(name.prefix, new Set([name.name]));
+        }
+        for (const [prefix, names] of wanted) sets.set(prefix, request(api, prefix, names));
       }
       const resolve = async (value: string): Promise<IconData | IconProblem> => {
         // A quote, backslash, or space would end the CSS url() the URL goes in.
@@ -169,7 +189,7 @@ export function createIcons(options: IconOptions = {}): Icons {
         }
         if (!api) return { problem: "set" };
         try {
-          const set = await downloaded.get(`${api}/${name.prefix}:${name.name}`);
+          const set = await sets.get(name.prefix)?.get(name.name);
           if (!set) return { problem: "set" };
           const svg = fromSet(set, name.name);
           return svg ? draw(`${name.prefix}:${name.name}`, svg) : { problem: "missing" };

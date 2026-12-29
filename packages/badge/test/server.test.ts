@@ -280,6 +280,85 @@ describe("hosted badge handler", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("asks for a repository's default branch once an hour for all its workflows", async () => {
+    let time = 0;
+    const fetch = github({ main: [{ ...upstream, status: "completed", conclusion: "success" }] });
+    const handle = createBadgeHandler({ fetch, now: () => time });
+    const badges = async () => {
+      const refreshes: Promise<unknown>[] = [];
+      const waitUntil = (refresh: Promise<unknown>) => void refreshes.push(refresh);
+      const responses = await Promise.all(
+        ["ci.yml", "docs.yml", "release.yml"].map((workflow) =>
+          handle(get(`source=github-actions&repository=onmax/comark-ui&workflow=${workflow}`), {
+            waitUntil,
+          }),
+        ),
+      );
+      await Promise.all(refreshes);
+      return responses;
+    };
+    const lookups = () =>
+      fetch.mock.calls.filter(([url]) => !href(url).includes("/actions/")).length;
+    for (const response of await badges()) expect(await response.text()).toContain("passing");
+    expect(fetch).toHaveBeenCalledTimes(4);
+    time = 61_000;
+    await badges();
+    expect(fetch).toHaveBeenCalledTimes(7);
+    expect(lookups()).toBe(1);
+    time = 3_600_000;
+    await badges();
+    expect(fetch).toHaveBeenCalledTimes(11);
+    expect(lookups()).toBe(2);
+  });
+
+  it("asks for a repository again after a failure, and apart for each token", async () => {
+    const fetch = github({
+      main: [
+        { ...upstream, status: "completed", conclusion: "success", repository: { private: false } },
+      ],
+    });
+    fetch.mockResolvedValueOnce(json({ message: "rate limited" }, 429));
+    const status = async (workflow: string, token?: string) =>
+      (
+        await createBadgeHandler({ fetch, token })(
+          get(`source=github-actions&repository=onmax/comark-ui&workflow=${workflow}`),
+        )
+      ).headers.get("X-Badge-Status");
+    expect(await status("ci.yml")).toBe("unavailable");
+    expect(await status("ci.yml")).toBe("ok");
+    expect(await status("ci.yml", "one")).toBe("ok");
+    expect(await status("ci.yml", "two")).toBe("ok");
+    expect(fetch.mock.calls.filter(([url]) => !href(url).includes("/actions/"))).toHaveLength(4);
+  });
+
+  it("skips active runs once a page holds nothing else", async () => {
+    const active = Array.from({ length: 30 }, () => ({ ...upstream, status: "in_progress" }));
+    const badge = async (runs: WorkflowRun[]) => {
+      const fetch = github({
+        main: runs,
+        "*": [{ status: "completed", conclusion: "failure" }],
+      });
+      const response = await createBadgeHandler({ fetch })(
+        get("source=github-actions&repository=onmax/comark-ui&workflow=release.yaml"),
+      );
+      return { fetch, text: await response.text() };
+    };
+    const busy = await badge([
+      ...active,
+      { ...fork, status: "completed", conclusion: "failure" },
+      { ...upstream, status: "completed", conclusion: "success" },
+    ]);
+    expect(busy.text).toContain("passing");
+    expect(busy.fetch.mock.calls.slice(1).map(([url]) => new URL(href(url)).search)).toEqual([
+      "?branch=main&per_page=5&page=1",
+      "?branch=main&per_page=10&page=1&status=completed",
+    ]);
+    // Its first run is still going, so another branch's result doesn't stand in for it.
+    const first = await badge(active);
+    expect(first.text).toContain("unavailable");
+    expect(first.fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("shows unavailable instead of inventing a successful status, and retries failures", async () => {
     let time = 0;
     const fetch = vi
