@@ -285,10 +285,12 @@ export function startGallery(root: HTMLElement, data: GalleryData): () => void {
     { signal },
   );
 
-  // The filter keeps the examples whose package or name holds every word typed. The sidebar and the menu each have one.
-  const filters = [...root.querySelectorAll<HTMLInputElement>(".gallery-filter input")];
-  function filter(value: string) {
-    const words = value.toLowerCase().split(/\s+/).filter(Boolean);
+  // The filter keeps the examples whose package or name holds every word typed.
+  const input = find(".gallery-filter input", HTMLInputElement);
+  const status = find(".gallery-empty p", HTMLParagraphElement);
+  const clearFilter = find(".gallery-empty button", HTMLButtonElement);
+  function filter(resetScroll = false) {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     const items = [...gallery.querySelectorAll<HTMLElement>(".gallery-item")];
     for (const item of items)
       item.hidden = !words.every((word) => (item.dataset.name ?? "").includes(word));
@@ -301,13 +303,19 @@ export function startGallery(root: HTMLElement, data: GalleryData): () => void {
         gallery.querySelector<HTMLElement>(
           `.gallery-group[data-group="${heading.dataset.galleryGroup}"]`,
         )?.hidden ?? false;
-    find(".gallery-empty", HTMLParagraphElement).hidden = items.some((item) => !item.hidden);
+    clearFilter.hidden = items.some((item) => !item.hidden);
+    status.textContent = clearFilter.hidden
+      ? ""
+      : "No examples found. Try a package name like “charts”.";
+    if (selected && article(selected)?.hidden) close();
+    if (resetScroll || !clearFilter.hidden) canvas.scrollTo(0, 0);
   }
-  for (const input of filters)
-    input.addEventListener("input", () => {
-      for (const other of filters) if (other !== input) other.value = input.value;
-      filter(input.value);
-    });
+  input.addEventListener("input", () => filter(true));
+  clearFilter.addEventListener("click", () => {
+    input.value = "";
+    filter(true);
+    input.focus();
+  });
 
   // The index marks the first example in the top half of the canvas.
   const inView = new Set<Element>();
@@ -1091,7 +1099,11 @@ export function startGallery(root: HTMLElement, data: GalleryData): () => void {
     }
     if (action === "edit") return id === selected ? close() : open(id);
     if (action === "duplicate") return duplicate(id);
-    if (action === "remove") return removeCell(id);
+    if (action === "remove") {
+      removeCell(id);
+      if (input.value) filter();
+      return;
+    }
     if (action === "reset") return resetCell(id);
     if (action === "copy") void navigator.clipboard.writeText(sources.get(id) ?? "");
   }
@@ -1111,12 +1123,15 @@ export function startGallery(root: HTMLElement, data: GalleryData): () => void {
     for (const id of Object.keys(data.cells))
       if (sources.get(id) !== data.cells[id]?.source) resetCell(id);
     close();
+    if (input.value) filter();
   });
   share.addEventListener("click", () => {
     void saveNow()
       .then((href) => navigator.clipboard.writeText(href))
       .catch((error) => reportSharing(error, "Could not copy the gallery link."));
   });
+
+  if (input.value) filter();
 
   // A link's changes render as the page opens.
   const code = new URLSearchParams(location.search).get(playgroundHashKey);
@@ -1136,6 +1151,7 @@ export function startGallery(root: HTMLElement, data: GalleryData): () => void {
           if (Number.isFinite(number)) copies = Math.max(copies, number);
           addCell(cell.after, cell.label, state.files[fileOf(cell.id)] ?? "", cell.id);
         }
+        if (input.value) filter();
         hold();
         keep();
       })

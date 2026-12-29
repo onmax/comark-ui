@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { Button, CopyButton, Icon, TabList } from "@vite-hub/ui";
-// `::landing-hero`: the landing's headline and pitch beside the install command, the way in, and the repository.
-// Humans install the packages with their package manager; agents install the comark-ui skill.
-import landing from "../../../.generated/landing.json";
 
 const props = defineProps<{ install: string }>();
 
 const audiences = [
-  { label: "For humans", icon: "i-lucide-user", value: "humans" },
-  { label: "For agents", icon: "i-lucide-bot", value: "agents" },
+  { label: "Packages", icon: "i-lucide-package", value: "packages" },
+  { label: "Agent skill", icon: "i-lucide-bot", value: "agents" },
 ];
 const managers = ["pnpm", "npm", "yarn", "bun"].map((value) => ({ label: value, value }));
-const audience = ref("humans");
+const audience = ref("packages");
 const manager = ref("pnpm");
 const packages = computed(() => props.install.replace(/^pnpm add /, ""));
 const command = computed(() => {
@@ -25,11 +22,6 @@ const failed = ref(false);
 watch(command, () => {
   failed.value = false;
 });
-
-const stars =
-  landing.stars == null
-    ? undefined
-    : new Intl.NumberFormat("en", { notation: "compact" }).format(landing.stars);
 </script>
 
 <template>
@@ -38,35 +30,23 @@ const stars =
       <slot />
       <div class="landing-hero-links">
         <DocsPageHeaderLinks />
-        <Button
-          to="https://github.com/onmax/comark-ui"
-          variant="outline"
-          size="sm"
-          :aria-label="`comark-ui on GitHub${stars ? `, ${landing.stars} stars` : ''}`"
-        >
-          <template #icon><Icon name="i-simple-icons-github" /></template>
-          GitHub
-          <span v-if="stars" class="landing-hero-stars"
-            ><Icon name="i-lucide-star" />{{ stars }}</span
-          >
-        </Button>
       </div>
     </div>
 
     <div>
       <div class="landing-installer">
         <div class="landing-installer-bar">
-          <TabList v-model="audience" :items="audiences" aria-label="Audience" />
+          <TabList v-model="audience" :items="audiences" aria-label="Install" />
           <TabList
-            v-if="audience === 'humans'"
+            v-if="audience === 'packages'"
             v-model="manager"
             :items="managers"
             aria-label="Package manager"
           />
         </div>
         <p v-if="audience === 'agents'" class="landing-installer-note">
-          Install the <a href="https://viteplus.dev/guide/global-cli">global Vite+ CLI</a> before
-          running this command. Without it, replace <code>vp dlx</code> with <code>pnpm dlx</code>.
+          Without the <a href="https://viteplus.dev/guide/global-cli">Vite+ CLI</a>, replace
+          <code>vp dlx</code> with <code>pnpm dlx</code>.
         </p>
         <CopyButton
           class="landing-install"
@@ -78,16 +58,16 @@ const stars =
           <span aria-hidden="true">$</span>
           <code>{{ command }}</code>
         </CopyButton>
-        <p v-if="failed" class="mt-2 text-sm text-error">
-          Copy failed. Select the command below to copy it manually.
+        <p v-if="failed" role="alert" class="mt-2 text-sm text-error">
+          Couldn’t copy the command. Select and copy the text below.
           <code class="block select-all wrap-anywhere">{{ command }}</code>
         </p>
       </div>
       <div class="landing-hero-actions">
-        <Button variant="solid" to="/play" size="lg" label="Open the playground">
+        <Button variant="solid" to="/play" size="lg" label="Open playground">
           <template #icon><Icon name="i-lucide-flask-conical" /></template>
         </Button>
-        <Button to="/introduction" variant="outline" size="lg" label="Read the docs">
+        <Button to="/play/gallery" variant="outline" size="lg" label="Browse examples">
           <template #trailing><Icon name="i-lucide-arrow-right" /></template>
         </Button>
       </div>
@@ -99,7 +79,7 @@ const stars =
 .landing-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  align-items: end;
+  align-items: center;
   gap: 2rem 4rem;
   width: var(--column);
   margin-inline: auto;
@@ -142,17 +122,6 @@ const stars =
   margin-top: 1.75rem;
 }
 
-.landing-hero-stars {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: 0.25rem;
-  padding-left: 0.5rem;
-  border-left: 1px solid var(--line);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .landing-installer-bar {
   display: flex;
   flex-wrap: wrap;
@@ -179,13 +148,14 @@ const stars =
   gap: 0.6rem;
   width: 100%;
   min-width: 0;
-  height: 2.75rem;
-  padding: 0 0.875rem 0 1rem;
+  min-height: 2.75rem;
+  height: auto;
+  padding: 0.625rem 0.875rem 0.625rem 1rem;
   border-radius: var(--r-md);
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--faint);
-  font: 0.875rem/1 var(--mono);
+  font: 0.875rem/1.5 var(--mono);
   text-align: left;
   cursor: pointer;
   transition:
@@ -197,8 +167,10 @@ const stars =
   box-shadow: inset 0 0 0 1px var(--faint);
 }
 
-.landing-install:active {
-  scale: 0.97;
+@media (prefers-reduced-motion: no-preference) {
+  .landing-install:active {
+    scale: 0.97;
+  }
 }
 
 .landing-install code {
@@ -208,15 +180,15 @@ const stars =
   background: none;
   font: inherit;
   min-width: 0;
-  overflow: hidden;
   color: var(--fg);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .landing-install :deep([data-slot="copy-button-label"]) {
   display: flex;
   flex: 1;
+  align-items: baseline;
   order: -1;
   gap: inherit;
   min-width: 0;

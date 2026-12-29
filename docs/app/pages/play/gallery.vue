@@ -11,7 +11,7 @@ import groups from "~~/.generated/tools-data/gallery.json";
 useDocsSeo({
   title: "Component gallery",
   description:
-    "Every example in the docs on one page, in light and dark. Change a block's props or spread one over its values.",
+    "Browse Markdown examples by package, edit their props and compare light and dark themes.",
 });
 
 // How wide a package's frames are: a screenshot, a terminal, or code needs room to read, a chart or an embed less,
@@ -94,17 +94,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="tool tool-layout">
+  <div ref="root" class="tool tool-layout gallery-layout">
     <nav class="tool-index gallery-index" aria-label="Playground">
-      <p class="tool-index-title">Playground</p>
       <NuxtLink to="/play">Playground</NuxtLink>
       <NuxtLink to="/play/gallery" aria-current="page">Component gallery</NuxtLink>
       <label class="gallery-filter">
         <Icon name="i-lucide-search" class="size-3.5" />
         <input
           type="search"
-          placeholder="Filter components"
-          aria-label="Filter components"
+          placeholder="Package or example"
+          aria-label="Filter by package or example"
           autocomplete="off"
           spellcheck="false"
         />
@@ -129,12 +128,14 @@ onBeforeUnmount(() => {
             <div class="hero">
               <h1>Component gallery</h1>
               <p>
-                Every example in the docs, a row per package. Drag or scroll to move around, pinch
-                to zoom, and pick one to change its props, copy it, or spread a prop over its
-                values.
+                Drag or scroll to browse examples. Use the sliders icon to edit props. Select Both
+                to compare light and dark themes.
               </p>
             </div>
-            <p class="gallery-empty" hidden>No component matches the filter.</p>
+            <div class="gallery-empty">
+              <p role="status" />
+              <button type="button" class="button" hidden>Clear filter</button>
+            </div>
             <section
               v-for="group in groups"
               :key="group.slug"
