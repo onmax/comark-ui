@@ -40,90 +40,91 @@
     style:position-anchor="--{id}"
     popover="auto"
     contenteditable="false"
-    ontoggle={panel.toggle}
     use:popover
     {...chrome}
   >
-    <p class="cev-panel-title">
-      {view.title}
-      {#if view.info?.label}<span class="cev-code">{view.tag}</span>{/if}
-    </p>
-    {#each view.fields as field (field.prop)}
-      {@const check = field.control === "checkbox"}
-      <div class={check ? "cev-field cev-check" : "cev-field"}>
-        {#if !check}<label for={field.id}>{field.label}</label>{/if}
-        {#if field.control === "custom"}
-          {@const Custom = field.custom}
-          <Custom field={field.field} />
-        {:else if field.control === "checkbox"}
+    {#if view.opened}
+      <p class="cev-panel-title">
+        {view.title}
+        {#if view.info?.label}<span class="cev-code">{view.tag}</span>{/if}
+      </p>
+      {#each view.fields as field (field.prop)}
+        {@const check = field.control === "checkbox"}
+        <div class={check ? "cev-field cev-check" : "cev-field"}>
+          {#if !check}<label for={field.id}>{field.label}</label>{/if}
+          {#if field.control === "custom"}
+            {@const Custom = field.custom}
+            <Custom field={field.field} />
+          {:else if field.control === "checkbox"}
+            <input
+              id={field.id}
+              type="checkbox"
+              checked={field.checked}
+              disabled={field.disabled}
+              onchange={field.change}
+            />
+          {:else if field.control === "select"}
+            <select id={field.id} value={field.text} disabled={field.disabled} onchange={field.change}>
+              <option value="">{field.emptyLabel}</option>
+              {#each field.options ?? [] as option (option)}
+                <option value={option}>{option}</option>
+              {/each}
+            </select>
+          {:else if field.control === "json"}
+            <textarea
+              id={field.id}
+              class="cev-code"
+              rows="3"
+              value={field.text}
+              placeholder={field.placeholder}
+              disabled={field.disabled}
+              spellcheck="false"
+              oninput={field.input}
+              onchange={field.change}
+            ></textarea>
+          {:else}
+            <input
+              id={field.id}
+              type={field.control === "number" ? "number" : "text"}
+              value={field.text}
+              placeholder={field.placeholder}
+              disabled={field.disabled}
+              oninput={field.input}
+              onblur={field.blur}
+            />
+          {/if}
+          {#if check}<label for={field.id}>{field.label}</label>{/if}
+          {#if field.description}<small>{field.description}</small>{/if}
+        </div>
+      {/each}
+      {#each view.raw as raw (raw.key)}
+        <div class="cev-field cev-raw">
+          <label for={raw.id} class="cev-code">{raw.key}</label>
+          <input id={raw.id} value={raw.text} disabled={raw.disabled} oninput={raw.input} />
+          {#if raw.remove}
+            <button type="button" class="cev-remove" aria-label="Remove {raw.key}" onclick={raw.remove}>×</button>
+          {/if}
+        </div>
+      {/each}
+      {#if view.empty}<p class="cev-empty">No props.</p>{/if}
+      {#if view.add}
+        <form class="cev-add" onsubmit={view.add.submit}>
           <input
-            id={field.id}
-            type="checkbox"
-            checked={field.checked}
-            disabled={field.disabled}
-            onchange={field.change}
-          />
-        {:else if field.control === "select"}
-          <select id={field.id} value={field.text} disabled={field.disabled} onchange={field.change}>
-            <option value="">{field.emptyLabel}</option>
-            {#each field.options ?? [] as option (option)}
-              <option value={option}>{option}</option>
-            {/each}
-          </select>
-        {:else if field.control === "json"}
-          <textarea
-            id={field.id}
             class="cev-code"
-            rows="3"
-            value={field.text}
-            placeholder={field.placeholder}
-            disabled={field.disabled}
-            spellcheck="false"
-            oninput={field.input}
-            onchange={field.change}
-          ></textarea>
-        {:else}
-          <input
-            id={field.id}
-            type={field.control === "number" ? "number" : "text"}
-            value={field.text}
-            placeholder={field.placeholder}
-            disabled={field.disabled}
-            oninput={field.input}
-            onblur={field.blur}
+            placeholder="prop"
+            aria-label="New prop's name"
+            value={view.add.key}
+            oninput={view.add.setKey}
           />
-        {/if}
-        {#if check}<label for={field.id}>{field.label}</label>{/if}
-        {#if field.description}<small>{field.description}</small>{/if}
-      </div>
-    {/each}
-    {#each view.raw as raw (raw.key)}
-      <div class="cev-field cev-raw">
-        <label for={raw.id} class="cev-code">{raw.key}</label>
-        <input id={raw.id} value={raw.text} disabled={raw.disabled} oninput={raw.input} />
-        {#if raw.remove}
-          <button type="button" class="cev-remove" aria-label="Remove {raw.key}" onclick={raw.remove}>×</button>
-        {/if}
-      </div>
-    {/each}
-    {#if view.empty}<p class="cev-empty">No props.</p>{/if}
-    {#if view.add}
-      <form class="cev-add" onsubmit={view.add.submit}>
-        <input
-          class="cev-code"
-          placeholder="prop"
-          aria-label="New prop's name"
-          value={view.add.key}
-          oninput={view.add.setKey}
-        />
-        <input
-          placeholder="value"
-          aria-label="New prop's value"
-          value={view.add.value}
-          oninput={view.add.setValue}
-        />
-        <button type="submit">Add</button>
-      </form>
+          <input
+            placeholder="value"
+            aria-label="New prop's value"
+            value={view.add.value}
+            oninput={view.add.setValue}
+          />
+          <button type="submit">Add</button>
+        </form>
+      {/if}
     {/if}
   </div>
 {/snippet}

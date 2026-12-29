@@ -173,8 +173,10 @@ export const CodeHighlight = Extension.create<CodeHighlightOptions>({
           init: (_, { doc }) => decorate(doc),
           apply(tr, previous) {
             const current = tr.docChanged ? recolor(tr, previous) : previous;
-            const languages: Set<string> | undefined = tr.getMeta(codeHighlightKey);
-            return languages ? repaint(tr.doc, current, languages) : current;
+            // `true` colors the whole document again.
+            const meta: Set<string> | true | undefined = tr.getMeta(codeHighlightKey);
+            if (meta === true) return decorate(tr.doc);
+            return meta ? repaint(tr.doc, current, meta) : current;
           },
         },
         props: { decorations: (state) => codeHighlightKey.getState(state) },

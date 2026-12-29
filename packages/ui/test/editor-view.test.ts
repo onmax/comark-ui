@@ -62,8 +62,9 @@ async function mount(source: string, options: UseComarkEditorOptions = {}, drawn
   return { markdown, editor: binding.editor.value!, host };
 }
 
-// The panel of the component whose bar or tag names it.
-function panelOf(host: HTMLElement, tag: string) {
+// Opens the panel of the component whose bar or tag names it. happy-dom has no popovers, so it sends the event a
+// browser fires before one shows.
+async function panelOf(host: HTMLElement, tag: string) {
   const owner = [...host.querySelectorAll<HTMLElement>(".cev-block,.cev-inline")].find(
     (element) =>
       element.getAttribute("data-comark-block") === tag ||
@@ -71,6 +72,8 @@ function panelOf(host: HTMLElement, tag: string) {
   );
   const panel = owner?.querySelector<HTMLElement>(".cev-panel");
   if (!panel) throw new Error(`No panel for ${tag}`);
+  panel.dispatchEvent(Object.assign(new Event("beforetoggle"), { newState: "open" }));
+  await nextTick();
   return panel;
 }
 
@@ -141,11 +144,11 @@ const two = 2;
 ::
 `;
     const { markdown, host } = await mount(source, { components: componentInfo() });
-    type(field<HTMLInputElement>(panelOf(host, "annotation"), "value"), "50");
-    const labels = field<HTMLSelectElement>(panelOf(host, "chart"), "labels");
+    type(field<HTMLInputElement>(await panelOf(host, "annotation"), "value"), "50");
+    const labels = field<HTMLSelectElement>(await panelOf(host, "chart"), "labels");
     expect(labels.value).toBe("");
     type(labels, "false", "change");
-    type(field<HTMLSelectElement>(panelOf(host, "code-group"), "magic"), "false", "change");
+    type(field<HTMLSelectElement>(await panelOf(host, "code-group"), "magic"), "false", "change");
     await vi.waitFor(() => {
       expect(markdown.value).toContain('value="50"');
       expect(markdown.value).toContain('labels="false"');
@@ -161,7 +164,7 @@ const two = 2;
     const { markdown, host } = await mount('::note{:speaker="authors.0"}\nFirst\n::\n', {
       components: { note: { props: { ":speaker": { label: "Speaker" } } } },
     });
-    const panel = panelOf(host, "note");
+    const panel = await panelOf(host, "note");
     expect(panel.querySelector(".cev-raw")).toBeNull();
     const speaker = field<HTMLInputElement>(panel, "Speaker");
     expect(speaker.value).toBe("authors.0");
@@ -178,7 +181,7 @@ const two = 2;
       const { markdown, host } = await mount(`::note{${stored}="${old}"}\nFirst\n::\n`, {
         components: { note: { props: { [fieldName]: { type: "string" } } } },
       });
-      const panel = panelOf(host, "note");
+      const panel = await panelOf(host, "note");
       expect(panel.querySelector(".cev-raw")).toBeNull();
       const speaker = field<HTMLInputElement>(panel, stored);
       expect(speaker.value).toBe(old);
@@ -203,7 +206,7 @@ const two = 2;
         },
       },
     });
-    const panel = panelOf(host, "chart");
+    const panel = await panelOf(host, "chart");
     type(field<HTMLSelectElement>(panel, "type"), "line", "change");
     type(field<HTMLInputElement>(panel, "title"), "Done per team");
     const labels = field<HTMLInputElement>(panel, "labels");
@@ -217,7 +220,7 @@ const two = 2;
 
   it("edits, adds, and removes the props of a component it has no schema for", async () => {
     const { markdown, host } = await mount(nested);
-    const panel = panelOf(host, "badge");
+    const panel = await panelOf(host, "badge");
     type(field<HTMLInputElement>(panel, "color"), "warning");
     await vi.waitFor(() => expect(markdown.value).toContain(':badge[New]{color="warning"}'));
 
@@ -231,7 +234,9 @@ const two = 2;
       expect(markdown.value).toContain(':badge[New]{color="warning" :count="3"}'),
     );
 
-    panelOf(host, "badge").querySelector<HTMLButtonElement>("[aria-label='Remove color']")!.click();
+    (await panelOf(host, "badge"))
+      .querySelector<HTMLButtonElement>("[aria-label='Remove color']")!
+      .click();
     await vi.waitFor(() => expect(markdown.value).toContain(':badge[New]{:count="3"}'));
   });
 
@@ -258,7 +263,7 @@ const two = 2;
       },
     );
     expect(editor.isEditable).toBe(true);
-    const panel = panelOf(host, "card");
+    const panel = await panelOf(host, "card");
     expect(field<HTMLInputElement>(panel, "title").value).toBe("hello");
     expect(field<HTMLSelectElement>(panel, "kind").value).toBe("hello");
     expect(field<HTMLInputElement>(panel, "image").value).toBe("media.png");
@@ -280,7 +285,7 @@ const two = 2;
           components: { card: { props: { rows: { type: "json" }, title: {} } } },
         },
       );
-      const panel = panelOf(host, "card");
+      const panel = await panelOf(host, "card");
       const rows = field<HTMLTextAreaElement>(panel, "rows");
       const storedRows = editor.state.doc.firstChild!.attrs.props[":rows"];
       expect(rows.value).toBe("[1,2]");
@@ -311,6 +316,19 @@ const two = 2;
     },
   );
 
+  it("draws a panel's fields once it first opens", async () => {
+    const { host } = await mount(nested, { components: componentInfo() });
+    expect(host.querySelectorAll(".cev-panel")).toHaveLength(5);
+    expect(host.querySelector(".cev-panel *")).toBeNull();
+    const panel = await panelOf(host, "chart");
+    expect(field<HTMLSelectElement>(panel, "type").value).toBe("stacked");
+    expect(host.querySelectorAll(".cev-panel:not(:empty)")).toHaveLength(1);
+    // Closing keeps them, with a field's unsaved draft.
+    panel.dispatchEvent(Object.assign(new Event("beforetoggle"), { newState: "closed" }));
+    await nextTick();
+    expect(panel.childElementCount).toBeGreaterThan(0);
+  });
+
   it("lets a host draw a prop's field", async () => {
     const fields: ComponentField[] = [];
     const { markdown, host } = await mount(nested, {
@@ -324,13 +342,15 @@ const two = 2;
         );
       },
     });
+    expect(fields).toHaveLength(0);
+    const panel = await panelOf(host, "card");
     expect(fields[0]).toMatchObject({
       component: "card",
       name: "icon",
       value: "lucide:star",
       editable: true,
     });
-    panelOf(host, "card").querySelector<HTMLButtonElement>(".pick")!.click();
+    panel.querySelector<HTMLButtonElement>(".pick")!.click();
     await vi.waitFor(() =>
       expect(markdown.value).toContain(':::card{title="One" icon="lucide:rocket"}'),
     );
@@ -345,8 +365,9 @@ const two = 2;
         return undefined;
       },
     });
+    const panel = await panelOf(host, "card");
     const pending = fields[0]!;
-    type(field<HTMLInputElement>(panelOf(host, "card"), "title"), "Renamed");
+    type(field<HTMLInputElement>(panel, "title"), "Renamed");
     await vi.waitFor(() => expect(markdown.value).toContain('title="Renamed"'));
 
     pending.update("lucide:rocket");
@@ -387,7 +408,8 @@ const two = 2;
       app.unmount();
       host.remove();
     });
-    await vi.waitFor(() => expect(host.querySelector(".pick")).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector(".cev-panel")).not.toBeNull());
+    await panelOf(host, "card");
     expect(host.querySelector(`a[href="${url}"]`)).toBeNull();
     host.querySelector<HTMLButtonElement>(".pick")!.click();
     await vi.waitFor(() => expect(markdown.value).toContain('icon="lucide:rocket"'));
@@ -427,8 +449,8 @@ const two = 2;
         app.unmount();
         host.remove();
       });
-      await vi.waitFor(() => expect(host.querySelector(".pick")).not.toBeNull());
-      const panel = panelOf(host, "card");
+      await vi.waitFor(() => expect(host.querySelector(".cev-panel")).not.toBeNull());
+      const panel = await panelOf(host, "card");
       expect(field<HTMLInputElement>(panel, "title").value).toBe("Title");
       expect(field<HTMLInputElement>(panel, "enabled").type).toBe("checkbox");
       type(field<HTMLInputElement>(panel, "title"), "Renamed");

@@ -285,6 +285,36 @@ for (const framework of frameworks) {
       await expect(block).toHaveClass(/\bcev-block\b/);
     });
 
+    test("a panel draws its form when the keyboard opens it, and follows the page while open", async ({
+      page,
+    }) => {
+      const errors = await open(page, framework, `::card{title="Hi"}\nBody\n::\n`);
+      // A browser without anchor positioning has the script place the panel.
+      await page.evaluate(() => {
+        document.body.style.paddingBottom = "3000px";
+        CSS.supports = () => false;
+      });
+      const panel = page.locator(".cev-block .cev-panel");
+      await expect(panel).toBeEmpty();
+      await page.locator(".cev-block .cev-props").focus();
+      await page.keyboard.press("Enter");
+      await expect(panel.getByLabel("Title")).toBeFocused();
+      await expect(panel.getByLabel("Title")).toHaveValue("Hi");
+
+      const top = () => panel.evaluate((element) => element.style.top);
+      const opened = parseFloat(await top());
+      await page.evaluate(() => scrollBy(0, 20));
+      await expect.poll(async () => parseFloat(await top())).toBeCloseTo(opened - 20, 0);
+
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+      const closed = await top();
+      await page.evaluate(() => scrollBy(0, 20));
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      expect(await top()).toBe(closed);
+      expect(errors).toEqual([]);
+    });
+
     test("two edits of different props in one tick both reach the Markdown", async ({ page }) => {
       await open(page, framework, `::card{title="Hi"}\nBody\n::\n`);
       await page.locator(".cev-block .cev-props").click();

@@ -118,6 +118,8 @@ export interface PanelModel<Icon, Content> {
   html: boolean;
   /** Whether the editor takes edits. */
   can: boolean;
+  /** Whether the panel has opened. Until then it stays empty, and `fields`, `raw`, and `add` are left out. */
+  opened: boolean;
   fields: FieldModel<Content>[];
   raw: RawModel[];
   /** `prop=value` for each prop the document has, for the button. */
@@ -176,51 +178,72 @@ function place(panel: HTMLElement, anchor: HTMLElement) {
 
 /**
  * The state and the edits of one component view, whatever draws it. A framework's view calls `model()` with the node
- * each time it draws and renders what comes back, and wires `button` and `panel` to the elements it makes.
+ * each time it draws and renders what comes back, and sets `button` and `panel` to the elements it makes.
  */
 export class PropsPanel<Icon = never, Content = never> {
   readonly id = `cev-${++count}`;
   button: HTMLElement | undefined;
-  panel: HTMLElement | undefined;
+  private element: HTMLElement | undefined;
+  // Most panels never open, so one draws its form the first time it does. It keeps it after, with any unsaved draft.
+  private opened = false;
   // `isEditable` isn't reactive, so the panel reads it each time it opens.
   private editable: boolean;
   private adding = { key: "", value: "" };
   private editing: { field: string; prop: string } | undefined;
   // JSON commits on change, so document transactions must leave even an incomplete draft intact.
   private drafts = new Map<string, string>();
-  private follow = false;
 
   constructor(private host: PanelHost<Icon, Content>) {
     this.editable = host.editor.isEditable;
   }
 
+  get panel() {
+    return this.element;
+  }
+
+  // The panel listens itself, since React 18 has no `onBeforeToggle` and calls `onToggle` only for `details`.
+  set panel(element: HTMLElement | undefined) {
+    this.element = element;
+    element?.addEventListener("beforetoggle", this.beforeToggle);
+    element?.addEventListener("toggle", this.toggle);
+  }
+
   private reposition = () => {
-    if (this.follow && this.panel && this.button && this.panel.matches(":popover-open"))
-      place(this.panel, this.button);
+    // A scroll can come between the panel closing and its `toggle` event.
+    if (this.panel?.matches(":popover-open") && this.button) place(this.panel, this.button);
+  };
+
+  private unfollow = () => {
+    window.removeEventListener("scroll", this.reposition, true);
+    window.removeEventListener("resize", this.reposition);
+  };
+
+  private beforeToggle = ({ newState }: ToggleEvent) => {
+    if (newState !== "open") return;
+    this.editable = this.host.editor.isEditable;
+    this.opened = true;
+    this.host.redraw();
   };
 
   /** The panel's `toggle` event. */
   toggle = () => {
-    if (!this.panel?.matches(":popover-open")) return;
-    this.editable = this.host.editor.isEditable;
-    this.host.redraw();
-    this.reposition();
+    if (!this.panel?.matches(":popover-open")) {
+      this.unfollow();
+      return;
+    }
+    // Where the browser can't anchor the panel, it follows the page while it's open.
+    if (!anchored()) {
+      window.addEventListener("scroll", this.reposition, true);
+      window.addEventListener("resize", this.reposition);
+      this.reposition();
+    }
     this.panel.querySelector<HTMLElement>("input,select,textarea")?.focus();
   };
 
-  /** Adds the view's styles and, where the browser can't anchor the panel, follows the page. Returns the cleanup. */
+  /** Adds the view's styles. Returns the cleanup. */
   mount() {
     addStyles("editor-component-view", componentViewCss);
-    const controller = new AbortController();
-    if (!anchored()) {
-      this.follow = true;
-      window.addEventListener("scroll", this.reposition, {
-        capture: true,
-        signal: controller.signal,
-      });
-      window.addEventListener("resize", this.reposition, { signal: controller.signal });
-    }
-    return () => controller.abort();
+    return this.unfollow;
   }
 
   private setProps(update: (current: Props) => Props | undefined) {
@@ -243,25 +266,27 @@ export class PropsPanel<Icon = never, Content = never> {
     const current: Props = node.attrs.props ?? {};
     const info = this.host.options.components?.[name];
     const schema = info?.props ?? {};
-    const typed = Object.entries(schema).map(([field, spec]) => ({
-      field,
-      prop:
-        this.editing?.field === field
-          ? this.editing.prop
-          : componentPropName(current, field, spec.type ?? "string"),
-      spec,
-    }));
+    const typed = Object.entries(schema).map(([field, spec]) => {
+      const type = spec.type ?? "string";
+      const prop =
+        this.editing?.field === field ? this.editing.prop : componentPropName(current, field, type);
+      return { field, prop, spec, type, value: readComponentProp(current, prop, type) };
+    });
     const rest = Object.keys(current).filter(
       (key) => key !== "$" && !typed.some(({ prop }) => prop === key || `:${prop}` === key),
     );
-    const can = this.editable;
+    const { editable: can, opened } = this;
     const inline = node.isInline;
     // Raw HTML parses to a component with its markup in `$`, which Comark's HTML writer owns.
     const html = current.$ instanceof Object;
 
-    const fields = typed.map(({ field, prop, spec }): FieldModel<Content> => {
-      const type = spec.type ?? "string";
-      const value = readComponentProp(current, prop, type);
+    const drawField = ({
+      field,
+      prop,
+      spec,
+      type,
+      value,
+    }: (typeof typed)[number]): FieldModel<Content> => {
       const fieldId = `${id}-${prop}`;
       const update = (next: unknown) =>
         this.setProps((props) => writeComponentProp(props, prop, next));
@@ -341,9 +366,10 @@ export class PropsPanel<Icon = never, Content = never> {
           if (this.editing) this.set(() => (this.editing = undefined));
         },
       };
-    });
+    };
+    const fields = opened ? typed.map(drawField) : [];
 
-    const raw = rest.map((key): RawModel => ({
+    const raw = (opened ? rest : []).map((key): RawModel => ({
       key,
       id: `${id}-raw-${key}`,
       text: shown(current[key]),
@@ -355,31 +381,31 @@ export class PropsPanel<Icon = never, Content = never> {
         : undefined,
     }));
 
-    const add: AddModel | undefined = can
-      ? {
-          key: this.adding.key,
-          value: this.adding.value,
-          setKey: (event) => this.set(() => (this.adding.key = valueOf(event))),
-          setValue: (event) => this.set(() => (this.adding.value = valueOf(event))),
-          submit: (event) => {
-            event.preventDefault();
-            const key = this.adding.key.trim();
-            if (!/^:?[\w-]+$/.test(key) || key.replace(/^:/, "") === "$") return;
-            const value = this.adding.value;
-            this.setProps((props) => {
-              const without = writeComponentProp(props, key.replace(/^:/, ""), undefined) ?? {};
-              return { ...without, [key]: value };
-            });
-            this.set(() => (this.adding = { key: "", value: "" }));
-          },
-        }
-      : undefined;
+    const add: AddModel | undefined =
+      can && opened
+        ? {
+            key: this.adding.key,
+            value: this.adding.value,
+            setKey: (event) => this.set(() => (this.adding.key = valueOf(event))),
+            setValue: (event) => this.set(() => (this.adding.value = valueOf(event))),
+            submit: (event) => {
+              event.preventDefault();
+              const key = this.adding.key.trim();
+              if (!/^:?[\w-]+$/.test(key) || key.replace(/^:/, "") === "$") return;
+              const value = this.adding.value;
+              this.setProps((props) => {
+                const without = writeComponentProp(props, key.replace(/^:/, ""), undefined) ?? {};
+                return { ...without, [key]: value };
+              });
+              this.set(() => (this.adding = { key: "", value: "" }));
+            },
+          }
+        : undefined;
 
     const summary = [
-      ...typed.flatMap(({ prop, spec }) => {
-        const value = readComponentProp(current, prop, spec.type ?? "string");
-        return value === undefined ? [] : [`${prop}=${shown(value)}`];
-      }),
+      ...typed.flatMap(({ prop, value }) =>
+        value === undefined ? [] : [`${prop}=${shown(value)}`],
+      ),
       ...rest.map((key) => `${key}=${shown(current[key])}`),
     ].join(" ");
 
@@ -392,10 +418,11 @@ export class PropsPanel<Icon = never, Content = never> {
       inline,
       html,
       can,
+      opened,
       fields,
       raw,
       summary,
-      empty: !fields.length && !raw.length && !can,
+      empty: !typed.length && !rest.length && !can,
       add,
     };
   }

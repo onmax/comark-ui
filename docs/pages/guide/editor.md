@@ -154,7 +154,7 @@ It's plain data, so a server can build it too, such as for ViteHub's `documents(
 
 ### Draw your own fields
 
-Use the `field` option to draw a prop's field, such as a media picker. It gets the `component` and prop `name`, the prop's entry in `prop`, its `value`, `editable`, the `id` its label points at, and `update(value)`, which sets the prop. `update(undefined)` removes it. Return `undefined` to keep the panel's own field.
+Use the `field` option to draw a prop's field, such as a media picker. It gets the `component` and prop `name`, the prop's entry in `prop`, its `value`, `editable`, the `id` its label points at, and `update(value)`, which sets the prop. `update(undefined)` removes it. Return `undefined` to keep the panel's own field. The panel draws its fields the first time it opens, so `field` isn't called before that.
 
 ```ts
 import { h } from "vue";
