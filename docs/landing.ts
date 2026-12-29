@@ -1,5 +1,5 @@
-// The landing's data, written before Nuxt starts: the package list it shows without a script and the repository's
-// stars, in .generated/landing.json, and a card for every example on the canvas, drawn by the plugins' HTML renderers,
+// The landing's data, written before Nuxt starts: the package list it shows without a script in .generated/landing.json,
+// and a card for every example on the canvas, drawn by the plugins' HTML renderers,
 // in public/canvas-cards.json. The cards are nearly half the landing's bytes and draw nothing until the canvas does,
 // so they're a file it fetches.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -311,18 +311,6 @@ const cards: Demo[] = examples
     };
   });
 
-// The repository's stars, read once per build. Offline or rate-limited, the button just says GitHub. The field stays in
-// landing.json as null then, so the type LandingHero.vue reads from it keeps `stars`.
-const stars = await fetch("https://api.github.com/repos/onmax/comark-ui", {
-  headers: { accept: "application/vnd.github+json" },
-  signal: AbortSignal.timeout(5000),
-})
-  .then((response) =>
-    response.ok ? (response.json() as Promise<{ stargazers_count?: number }>) : undefined,
-  )
-  .then((repo) => repo?.stargazers_count)
-  .catch(() => undefined);
-
 // A card can wait on the network for its images, so eight render at a time. Their styles join the file in the cards' order.
 const dealt = deal([...cards, ...extra]);
 const demos: string[] = [];
@@ -334,7 +322,7 @@ for (let start = 0; start < dealt.length; start += 8) {
 mkdirSync(new URL(".generated/", docs), { recursive: true });
 writeFileSync(
   new URL(".generated/landing.json", docs),
-  `${JSON.stringify({ packages, stars: stars ?? null }, null, 2)}\n`,
+  `${JSON.stringify({ packages }, null, 2)}\n`,
 );
 writeFileSync(
   new URL("canvas-cards.json", publicDir),

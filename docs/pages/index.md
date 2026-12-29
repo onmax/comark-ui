@@ -1,6 +1,6 @@
 ---
 title: Comark UI
-description: "Comark UI is a free, open source plugin library for Comark: 40+ blocks for docs, reviews, and agent reports, from tabs and charts to annotated screenshots, written in Markdown. Install them all with one package, or each on its own."
+description: "Write tabs, charts and annotated screenshots in Markdown. Comark UI gives you 40+ free, open source blocks for docs, reviews and agent reports. Install them together or pick the ones you need."
 layout: home
 seo:
   title: Comark UI · The Component Library for Markdown
@@ -10,7 +10,7 @@ seo:
 ::landing-hero{install="pnpm add comark @comark/html comark-ui"}
 # The Component Library for Markdown
 
-Comark UI is a free, open source plugin library for Comark: 40+ blocks for docs, reviews, and agent reports, from tabs and charts to annotated screenshots, written in Markdown. Install them all with one package, or each on its own.
+Write tabs, charts and annotated screenshots in Markdown. Comark UI gives you 40+ free, open source blocks for docs, reviews and agent reports. Install them together or pick the ones you need.
 ::
 
 ::packages
