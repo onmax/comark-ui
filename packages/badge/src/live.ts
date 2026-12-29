@@ -1,3 +1,4 @@
+import { keep } from "../../../shared/cache.ts";
 import { unlessHung } from "../../../shared/timeouts.ts";
 import type { BadgeSpec } from "./svg.ts";
 
@@ -83,6 +84,33 @@ async function download(
   return record(JSON.parse(new TextDecoder().decode(bytes)));
 }
 
+// A default branch rarely changes, so the badges of a repository share it for an hour, not for a badge's minute.
+const REPOSITORY_TTL = 3_600_000;
+const defaultBranches = new WeakMap<typeof fetch, Map<string, Promise<string>>>();
+
+/** A public repository's default branch, asked once per repository, token, and `request`. A failure isn't kept. */
+function defaultBranch(
+  repository: string,
+  request: typeof fetch,
+  token: string | undefined,
+  now: number,
+) {
+  let cache = defaultBranches.get(request);
+  if (!cache) defaultBranches.set(request, (cache = new Map()));
+  const key = JSON.stringify([repository.toLowerCase(), token, Math.floor(now / REPOSITORY_TTL)]);
+  let found = cache.get(key);
+  if (!found) {
+    found = json(`https://api.github.com/repos/${repository}`, request, token).then((data) => {
+      if (token && data.private !== false) throw new Error("Workflow repository is not public");
+      if (typeof data.default_branch !== "string" || !data.default_branch)
+        throw new Error("Missing default branch");
+      return data.default_branch;
+    });
+    keep(cache, key, found);
+  }
+  return found;
+}
+
 async function latestOnDefaultBranch(
   runsUrl: string,
   branch: string,
@@ -90,10 +118,13 @@ async function latestOnDefaultBranch(
   request: typeof fetch,
   token?: string,
 ) {
-  const pageSize = 5;
+  let pageSize = 5;
+  let page = 1;
+  let completed = false;
   let hasUpstreamRun = false;
-  for (let page = 1; page <= 5; page++) {
+  for (let requests = 0; requests < 5; requests++) {
     const query = new URLSearchParams({ branch, per_page: String(pageSize), page: String(page) });
+    if (completed) query.set("status", "completed");
     const data = await json(`${runsUrl}?${query}`, request, token, pageSize * maxJsonBytes);
     if (!Array.isArray(data.workflow_runs)) throw new Error("Missing workflow runs");
     for (const entry of data.workflow_runs) {
@@ -112,6 +143,17 @@ async function latestOnDefaultBranch(
       if (hasUpstreamRun) throw new Error("No completed run on the default branch");
       return undefined;
     }
+    // Fork runs alone cannot rule out an active first upstream run on a later page.
+    // Only skip active runs once we know the workflow ran on the default branch.
+    if (
+      !completed &&
+      hasUpstreamRun &&
+      data.workflow_runs.every((entry: unknown) => record(entry).status !== "completed")
+    ) {
+      completed = true;
+      pageSize = 10;
+      page = 1;
+    } else page++;
   }
   throw new Error("Default branch workflow search limit reached");
 }
@@ -121,6 +163,7 @@ export async function resolveLive(
   request: typeof fetch = globalThis.fetch,
   /** A GitHub token, sent only to GitHub, so workflow badges get its rate limit instead of the IP's. */
   token?: string,
+  now = Date.now(),
 ): Promise<LiveResult> {
   try {
     let value: string;
@@ -151,8 +194,7 @@ export async function resolveLive(
       value = `${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(data.downloads)}/${spec.period === "month" ? "mo" : spec.period === "week" ? "wk" : "day"}`;
     } else {
       // The latest finished run, like GitHub's own badge, so a README doesn't read "pending" after every push.
-      const repositoryUrl = `https://api.github.com/repos/${spec.repository}`;
-      const runsUrl = `${repositoryUrl}/actions/workflows/${encodeURIComponent(spec.workflow)}/runs`;
+      const runsUrl = `https://api.github.com/repos/${spec.repository}/actions/workflows/${encodeURIComponent(spec.workflow)}/runs`;
       const latest = async (branch?: string) => {
         const query = new URLSearchParams({ per_page: "1", status: "completed" });
         if (branch) query.set("branch", branch);
@@ -164,15 +206,10 @@ export async function resolveLive(
       else {
         // Also like GitHub's badge: the default branch first, then any branch for a workflow that never runs there.
         // Across branches, a release workflow that also runs on closed pull requests reads "skipped" after every merge.
-        const repository = await json(repositoryUrl, request, token);
-        if (token && repository.private !== false)
-          throw new Error("Workflow repository is not public");
-        if (typeof repository.default_branch !== "string" || !repository.default_branch)
-          throw new Error("Missing default branch");
         run =
           (await latestOnDefaultBranch(
             runsUrl,
-            repository.default_branch,
+            await defaultBranch(spec.repository, request, token, now),
             spec.repository,
             request,
             token,

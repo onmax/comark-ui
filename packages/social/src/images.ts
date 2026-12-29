@@ -1,6 +1,6 @@
 import { keep } from "../../../shared/cache.ts";
 import { unlessHung } from "../../../shared/timeouts.ts";
-import { request, type SocialRequest } from "./request.ts";
+import { perTransport, request, type SocialRequest } from "./request.ts";
 
 /** A picture inlined as a data URI, or why it wasn't: an SVG, past the size cap, or a failed download. */
 export type Inlined = { src: string } | { svg: true } | { large: true } | { error: string };
@@ -44,24 +44,27 @@ async function download(url: URL, limit: number, transport?: SocialRequest): Pro
 }
 
 // Per process, so every document that shows a post downloads its pictures once. A failed download isn't kept.
-const cache = new Map<string, Promise<Inlined>>();
+const caches = perTransport<Inlined>();
 
 /** Downloads a picture and inlines it, unless it's larger than `limit` bytes. Never throws. */
 export function inline(url: URL, limit: number, transport?: SocialRequest): Promise<Inlined> {
   const key = `${limit} ${url}`;
-  let found = transport ? undefined : cache.get(key);
+  const cache = caches(transport);
+  let found = cache.get(key);
   if (!found) {
     const run = () => download(url, limit, transport);
-    found = (transport ? run() : unlessHung(url.href, run)).then(
+    const started = (transport ? run() : unlessHung(url.href, run)).then(
       (src): Inlined => ({ src }),
       (error: unknown): Inlined => {
         if (error instanceof Svg) return { svg: true };
         if (error instanceof TooLarge) return { large: true };
-        if (!transport) cache.delete(key);
+        // Past the cache's limit, a newer download may have taken its place.
+        if (cache.get(key) === started) cache.delete(key);
         return { error: error instanceof Error ? error.message : String(error) };
       },
     );
-    if (!transport) keep(cache, key, found);
+    keep(cache, key, started);
+    found = started;
   }
   return found;
 }

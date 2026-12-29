@@ -1,7 +1,7 @@
 import { PLATFORM, platformOf, type Count, type Platform } from "./platforms.ts";
 import { keep } from "../../../shared/cache.ts";
 import { unlessHung } from "../../../shared/timeouts.ts";
-import { request, type SocialRequest } from "./request.ts";
+import { perTransport, request, type SocialRequest } from "./request.ts";
 
 /** A picture or a video's still in a post, at its address on the platform. */
 export interface FetchedMedia {
@@ -44,6 +44,28 @@ export class FetchPostError extends Error {
 
 const HEADERS = { accept: "application/json", "user-agent": "comark-social" };
 
+// Far above any post, which is a few kilobytes, so a host can't fill the memory of the server that parses.
+const MAX_JSON = 1_000_000;
+
+/** Reads a body as JSON, or gives `undefined` and drops the connection once it's past `MAX_JSON`. */
+async function readJson(response: Response): Promise<{ value: unknown } | undefined> {
+  const decoder = new TextDecoder();
+  const reader = response.body?.getReader();
+  let text = "";
+  let size = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_JSON) {
+      await reader.cancel().catch(() => {});
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return { value: JSON.parse(text + decoder.decode()) };
+}
+
 function json(url: string, options: FetchPostOptions): Promise<unknown> {
   const run = () => download(url, options);
   // The host's own transport or deadline says nothing about how the platform answers everyone else.
@@ -71,11 +93,14 @@ async function download(url: string, options: FetchPostOptions): Promise<unknown
       throw new FetchPostError("the post doesn't exist or isn't public");
     throw new FetchPostError(`${new URL(url).host} answered HTTP ${response.status}`);
   }
+  let body: { value: unknown } | undefined;
   try {
-    return await response.json();
+    body = await readJson(response);
   } catch (error) {
     throw new FetchPostError(`${new URL(url).host} didn't answer with JSON`, { cause: error });
   }
+  if (!body) throw new FetchPostError(`${new URL(url).host} answered with more than 1 MB`);
+  return body.value;
 }
 
 type Json = Record<string, unknown>;
@@ -264,20 +289,38 @@ function bskyPost(post: Json): FetchedPost {
   };
 }
 
+// A handle can move to another account, so what it points at is asked again each hour.
+const HANDLE_TTL = 3_600_000;
+const handles = perTransport<string>();
+
+async function resolveHandle(handle: string, options: FetchPostOptions) {
+  const found = record(
+    await json(
+      `${BSKY}/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`,
+      options,
+    ),
+  );
+  const did = string(found.did);
+  if (!did) throw new FetchPostError(`Bluesky doesn't know the handle ${handle}`);
+  return did;
+}
+
+function handleDid(handle: string, options: FetchPostOptions) {
+  if (options.signal) return resolveHandle(handle, options);
+  const cache = handles(options.request);
+  const key = `${handle.toLowerCase()} ${Math.floor(Date.now() / HANDLE_TTL)}`;
+  let found = cache.get(key);
+  if (!found) {
+    found = resolveHandle(handle, options);
+    keep(cache, key, found);
+  }
+  return found;
+}
+
 async function bskyUri(url: URL, options: FetchPostOptions) {
   const [, actor, rkey] = /^\/profile\/([^/]+)\/post\/([^/]+)/.exec(url.pathname) ?? [];
   if (!actor || !rkey) throw new FetchPostError("the address isn't `/profile/<handle>/post/<id>`");
-  let did = actor;
-  if (!actor.startsWith("did:")) {
-    const found = record(
-      await json(
-        `${BSKY}/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(actor)}`,
-        options,
-      ),
-    );
-    did = string(found.did) ?? "";
-    if (!did) throw new FetchPostError(`Bluesky doesn't know the handle ${actor}`);
-  }
+  const did = actor.startsWith("did:") ? actor : await handleDid(actor, options);
   return `at://${did}/app.bsky.feed.post/${rkey}`;
 }
 
@@ -379,12 +422,13 @@ const FETCHERS: Partial<
   Record<Platform, (url: URL, options: FetchPostOptions) => Promise<FetchedPost>>
 > = { x: fetchX, bluesky: fetchBluesky, mastodon: fetchMastodon };
 
-const cache = new Map<string, Promise<FetchedPost>>();
+const posts = perTransport<FetchedPost>();
 
 /**
  * Fetches a public post from X (through api.fxtwitter.com), Bluesky (public.api.bsky.app), or a Mastodon server, by its
- * address. A Mastodon server outside the default allowlist requires a host-provided `request`. Default requests are
- * cached per process. A host that times out is not asked again for 30 seconds. Failures and requests with a caller-supplied signal are never cached.
+ * address. A Mastodon server outside the default allowlist requires a host-provided `request`. Posts are cached per
+ * process, apart for each `request` function. Without one, a host that times out is not asked again for 30 seconds.
+ * Failures and requests with a caller-supplied signal are never cached.
  */
 export function fetchPost(address: string, options: FetchPostOptions = {}): Promise<FetchedPost> {
   let url: URL;
@@ -403,7 +447,8 @@ export function fetchPost(address: string, options: FetchPostOptions = {}): Prom
           : `${PLATFORM[platform].name} has no public API`,
       ),
     );
-  if (options.request || options.signal) return fetcher(url, options);
+  if (options.signal) return fetcher(url, options);
+  const cache = posts(options.request);
   const key = url.href;
   let found = cache.get(key);
   if (!found) {

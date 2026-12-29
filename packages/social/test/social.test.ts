@@ -576,6 +576,132 @@ describe("fetch", () => {
     expect(transport.mock.calls.map(([url]) => url.href)).toEqual([api, other]);
   });
 
+  it("asks a transport once for posts, pictures, and handles that repeat, and shares none with another", async () => {
+    const status = (id: number) => ({
+      id: String(id),
+      url: `https://mastodon.example/@ada/${id}`,
+      content: `<p>Toot ${id}</p>`,
+      account: { acct: "ada", display_name: "Ada", avatar: "https://mastodon.example/shared.png" },
+    });
+    const transport = (bytes: Uint8Array<ArrayBuffer>) =>
+      vi.fn(async (url: URL, _init: RequestInit) => {
+        const id = /statuses\/(\d+)$/.exec(url.pathname)?.[1];
+        if (id) return json(status(Number(id)));
+        if (url.pathname.endsWith("resolveHandle")) return json({ did: "did:plc:repeat" });
+        if (url.pathname.endsWith("getPosts"))
+          return json({ posts: [{ author: { handle: "ada.test" }, record: { text: "Sky" } }] });
+        return image(bytes)();
+      });
+    const markdown = [
+      ...Array.from({ length: 6 }, (_, at) => `https://mastodon.example/@ada/${901 + (at % 2)}`),
+      ...Array.from({ length: 3 }, (_, at) => `https://bsky.app/profile/ada.test/post/r${at}`),
+    ]
+      .map((url) => `::post{url="${url}"}\n::`)
+      .join("\n\n");
+    const one = transport(PNG);
+    const first = await render(markdown, { fetch: true, request: one });
+    await render(markdown, { fetch: true, request: one });
+    expect(first.meta.issues ?? []).toEqual([]);
+    expect(first.html.match(/Toot 90/g)).toHaveLength(6);
+    // Two posts and their one avatar, then one handle and three posts.
+    expect(one).toHaveBeenCalledTimes(7);
+
+    const two = transport(new Uint8Array([1, 2, 3]));
+    const other = await render(markdown, { fetch: true, request: two });
+    expect(two).toHaveBeenCalledTimes(7);
+    expect(other.html).toContain("data:image/png;base64,AQID");
+    expect(other.html).not.toContain("data:image/png;base64,iVBORw0KGgo=");
+    // The default transport can't reach the server, and what the others fetched doesn't change that.
+    await expect(fetchPost("https://mastodon.example/@ada/901")).rejects.toThrow(
+      "require a host-provided request transport",
+    );
+  });
+
+  it("asks a transport again after a failure, and always with a signal of the caller's", async () => {
+    const url = "https://x.com/ada/status/941";
+    const request = vi
+      .fn(async () => json({ tweet: { url, text: "Hi", author: { name: "Ada" } } }))
+      .mockRejectedValueOnce(new Error("dropped"));
+    await expect(fetchPost(url, { request })).rejects.toThrow("dropped");
+    expect((await fetchPost(url, { request })).text).toBe("Hi");
+    await fetchPost(url, { request });
+    expect(request).toHaveBeenCalledTimes(2);
+    await fetchPost(url, { request, signal: new AbortController().signal });
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks what a Bluesky handle points at again after an hour", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
+    const request = vi.fn(async (url: URL) =>
+      json(url.pathname.endsWith("resolveHandle") ? { did: "did:plc:moved" } : { posts: [{}] }),
+    );
+    const lookups = () =>
+      request.mock.calls.filter(([url]) => url.pathname.endsWith("resolveHandle")).length;
+    await fetchPost("https://bsky.app/profile/Moved.test/post/a", { request });
+    await fetchPost("https://bsky.app/profile/moved.test/post/b", { request });
+    expect(lookups()).toBe(1);
+    vi.advanceTimersByTime(3_600_000);
+    await fetchPost("https://bsky.app/profile/moved.test/post/c", { request });
+    expect(lookups()).toBe(2);
+  });
+
+  it("stops reading a post's answer past 1 MB", async () => {
+    const cancel = vi.fn();
+    let sent = 0;
+    answers.set(
+      "https://api.fxtwitter.com/i/status/942",
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              sent += 100_000;
+              controller.enqueue(new Uint8Array(100_000).fill(32));
+            },
+            cancel,
+          }),
+        ),
+    );
+    await expect(fetchPost("https://x.com/ada/status/942")).rejects.toThrow(
+      "api.fxtwitter.com answered with more than 1 MB",
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(sent).toBeLessThan(1_500_000);
+  });
+
+  it("downloads a quote's pictures beside its post's, with the post's issues first", async () => {
+    const started: string[] = [];
+    let release = () => {};
+    const both = new Promise<void>((resolve) => (release = resolve));
+    const request = async (url: URL) => {
+      if (url.pathname.includes("/status/"))
+        return json({
+          tweet: {
+            text: "Hi",
+            author: { name: "Ada", avatar_url: "https://pbs.twimg.com/slow-parent.png" },
+            quote: {
+              text: "Quoted",
+              author: { name: "Grace", avatar_url: "https://pbs.twimg.com/fast-quote.png" },
+            },
+          },
+        });
+      started.push(url.pathname);
+      if (started.length === 2) release();
+      await both;
+      // The quote's fails first, and is still reported second.
+      if (url.pathname === "/slow-parent.png") await new Promise((done) => setTimeout(done, 5));
+      return new Response("", { status: 500 });
+    };
+    const { meta } = await render('::post{url="https://x.com/ada/status/943"}\n::', {
+      fetch: true,
+      request,
+    });
+    expect(started).toEqual(["/slow-parent.png", "/fast-quote.png"]);
+    expect(meta.issues).toEqual([
+      expect.stringContaining("slow-parent.png"),
+      expect.stringContaining("fast-quote.png"),
+    ]);
+  });
+
   it("reports a malformed written avatar without rejecting the parse", async () => {
     const { html, meta } = await render(
       '::post{url="https://x.com/ada/status/407" author="Ada" avatar="https://"}\n::',

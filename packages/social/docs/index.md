@@ -273,7 +273,7 @@ What you write wins over what's fetched, so you can correct a count or shorten t
 
 By default, server-side fetching is limited to the HTTPS origins `api.fxtwitter.com` and `public.api.bsky.app` for posts, and `pbs.twimg.com` and `cdn.bsky.app` for images. The same restrictions apply on redirects. Disallowed requests report an issue; a picture that cannot be inlined may still load in the reader's browser. Leave `fetch` off if parsing must make no requests.
 
-To fetch federated Mastodon posts or images from other origins, supply a trusted `request(url, init)` transport to `social()` or `fetchPost()`. It replaces the default allowlist and handles every API and image request, including each redirect hop. Honor `init.redirect: "manual"` and the abort signal; enforce your egress rules at connection time, using a trusted proxy or a transport that validates and pins the actual destination IP. A URL or DNS precheck alone does not prevent DNS rebinding. Do not use an unrestricted transport with untrusted Markdown or provider responses. Requests through a custom transport are not shared in the default cache.
+To fetch federated Mastodon posts or images from other origins, supply a trusted `request(url, init)` transport to `social()` or `fetchPost()`. It replaces the default allowlist and handles every API and image request, including each redirect hop. Honor `init.redirect: "manual"` and the abort signal; enforce your egress rules at connection time, using a trusted proxy or a transport that validates and pins the actual destination IP. A URL or DNS precheck alone does not prevent DNS rebinding. Do not use an unrestricted transport with untrusted Markdown or provider responses. What a transport fetches is cached for that function alone, never shared with the default or with another transport, so create it once and pass the same function to every parse. To fetch everything again, pass a new function.
 
 ### Fetch a thread
 
@@ -388,7 +388,7 @@ const markdown = await threadMarkdown(posts);
 
 | Function | Description |
 | --- | --- |
-| `fetchPost(url, { signal, request })` | Returns a post's `platform`, `url`, `author`, `handle`, `avatar`, `time`, `text`, `counts`, `media`, and `quote` from X, Bluesky, or Mastodon. Default requests without a caller-supplied signal are cached per process. It throws a `FetchPostError` for another platform or a failed request. |
+| `fetchPost(url, { signal, request })` | Returns a post's `platform`, `url`, `author`, `handle`, `avatar`, `time`, `text`, `counts`, `media`, and `quote` from X, Bluesky, or Mastodon. Posts fetched without a caller-supplied signal are cached per process, apart for each `request` function. It throws a `FetchPostError` for another platform or a failed request. |
 | `postMarkdown(post, { src, colons })` | Returns a promise of the `::post` Markdown for what `fetchPost()` returns, or the same shape written by hand: `platform`, `url`, `author`, `handle`, `avatar`, `time`, `text`, `counts`, `media` (`src`, `alt`, `width`, `height`, `video`), and `quote`. `src(url, { kind, index, post })` picks the address written for each avatar and picture. It writes up to four pictures, as the card shows. |
 | `threadMarkdown(posts, { src, colons, focal })` | Returns a promise of the `::thread` Markdown for its posts, root first, each written as `postMarkdown()` writes it one colon deeper. `focal: false` writes `focal="false"`. |
 | `textMarkdown(text)` | Returns plain text as Markdown Comark reads back as the same text, with its links shown as a post shows them. |
