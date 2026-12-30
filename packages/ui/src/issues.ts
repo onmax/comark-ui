@@ -1,6 +1,8 @@
 import { escapeHtml } from "comark/utils";
 import { theme } from "comark-zoom/theme";
-import { rawText } from "../../../shared/text.ts";
+import { issuesOf } from "./issues-of.ts";
+
+export { issuesOf } from "./issues-of.ts";
 
 /** What a host may say in the box. Each is plain text, or a function of how many problems the document has. */
 export type IssuesOptions = {
@@ -32,12 +34,6 @@ export const issuesCss = `@layer comark{${[
   ".cis-list>li::marker{color:var(--_comark-muted)}",
   ".cis code{padding:.125rem .25rem;border-radius:.25rem;background:color-mix(in oklab,var(--_comark-foreground) 7%,transparent);font:.8125rem ui-monospace,SFMono-Regular,Menlo,monospace}",
 ].join("")}}`;
-
-/** The problems the plugins wrote to `meta.issues`, each a sentence. Anything there that isn't text is skipped. */
-export function issuesOf(meta: { issues?: unknown } | undefined): string[] {
-  const issues = meta?.issues;
-  return Array.isArray(issues) ? issues.flatMap((issue) => rawText(issue) || []) : [];
-}
 
 // Lucide's triangle-alert and chevron-down (ISC).
 const ICON =
