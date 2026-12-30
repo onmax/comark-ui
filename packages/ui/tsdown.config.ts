@@ -97,6 +97,7 @@ export default definePackage({
     "src/info.ts",
     // `comark-ui/vue` re-exports it. In a file of its own, an app that imports only it leaves out the blocks beside it.
     "src/issues-vue.ts",
+    "src/issues-of.ts",
     "src/nuxt-ui.ts",
     "src/pele.ts",
     "src/pele-browser.ts",

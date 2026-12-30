@@ -30,6 +30,15 @@ describe("comark-ui/html/plugins", () => {
 
 // The built entries, as an app imports them.
 describe("named imports", () => {
+  it.each(["comark-ui/vue", "comark-ui/html"])(
+    "leaves out the box theme when only issuesOf is imported from %s",
+    async (entry) => {
+      const ids = await modules("virtual:entry", `export { issuesOf } from "${entry}";`);
+      expect(ids.length).toBeGreaterThan(0);
+      expect(ids.filter((id) => /\/packages\/(?!ui\/)/.test(id))).toEqual([]);
+    },
+  );
+
   it.each([
     ["ComarkHtml", "comark-ui/vue"],
     ["ComarkIssues", "comark-ui/vue"],
