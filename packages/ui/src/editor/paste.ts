@@ -83,6 +83,7 @@ export const MarkdownPaste = Extension.create<
             if (!change && !(pending.size && tr.docChanged)) return pending;
             const next = new Map<object, SelectionBookmark>();
             for (const [id, place] of pending) {
+              const mapped = place.map(tr.mapping);
               // A replacement can leave the bookmark around the newly typed text.
               // AllSelection always expands to include every edit.
               const selected = place.resolve(tr.before);
@@ -90,11 +91,12 @@ export const MarkdownPaste = Extension.create<
                 if (!tr.before.content.eq(tr.doc.content)) continue;
               } else if (
                 !selected.empty &&
-                tr.mapping.mapResult(selected.from, 1).deleted &&
-                tr.mapping.mapResult(selected.to, -1).deleted
+                ((tr.mapping.mapResult(selected.from, 1).deleted &&
+                  tr.mapping.mapResult(selected.to, -1).deleted) ||
+                  !selected.content().eq(mapped.resolve(tr.doc).content()))
               )
                 continue;
-              next.set(id, place.map(tr.mapping));
+              next.set(id, mapped);
             }
             if (change?.add) next.set(...change.add);
             if (change?.remove) next.delete(change.remove);
@@ -104,6 +106,7 @@ export const MarkdownPaste = Extension.create<
         props: {
           handleDOMEvents: {
             keydown: (_view, event) => void (shift = event.shiftKey),
+            blur: () => void (shift = false),
             keyup: (_view, event) => void (shift = event.shiftKey),
           },
           handlePaste(view, event, pasted) {

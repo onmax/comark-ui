@@ -164,6 +164,10 @@ it("keeps the source in a code block and when pasted without formatting", async 
   plain.commands.selectAll();
   paste(plain, "**bold**");
   expect(plain.getText()).toBe("**bold**");
+  plain.view.dom.dispatchEvent(new Event("blur"));
+  plain.commands.selectAll();
+  paste(plain, "## Plan");
+  await vi.waitFor(() => expect(plain.state.doc.firstChild?.type.name).toBe("heading"));
 });
 
 it("keeps the original source when conversion would lose a comment", async () => {
@@ -293,7 +297,7 @@ it.each(["**today**", "Plain text"])(
   },
 );
 
-it.each(["all", "text"])("cancels a delayed paste after replacing a %s selection", async (kind) => {
+it.each(["all", "text", "interior"])("cancels a delayed paste after an edit (%s)", async (kind) => {
   const gate = Promise.withResolvers<void>();
   const delay = defineComarkPlugin(() => ({
     name: "delay",
@@ -305,8 +309,8 @@ it.each(["all", "text"])("cancels a delayed paste after replacing a %s selection
   if (kind === "all") editor.commands.selectAll();
   else editor.commands.setTextSelection({ from: 1, to: 4 });
   paste(editor, "# Plan");
-  editor.view.dispatch(editor.state.tr.insertText("New"));
+  editor.view.dispatch(editor.state.tr.insertText("New", kind === "interior" ? 2 : undefined));
   gate.resolve();
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(editor.getText()).toBe("New");
+  expect(editor.getText()).toBe(kind === "interior" ? "ONewld" : "New");
 });
