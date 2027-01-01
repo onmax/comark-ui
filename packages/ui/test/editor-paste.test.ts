@@ -293,7 +293,7 @@ it.each(["**today**", "Plain text"])(
   },
 );
 
-it("cancels a delayed select-all paste after replacement typing", async () => {
+it.each(["all", "text"])("cancels a delayed paste after replacing a %s selection", async (kind) => {
   const gate = Promise.withResolvers<void>();
   const delay = defineComarkPlugin(() => ({
     name: "delay",
@@ -302,7 +302,8 @@ it("cancels a delayed select-all paste after replacement typing", async () => {
     },
   }));
   const editor = await open("Old", { plugins: [delay()] });
-  editor.commands.selectAll();
+  if (kind === "all") editor.commands.selectAll();
+  else editor.commands.setTextSelection({ from: 1, to: 4 });
   paste(editor, "# Plan");
   editor.view.dispatch(editor.state.tr.insertText("New"));
   gate.resolve();

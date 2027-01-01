@@ -83,10 +83,15 @@ export const MarkdownPaste = Extension.create<
             if (!change && !(pending.size && tr.docChanged)) return pending;
             const next = new Map<object, SelectionBookmark>();
             for (const [id, place] of pending) {
-              // An AllSelection bookmark always selects the new document too, including replacement typing.
-              if (
-                !tr.before.content.eq(tr.doc.content) &&
-                place.resolve(tr.before) instanceof AllSelection
+              // A replacement can leave the bookmark around the newly typed text.
+              // AllSelection always expands to include every edit.
+              const selected = place.resolve(tr.before);
+              if (selected instanceof AllSelection) {
+                if (!tr.before.content.eq(tr.doc.content)) continue;
+              } else if (
+                !selected.empty &&
+                tr.mapping.mapResult(selected.from, 1).deleted &&
+                tr.mapping.mapResult(selected.to, -1).deleted
               )
                 continue;
               next.set(id, place.map(tr.mapping));
