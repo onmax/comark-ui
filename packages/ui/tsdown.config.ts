@@ -1,12 +1,22 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { parseMarkdown } from "comark";
 import { styleMarker } from "../../shared/styles.ts";
 import { definePackage } from "../../tsdown.shared.ts";
 import { mermaidCss } from "./src/client.ts";
 import { issuesCss } from "./src/issues.ts";
 import type { Skill } from "./src/skills.ts";
-import { typesetStylesheet } from "./src/typeset-css.ts";
+import {
+  FOLD_WIDTHS,
+  GRID_COLUMNS,
+  STACK_COLUMNS,
+  STACK_ROWS,
+  TABLE_WIDTHS,
+  typesetCss,
+  typesetStylesheet,
+  WEIGHTS,
+} from "./src/typeset-css.ts";
 
 const root = new URL("../../skills/", import.meta.url);
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -122,6 +132,27 @@ export default definePackage({
     { from: "../../skills", to: "dist" },
   ],
   plugins: [
+    {
+      // `typesetCss` is built from comments, whitespace, `theme()`, and `shikiDark`; ship the finished string instead
+      // of running the builder in every browser page.
+      name: "precompiled-typeset-css",
+      load(id) {
+        if (id !== resolve("src/typeset-css.ts")) return;
+        return {
+          code: [
+            `export const TABLE_WIDTHS = ${JSON.stringify(TABLE_WIDTHS)};`,
+            `export const FOLD_WIDTHS = ${JSON.stringify(FOLD_WIDTHS)};`,
+            `export const GRID_COLUMNS = ${GRID_COLUMNS};`,
+            `export const WEIGHTS = ${WEIGHTS};`,
+            `export const STACK_COLUMNS = ${STACK_COLUMNS};`,
+            `export const STACK_ROWS = ${STACK_ROWS};`,
+            `export const typesetCss: string = ${JSON.stringify(typesetCss)};`,
+            `export const typesetStylesheet = (selector = ".comark-typeset"): string => typesetCss.replace("@scope{", \`@scope (\${selector}){\`);`,
+          ].join("\n"),
+          moduleType: "ts",
+        };
+      },
+    },
     {
       // `comark-ui/typeset.css`, for an app that styles its own Comark content, such as an editor, with the same rules.
       name: "typeset-css",
