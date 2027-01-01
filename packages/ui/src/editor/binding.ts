@@ -123,7 +123,7 @@ export function bindEditor<Icon, Instance extends Editor>(
         .chain()
         .setContent(read.doc, { emitUpdate: false })
         .command(({ tr }) => {
-          tr.setDocAttribute("frontmatter", frontmatter);
+          tr.setDocAttribute("frontmatter", frontmatter).setMeta("comarkReload", true);
           return true;
         })
         .run();

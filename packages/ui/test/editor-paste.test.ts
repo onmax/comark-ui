@@ -165,3 +165,25 @@ it("keeps literal source when rewriting changes how the page reads it", async ()
   paste(editor, "# Plan\n\nH~2~O");
   await vi.waitFor(() => expect(editor.getText()).toContain("# Plan"));
 });
+
+it("recognizes YAML keys accepted by the document parser", async () => {
+  const onFrontmatter = vi.fn();
+  const editor = await open("", { onFrontmatter });
+  const head = '---\n"display name": Plan\nsección.id: 4\n---\n';
+  paste(editor, head + "\nBody");
+  await vi.waitFor(() =>
+    expect(onFrontmatter).toHaveBeenCalledWith(head, {
+      "display name": "Plan",
+      "sección.id": 4,
+    }),
+  );
+});
+
+it("drops a pending paste when the binding reloads the document", async () => {
+  const editor = await open();
+  paste(editor, "# Plan");
+  editor.chain().setContent("<p>Replacement</p>").setMeta("comarkReload", true).run();
+  paste(editor, "# New");
+  await vi.waitFor(() => expect(editor.getText()).toContain("New"));
+  expect(editor.getText()).not.toContain("Plan");
+});

@@ -17,9 +17,9 @@ const pasteKey = new PluginKey<Map<object, SelectionBookmark>>("comarkPaste");
 // Marks inside a line, such as `**bold**`, are left to Tiptap's own paste rules, so plain text keeps its line breaks.
 const MARKDOWN =
   /^(?: {0,3}(?:#{1,6} |> |```|~~~|(?:---|\*\*\*|___)[ \t]*$|::+[a-z])|[ \t]*(?:[-*+]|\d+[.)]) +\S|[ \t]*\|.+\|[ \t]*$)|!?\[[^\]\n]*\]\([^)\s]+\)/m;
-// A rule can open a document too, so require a YAML key after any comments and blank lines.
-const FRONTMATTER =
-  /^---[ \t]*\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*(?:[\w"'-]+:)[\s\S]*?\n---[ \t]*(?:\n|$)/;
+const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
+// Preserve unrepresentable YAML as code when it has a key. Two rules around prose are Markdown.
+const YAML_KEY = /^(?![ \t]*#)[^\n:]+:(?:[ \t]|$)/m;
 // Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
 const FORMATTED =
   "[data-pm-slice], h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, hr, a, img, strong, b, em, i, code";
@@ -68,6 +68,7 @@ export const MarkdownPaste = Extension.create<
         state: {
           init: () => new Map(),
           apply(tr, pending) {
+            if (tr.getMeta("comarkReload")) return new Map();
             const change: { add?: [object, SelectionBookmark]; remove?: object } | undefined =
               tr.getMeta(pasteKey);
             if (!change && !(pending.size && tr.docChanged)) return pending;
@@ -100,8 +101,12 @@ export const MarkdownPaste = Extension.create<
                 : markdownOf(event);
             if (text === undefined) return false;
 
-            const head = FRONTMATTER.exec(text)?.[0];
-            const frontmatter = head ? readFrontmatter(text) : undefined;
+            const candidate = FRONTMATTER.exec(text)?.[0];
+            const frontmatter = candidate ? readFrontmatter(text) : undefined;
+            const head =
+              candidate && (frontmatter?.kind === "kept" || YAML_KEY.test(candidate))
+                ? candidate
+                : undefined;
             const id = {};
             view.dispatch(view.state.tr.setMeta(pasteKey, { add: [id, selection.getBookmark()] }));
 
