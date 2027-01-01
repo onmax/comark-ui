@@ -43,11 +43,15 @@ describe("built bundle weight", () => {
   });
 
   it("precompiles typesetCss instead of bundling its generator", () => {
-    const typesetChunk = readdirSync(`${packages}ui/dist`).find(
-      (file) => file.startsWith("typeset-css-") && file.endsWith(".mjs"),
+    const typesetChunks = readdirSync(`${packages}ui/dist`).filter(
+      (file) =>
+        (file.startsWith("typeset-css-") || file.startsWith("typeset-rules-")) &&
+        file.endsWith(".mjs"),
     );
-    expect(typesetChunk).toBeDefined();
-    const code = readFileSync(`${packages}ui/dist/${typesetChunk}`, "utf8");
+    expect(typesetChunks.length).toBeGreaterThan(0);
+    const code = typesetChunks
+      .map((file) => readFileSync(`${packages}ui/dist/${file}`, "utf8"))
+      .join("\n");
     expect(code).not.toContain("comark-zoom/theme");
     expect(code).not.toContain("/* The tables table-layout.ts marks.");
   });

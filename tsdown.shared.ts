@@ -185,27 +185,50 @@ export const definePackage = (config: UserConfig) =>
 const manifest: { name: string } = JSON.parse(readFileSync("package.json", "utf8"));
 
 /**
- * Replaces `src/styles.ts` with its build-time CSS string when it exports only `css` (and optional `stylesheet`),
- * so component bundles don't ship a copy of `comark-zoom/theme` to compute static CSS at runtime.
+ * Replaces a static CSS module with its build-time CSS string when it exports only `exportName` (and optional
+ * `stylesheet` for `css`), so bundles don't ship `comark-zoom/theme` to compute static CSS at runtime.
  */
-const precompiledStyles = (css: string): Rolldown.Plugin => {
-  const stylesFile = resolve("src/styles.ts");
+export const precompiledStyles = (
+  css: string,
+  file = "src/styles.ts",
+  exportName = "css",
+): Rolldown.Plugin => {
+  const stylesFile = resolve(file);
   return {
     name: "precompiled-styles",
     load(id) {
       if (id !== stylesFile || !existsSync(stylesFile)) return;
       const source = readFileSync(stylesFile, "utf8");
-      const names = parseSync(stylesFile, source)
-        .program.body.filter((node): node is ExportNamedDeclaration => node.type === "ExportNamedDeclaration")
-        .flatMap((node) => {
-          if (node.declaration?.type === "VariableDeclaration")
-            return node.declaration.declarations.map((d) => nameOf(d.id as { name?: string }));
-          return node.specifiers.map((s) => nameOf(s.exported));
-        });
-      if (!names.length || !names.every((n) => n === "css" || n === "stylesheet")) return;
-      const extra = names.includes("stylesheet") ? "\nexport const stylesheet: string = css;" : "";
+      const names: string[] = [];
+      for (const node of parseSync(stylesFile, source).program.body) {
+        if (node.type === "ExportDefaultDeclaration" || node.type === "ExportAllDeclaration")
+          return;
+        if (node.type !== "ExportNamedDeclaration") continue;
+        if (node.exportKind === "type") return;
+        if (node.declaration) {
+          if (node.declaration.type !== "VariableDeclaration") return;
+          for (const d of node.declaration.declarations) {
+            if (d.id.type !== "Identifier") return;
+            names.push(d.id.name);
+          }
+        } else {
+          for (const s of node.specifiers) {
+            if (s.exportKind === "type") return;
+            names.push(nameOf(s.exported));
+          }
+        }
+      }
+      if (
+        !names.length ||
+        !names.every((n) => n === exportName || (exportName === "css" && n === "stylesheet"))
+      )
+        return;
+      const extra =
+        exportName === "css" && names.includes("stylesheet")
+          ? "\nexport const stylesheet: string = css;"
+          : "";
       return {
-        code: `export const css: string = ${JSON.stringify(css)};${extra}\n`,
+        code: `export const ${exportName}: string = ${JSON.stringify(css)};${extra}\n`,
         moduleType: "ts",
       };
     },

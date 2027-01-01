@@ -7,7 +7,7 @@ import {
   STACK_ROWS,
   TABLE_WIDTHS,
   WEIGHTS,
-} from "./typeset-css.ts";
+} from "./typeset-constants.ts";
 
 /** A column whose longest cell has this many characters or fewer is short: an id, a link, a status, a date. */
 const SHORT = 24;
