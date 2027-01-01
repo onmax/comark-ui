@@ -142,21 +142,19 @@ export const MarkdownPaste = Extension.create<
                   ).append(content);
                 }
               }
-              // A lossy conversion or parse failure must keep the original text, including inline syntax.
-              const source = () =>
-                Fragment.fromArray(
-                  text
-                    .split("\n")
-                    .map((line) =>
-                      schema.nodes.paragraph!.create(null, line ? schema.text(line) : undefined),
-                    ),
-                );
-              if (whole && content) {
+              // Paragraphs lose adjacent lines and repeated blank lines when saved.
+              if (!content) {
+                const literal = text.includes("\n")
+                  ? schema.nodes.codeBlock!.create({ language: "markdown" }, schema.text(text))
+                  : schema.nodes.paragraph!.create(null, schema.text(text));
+                content = Fragment.from(literal);
+              }
+              if (whole) {
                 tr.setSelection(new AllSelection(tr.doc)).replaceSelection(
                   new Slice(content, 0, 0),
                 );
               } else {
-                tr.setSelection(at).replaceSelection(sliceOf(content ?? source(), at));
+                tr.setSelection(at).replaceSelection(sliceOf(content, at));
               }
               if (current.eq(at)) tr.scrollIntoView();
               else tr.setSelection(current.map(tr.doc, tr.mapping));

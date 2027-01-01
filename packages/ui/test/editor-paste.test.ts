@@ -172,6 +172,15 @@ it("keeps the original source when conversion would lose a comment", async () =>
   await vi.waitFor(() => expect(editor.getText()).toContain("Text <!-- hidden --> **more**"));
 });
 
+it("preserves line breaks in literal source after saving and reopening", async () => {
+  const editor = await open();
+  const source = "# Plan\nText <!-- hidden -->\n\n\nNext";
+  paste(editor, source);
+  await vi.waitFor(() => expect(editor.getText()).toContain("Next"));
+  const reopened = await open(await saved(editor));
+  expect(reopened.getText()).toBe(source);
+});
+
 it("keeps literal source when rewriting changes how the page reads it", async () => {
   const rule: MarkdownExitPlugin = (md) =>
     md.core.ruler.before("inline", "subscript", (state) => {
