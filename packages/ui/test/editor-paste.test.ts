@@ -60,6 +60,23 @@ it("hands the host the frontmatter of a file pasted as the whole document", asyn
   );
 });
 
+it("replaces the old heading when a pasted file begins with a paragraph", async () => {
+  const editor = await open("# Old", { onFrontmatter: vi.fn() });
+  editor.commands.setTextSelection({ from: 1, to: 4 });
+  paste(editor, "---\nname: new\n---\n\nPlain text.");
+  await vi.waitFor(async () => expect(await saved(editor)).toBe("Plain text.\n"));
+});
+
+it("keeps a cursor moved to another paragraph during paste", async () => {
+  const editor = await open("Start\n\nEnd\n");
+  editor.commands.setTextSelection(6);
+  paste(editor, "- Item");
+  editor.commands.setTextSelection(9);
+  await vi.waitFor(() => expect(editor.getText()).toContain("Item"));
+  expect(editor.state.selection.$from.parent.textContent).toBe("End");
+  expect(editor.state.selection.$from.parentOffset).toBe(1);
+});
+
 it("keeps frontmatter pasted beside other text as a YAML block", async () => {
   const onFrontmatter = vi.fn();
   const editor = await open("Before.\n", { onFrontmatter });
@@ -221,6 +238,7 @@ it("cancels a paste as soon as an external load starts", async () => {
   editors.push(editor);
   paste(editor, "# Plan");
   binding.sync("Replacement");
+  paste(editor, "# Late");
   await new Promise((resolve) => setTimeout(resolve, 50));
   gate.resolve();
   await vi.waitFor(() => expect(editor.getText()).toBe("Replacement"));

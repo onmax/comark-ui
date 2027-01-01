@@ -1,6 +1,12 @@
 import { Extension } from "@tiptap/core";
 import { Fragment, type Node, Slice } from "@tiptap/pm/model";
-import { Plugin, PluginKey, Selection, type SelectionBookmark } from "@tiptap/pm/state";
+import {
+  AllSelection,
+  Plugin,
+  PluginKey,
+  Selection,
+  type SelectionBookmark,
+} from "@tiptap/pm/state";
 import { openMarkdown, type PageParser, readFrontmatter } from "./markdown.ts";
 
 export interface MarkdownPasteOptions extends PageParser {
@@ -120,9 +126,8 @@ export const MarkdownPaste = Extension.create<
             const insert = (read?: Fragment) => {
               const place = pasteKey.getState(view.state)?.get(id);
               if (view.isDestroyed || !view.editable || !place) return;
-              const { tr, doc, schema } = view.state;
+              const { tr, doc, schema, selection: current } = view.state;
               const at = place.resolve(doc);
-              tr.setSelection(at);
               const whole =
                 at.from <= Selection.atStart(doc).from && at.to >= Selection.atEnd(doc).to;
               let content = read;
@@ -146,13 +151,16 @@ export const MarkdownPaste = Extension.create<
                       schema.nodes.paragraph!.create(null, line ? schema.text(line) : undefined),
                     ),
                 );
-              view.dispatch(
-                tr
-                  .replaceSelection(sliceOf(content ?? source(), at))
-                  .setMeta(pasteKey, { remove: id })
-                  .setMeta("paste", true)
-                  .scrollIntoView(),
-              );
+              if (whole && content) {
+                tr.setSelection(new AllSelection(tr.doc)).replaceSelection(
+                  new Slice(content, 0, 0),
+                );
+              } else {
+                tr.setSelection(at).replaceSelection(sliceOf(content ?? source(), at));
+              }
+              if (current.eq(at)) tr.scrollIntoView();
+              else tr.setSelection(current.map(tr.doc, tr.mapping));
+              view.dispatch(tr.setMeta(pasteKey, { remove: id }).setMeta("paste", true));
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
             void openMarkdown(`\n${text.slice(head?.length ?? 0)}`, page).then(

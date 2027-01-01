@@ -73,6 +73,7 @@ export function bindEditor<Icon, Instance extends Editor>(
   // What this editor wrote and its parent hasn't handed back, so a sync doesn't read its own saves back and move the cursor.
   const echoes = new Echoes();
   let loads = 0;
+  let loading = false;
   let saves = 0;
 
   let saving = false;
@@ -107,6 +108,7 @@ export function bindEditor<Icon, Instance extends Editor>(
 
   async function load(source: string) {
     const run = ++loads;
+    loading = true;
     // A paste can finish and start a fresh save while the replacement is being parsed.
     editor?.commands.setMeta("comarkReload", true);
     // An external load supersedes serialization of the previous editor state.
@@ -116,8 +118,12 @@ export function bindEditor<Icon, Instance extends Editor>(
       plugins: options.plugins,
       registerDefaultPlugins: options.registerDefaultPlugins,
     };
-    const { read, check } = await openMarkdown(source, page);
+    const { read, check } = await openMarkdown(source, page).catch((error) => {
+      if (run === loads) loading = false;
+      throw error;
+    });
     if (run !== loads || destroyed) return;
+    loading = false;
     frontmatter = read.frontmatter;
     editable = check.editable;
     if (editor) {
@@ -147,6 +153,7 @@ export function bindEditor<Icon, Instance extends Editor>(
         content: { ...read.doc, attrs: { frontmatter } },
         editable: check.editable,
         onUpdate: () => {
+          if (loading) return;
           const fields = instance.state.doc.attrs.frontmatter;
           if (fields && fields !== frontmatter) {
             frontmatter = fields;
