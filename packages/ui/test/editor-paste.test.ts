@@ -69,10 +69,11 @@ it("keeps frontmatter pasted beside other text as a YAML block", async () => {
   expect(onFrontmatter).not.toHaveBeenCalled();
 });
 
-it("reads a document that opens with a rule as text", async () => {
+it.each(["Hello", "# Plan"])("reads %s between rules as Markdown", async (line) => {
+  const source = `---\n\n${line}\n\n---\n`;
   const editor = await open("", { onFrontmatter: () => expect.unreachable() });
-  paste(editor, "---\n\nHello\n\n---\n");
-  await vi.waitFor(async () => expect(await saved(editor)).toBe("---\n\nHello\n\n---\n"));
+  paste(editor, source);
+  await vi.waitFor(async () => expect(await saved(editor)).toBe(source));
 });
 
 it("joins a link pasted inside a line, and a list pasted after one", async () => {
@@ -137,6 +138,15 @@ it("keeps the source in a code block and when pasted without formatting", async 
   plain.view.dom.dispatchEvent(
     new KeyboardEvent("keydown", { key: "V", shiftKey: true, bubbles: true }),
   );
-  paste(plain, "## Plan");
-  expect(plain.getText()).toBe("## Plan");
+  paste(plain, "## Plan", { "vscode-editor-data": '{"mode":"markdown"}' });
+  expect(plain.state.doc.firstChild?.type.name).toBe("paragraph");
+  plain.commands.selectAll();
+  paste(plain, "**bold**");
+  expect(plain.getText()).toBe("**bold**");
+});
+
+it("keeps the original source when conversion would lose a comment", async () => {
+  const editor = await open();
+  paste(editor, "# Plan\n\nText <!-- hidden --> **more**");
+  await vi.waitFor(() => expect(editor.getText()).toContain("Text <!-- hidden --> **more**"));
 });

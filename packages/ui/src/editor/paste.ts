@@ -17,8 +17,9 @@ const pasteKey = new PluginKey<Map<object, SelectionBookmark>>("comarkPaste");
 // Marks inside a line, such as `**bold**`, are left to Tiptap's own paste rules, so plain text keeps its line breaks.
 const MARKDOWN =
   /^(?: {0,3}(?:#{1,6} |> |```|~~~|(?:---|\*\*\*|___)[ \t]*$|::+[a-z])|[ \t]*(?:[-*+]|\d+[.)]) +\S|[ \t]*\|.+\|[ \t]*$)|!?\[[^\]\n]*\]\([^)\s]+\)/m;
-// A rule can open a document too, so only a block that starts with a key or a comment is frontmatter.
-const FRONTMATTER = /^---[ \t]*\n\s*(?:#|[\w"'-]+:)[\s\S]*?\n---[ \t]*(?:\n|$)/;
+// A rule can open a document too, so require a YAML key after any comments and blank lines.
+const FRONTMATTER =
+  /^---[ \t]*\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*(?:[\w"'-]+:)[\s\S]*?\n---[ \t]*(?:\n|$)/;
 // Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
 const FORMATTED =
   "[data-pm-slice], h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, hr, a, img, strong, b, em, i, code";
@@ -46,12 +47,20 @@ function sliceOf(content: Fragment, { $from }: Selection) {
  * Turns pasted Markdown source into the blocks it stands for. Pasting without formatting (Shift) keeps the source, and
  * so does a code block.
  */
-export const MarkdownPaste = Extension.create<MarkdownPasteOptions>({
+export const MarkdownPaste = Extension.create<
+  MarkdownPasteOptions & { storeFrontmatter?: boolean }
+>({
   name: "comarkPaste",
   // Before the code block's handler, which takes Markdown copied from VS Code as code.
   priority: 110,
+  // Only the standalone binding owns the fields. A room stores them outside its document.
+  addGlobalAttributes() {
+    return this.options.storeFrontmatter
+      ? [{ types: ["doc"], attributes: { frontmatter: { default: {}, rendered: false } } }]
+      : [];
+  },
   addProseMirrorPlugins() {
-    const { onFrontmatter, ...page } = this.options;
+    const { onFrontmatter, storeFrontmatter, ...page } = this.options;
     let shift = false;
     return [
       new Plugin<Map<object, SelectionBookmark>>({
@@ -77,6 +86,14 @@ export const MarkdownPaste = Extension.create<MarkdownPasteOptions>({
           },
           handlePaste(view, event, pasted) {
             const { selection } = view.state;
+            if (
+              shift &&
+              event.clipboardData?.getData("text/plain") &&
+              !event.clipboardData.files.length
+            ) {
+              view.dispatch(view.state.tr.replaceSelection(pasted).scrollIntoView());
+              return true;
+            }
             const text =
               shift || selection.$from.parent.type.spec.code || selection.ranges.length > 1
                 ? undefined
@@ -93,23 +110,33 @@ export const MarkdownPaste = Extension.create<MarkdownPasteOptions>({
               if (view.isDestroyed || !view.editable || !place) return;
               const { tr, doc, schema } = view.state;
               const at = place.resolve(doc);
+              tr.setSelection(at);
               const whole =
                 at.from <= Selection.atStart(doc).from && at.to >= Selection.atEnd(doc).to;
               let content = read;
               if (content && head) {
-                if (whole && frontmatter?.kind === "kept" && onFrontmatter)
-                  onFrontmatter(head, frontmatter.fields);
-                else {
+                if (whole && frontmatter?.kind === "kept" && (storeFrontmatter || onFrontmatter)) {
+                  if (storeFrontmatter) tr.setDocAttribute("frontmatter", frontmatter.fields);
+                  else onFrontmatter?.(head, frontmatter.fields);
+                } else {
                   const yaml = schema.text(head.trimEnd().split("\n").slice(1, -1).join("\n"));
                   content = Fragment.from(
                     schema.nodes.codeBlock!.create({ language: "yaml" }, yaml),
                   ).append(content);
                 }
               }
+              // A lossy conversion or parse failure must keep the original text, including inline syntax.
+              const source = () =>
+                Fragment.fromArray(
+                  text
+                    .split("\n")
+                    .map((line) =>
+                      schema.nodes.paragraph!.create(null, line ? schema.text(line) : undefined),
+                    ),
+                );
               view.dispatch(
                 tr
-                  .setSelection(at)
-                  .replaceSelection(content ? sliceOf(content, at) : pasted)
+                  .replaceSelection(sliceOf(content ?? source(), at))
                   .setMeta(pasteKey, { remove: id })
                   .setMeta("paste", true)
                   .scrollIntoView(),
@@ -117,7 +144,8 @@ export const MarkdownPaste = Extension.create<MarkdownPasteOptions>({
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
             void fromMarkdown(`\n${text.slice(head?.length ?? 0)}`, page).then(
-              ({ doc }) => insert(view.state.schema.nodeFromJSON(doc).content),
+              ({ doc, lossy }) =>
+                insert(lossy ? undefined : view.state.schema.nodeFromJSON(doc).content),
               () => insert(),
             );
             return true;

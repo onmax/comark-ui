@@ -20,11 +20,19 @@ vi.mock("@tiptap/vue-3", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   EditorContent: {},
   Editor: class {
-    commands = { setContent: mocks.setContent };
-    constructor(options: { onUpdate: () => void }) {
+    chain() {
+      return {
+        setContent: (...args: unknown[]) => {
+          mocks.setContent(...args);
+          return { command: () => ({ run() {} }) };
+        },
+      };
+    }
+    constructor(options: { onUpdate: () => void; content: { attrs: object } }) {
+      this.state.doc.attrs = options.content.attrs;
       mocks.update = options.onUpdate;
     }
-    state = { doc: {} };
+    state = { doc: { attrs: {} } };
     setEditable() {}
     destroy() {}
   },
@@ -68,7 +76,9 @@ it("returns the frontmatter it reads, and saves it back", async () => {
     await vi.waitFor(() => expect(binding.editor.value).toBeDefined());
     expect(binding.frontmatter.value).toEqual({ status: "Draft" });
     mocks.update();
-    expect(mocks.serialize).toHaveBeenLastCalledWith({}, { status: "Draft" });
+    expect(mocks.serialize).toHaveBeenLastCalledWith(binding.editor.value!.state.doc, {
+      status: "Draft",
+    });
     await vi.waitFor(() => expect(markdown.value).toBe("Saved"));
     expect(binding.frontmatter.value).toEqual({ status: "Draft" });
   } finally {

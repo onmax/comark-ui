@@ -119,7 +119,14 @@ export function bindEditor<Icon, Instance extends Editor>(
     frontmatter = read.frontmatter;
     editable = check.editable;
     if (editor) {
-      editor.commands.setContent(read.doc, { emitUpdate: false });
+      editor
+        .chain()
+        .setContent(read.doc, { emitUpdate: false })
+        .command(({ tr }) => {
+          tr.setDocAttribute("frontmatter", frontmatter);
+          return true;
+        })
+        .run();
       editor.setEditable(check.editable, false);
     } else {
       const { components = {} } = options;
@@ -131,16 +138,20 @@ export function bindEditor<Icon, Instance extends Editor>(
           }),
           MarkdownPaste.configure({
             ...page,
-            onFrontmatter(_source, fields) {
-              frontmatter = fields;
-              options.change();
-            },
+            storeFrontmatter: true,
           }),
           ...(options.extensions ?? []),
         ],
-        content: read.doc,
+        content: { ...read.doc, attrs: { frontmatter } },
         editable: check.editable,
-        onUpdate: () => save(instance),
+        onUpdate: () => {
+          const fields = instance.state.doc.attrs.frontmatter;
+          if (fields && fields !== frontmatter) {
+            frontmatter = fields;
+            options.change();
+          }
+          save(instance);
+        },
       });
       editor = instance;
     }
