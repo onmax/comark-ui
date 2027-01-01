@@ -4,7 +4,12 @@
     {
       "ruleId": "vue/lifecycle/require-cleanup",
       "file": "src/client.ts",
-      "reason": "client.ts is not a Vue component. start() returns a stop function that aborts every listener, and the Vue component calls it in onBeforeUnmount."
+      "reason": "relativize() returns a stop function that clears the interval and removes the visibilitychange listener."
+    },
+    {
+      "ruleId": "vue/lifecycle/require-cleanup",
+      "file": "src/start.ts",
+      "reason": "start.ts is not a Vue component. start() returns a stop function that aborts every listener, and the Vue component calls it in onBeforeUnmount."
     },
     {
       "ruleId": "typescript/strict/no-runtime-typeof",
