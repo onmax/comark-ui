@@ -22,7 +22,7 @@ const pasteKey = new PluginKey<Map<object, SelectionBookmark>>("comarkPaste");
 
 // Marks inside a line, such as `**bold**`, are left to Tiptap's own paste rules, so plain text keeps its line breaks.
 const MARKDOWN =
-  /^(?: {0,3}(?:#{1,6} |> |```|~~~|(?:---|\*\*\*|___)[ \t]*$|::+[a-z])|[ \t]*(?:[-*+]|\d+[.)]) +\S|[ \t]*\|.+\|[ \t]*$)|!?\[[^\]\n]*\]\([^)\s]+\)/m;
+  /^(?: {0,3}(?:#{1,6} |> |```|~~~|(?:---|\*\*\*|___)[ \t]*$|::+[a-z]|:[a-z][\w-]*(?:\[|\{))|[ \t]*(?:[-*+]|\d+[.)]) +\S|[ \t]*\|.+\|[ \t]*$)|!?\[[^\]\n]*\]\([^)\s]+\)/m;
 // A table can omit either outer pipe, so also recognize its delimiter row.
 const TABLE_DELIMITER = /^[ \t]*(?:\|[ \t]*)?:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+(?:[ \t]*\|)?[ \t]*$/m;
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
@@ -120,6 +120,7 @@ export const MarkdownPaste = Extension.create<
               candidate && (frontmatter?.kind === "kept" || YAML_KEY.test(candidate))
                 ? candidate
                 : undefined;
+            const body = text.slice(head?.length ?? 0);
             const id = {};
             view.dispatch(view.state.tr.setMeta(pasteKey, { add: [id, selection.getBookmark()] }));
 
@@ -131,7 +132,15 @@ export const MarkdownPaste = Extension.create<
               const whole =
                 at.from <= Selection.atStart(doc).from && at.to >= Selection.atEnd(doc).to;
               let content = read;
-              if (content && head) {
+              // Paragraphs lose adjacent lines and repeated blank lines when saved.
+              if (!content && body) {
+                const literal = body.includes("\n")
+                  ? schema.nodes.codeBlock!.create({ language: "markdown" }, schema.text(body))
+                  : schema.nodes.paragraph!.create(null, schema.text(body));
+                content = Fragment.from(literal);
+              }
+              content ??= Fragment.empty;
+              if (head) {
                 if (whole && frontmatter?.kind === "kept" && (storeFrontmatter || onFrontmatter)) {
                   if (storeFrontmatter) tr.setDocAttribute("frontmatter", frontmatter.fields);
                   else onFrontmatter?.(head, frontmatter.fields);
@@ -141,13 +150,6 @@ export const MarkdownPaste = Extension.create<
                     schema.nodes.codeBlock!.create({ language: "yaml" }, yaml),
                   ).append(content);
                 }
-              }
-              // Paragraphs lose adjacent lines and repeated blank lines when saved.
-              if (!content) {
-                const literal = text.includes("\n")
-                  ? schema.nodes.codeBlock!.create({ language: "markdown" }, schema.text(text))
-                  : schema.nodes.paragraph!.create(null, schema.text(text));
-                content = Fragment.from(literal);
               }
               if (whole) {
                 tr.setSelection(new AllSelection(tr.doc)).replaceSelection(
@@ -161,7 +163,7 @@ export const MarkdownPaste = Extension.create<
               view.dispatch(tr.setMeta(pasteKey, { remove: id }).setMeta("paste", true));
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
-            void openMarkdown(`\n${text.slice(head?.length ?? 0)}`, page).then(
+            void openMarkdown(`\n${body}`, page).then(
               ({ read, check }) =>
                 insert(
                   check.editable ? view.state.schema.nodeFromJSON(read.doc).content : undefined,

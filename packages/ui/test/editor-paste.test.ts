@@ -253,3 +253,24 @@ it("cancels a paste as soon as an external load starts", async () => {
   await vi.waitFor(() => expect(editor.getText()).toBe("Replacement"));
   expect(write).not.toHaveBeenCalled();
 });
+
+it.each([":badge[New]", ':comment{reply="ttl" by="Ana" note="Keeping it."}'])(
+  "reads a standalone component %s like a document",
+  async (source) => {
+    const expected = await open(source);
+    const editor = await open();
+    paste(editor, source);
+    await vi.waitFor(() => expect(editor.getJSON()).toEqual(expected.getJSON()));
+  },
+);
+
+it("takes the fields even when the pasted body must stay literal", async () => {
+  const onFrontmatter = vi.fn();
+  const editor = await open("Old", { onFrontmatter });
+  editor.commands.selectAll();
+  const head = "---\nname: new\n---\n";
+  const source = "Text <!-- hidden --> more";
+  paste(editor, head + source);
+  await vi.waitFor(() => expect(editor.getText()).toBe(source));
+  expect(onFrontmatter).toHaveBeenCalledExactlyOnceWith(head, { name: "new" });
+});
