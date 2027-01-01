@@ -53,7 +53,8 @@ describe("built bundle weight", () => {
       .map((file) => readFileSync(`${packages}ui/dist/${file}`, "utf8"))
       .join("\n");
     expect(code).not.toContain("comark-zoom/theme");
-    expect(code).not.toContain("/* The tables table-layout.ts marks.");
+    expect(code).toContain("--comark-wide-width:48em");
+    expect(code).not.toContain(".flatMap(");
   });
 
   it("widens the caveat font declaration instead of embedding the base64 literal", () => {
