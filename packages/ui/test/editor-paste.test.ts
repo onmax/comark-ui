@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { bindEditor } from "../src/editor/binding.ts";
 import { defineComarkPlugin, type MarkdownExitPlugin } from "comark";
 import { Editor } from "@tiptap/core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -186,4 +187,42 @@ it("drops a pending paste when the binding reloads the document", async () => {
   paste(editor, "# New");
   await vi.waitFor(() => expect(editor.getText()).toContain("New"));
   expect(editor.getText()).not.toContain("Plan");
+});
+
+it.each([
+  "Name | Place\n----- | -----\nAda | Lugo",
+  "| Name | Place |\n| ----- | ----- |\n| Ada | Lugo |",
+])("recognizes a standalone table: %s", async (source) => {
+  const editor = await open();
+  paste(editor, source);
+  await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("table"));
+});
+
+it("cancels a paste as soon as an external load starts", async () => {
+  const write = vi.fn();
+  const gate = Promise.withResolvers<void>();
+  const delay = defineComarkPlugin(() => ({
+    name: "delay",
+    async post({ tree }) {
+      if (JSON.stringify(tree.nodes).includes("Replacement")) await gate.promise;
+    },
+  }));
+  const binding = bindEditor({
+    plugins: [delay()],
+    components: false,
+    view: () => () => ({ dom: document.createElement("div") }),
+    create: (options) => new Editor(options),
+    change: vi.fn(),
+    write,
+  });
+  binding.sync("Old");
+  await vi.waitFor(() => expect(binding.editor).toBeDefined());
+  const editor = binding.editor!;
+  editors.push(editor);
+  paste(editor, "# Plan");
+  binding.sync("Replacement");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  gate.resolve();
+  await vi.waitFor(() => expect(editor.getText()).toBe("Replacement"));
+  expect(write).not.toHaveBeenCalled();
 });

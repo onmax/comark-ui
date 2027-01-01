@@ -20,6 +20,7 @@ vi.mock("@tiptap/vue-3", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   EditorContent: {},
   Editor: class {
+    commands = { setMeta() {} };
     chain() {
       return {
         setContent: (...args: unknown[]) => {

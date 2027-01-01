@@ -107,6 +107,8 @@ export function bindEditor<Icon, Instance extends Editor>(
 
   async function load(source: string) {
     const run = ++loads;
+    // A paste can finish and start a fresh save while the replacement is being parsed.
+    editor?.commands.setMeta("comarkReload", true);
     // An external load supersedes serialization of the previous editor state.
     ++saves;
     queued = undefined;

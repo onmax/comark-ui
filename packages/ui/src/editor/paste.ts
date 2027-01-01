@@ -17,6 +17,8 @@ const pasteKey = new PluginKey<Map<object, SelectionBookmark>>("comarkPaste");
 // Marks inside a line, such as `**bold**`, are left to Tiptap's own paste rules, so plain text keeps its line breaks.
 const MARKDOWN =
   /^(?: {0,3}(?:#{1,6} |> |```|~~~|(?:---|\*\*\*|___)[ \t]*$|::+[a-z])|[ \t]*(?:[-*+]|\d+[.)]) +\S|[ \t]*\|.+\|[ \t]*$)|!?\[[^\]\n]*\]\([^)\s]+\)/m;
+// A table can omit either outer pipe, so also recognize its delimiter row.
+const TABLE_DELIMITER = /^[ \t]*(?:\|[ \t]*)?:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+(?:[ \t]*\|)?[ \t]*$/m;
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 // Preserve unrepresentable YAML as code when it has a key. Two rules around prose are Markdown.
 const YAML_KEY = /^(?![ \t]*#)[^\n:]+:(?:[ \t]|$)/m;
@@ -26,7 +28,12 @@ const FORMATTED =
 
 function markdownOf({ clipboardData }: ClipboardEvent) {
   const text = clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n") ?? "";
-  if (!clipboardData || clipboardData.files.length || !MARKDOWN.test(text)) return;
+  if (
+    !clipboardData ||
+    clipboardData.files.length ||
+    (!MARKDOWN.test(text) && !TABLE_DELIMITER.test(text))
+  )
+    return;
   // Tiptap makes a code block of any other language copied from VS Code.
   const code = clipboardData.getData("vscode-editor-data");
   if (code && !/"mode":"(?:markdown|mdx|mdc)"/.test(code)) return;

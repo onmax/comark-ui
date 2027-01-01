@@ -22,6 +22,7 @@ describe("bindEditor saves", () => {
     let update = () => {};
     const editor = {
       state: { doc: await read(markdown) },
+      commands: { setMeta() {} },
       chain: () => ({ setContent: () => ({ command: () => ({ run() {} }) }) }),
       setEditable() {},
       destroy() {},
