@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { defineComarkPlugin, type MarkdownExitPlugin } from "comark";
 import { Editor } from "@tiptap/core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createEditorCodec, toMarkdown, type EditorCodecOptions } from "../src/editor.ts";
@@ -73,7 +74,9 @@ it.each(["Hello", "# Plan"])("reads %s between rules as Markdown", async (line) 
   const source = `---\n\n${line}\n\n---\n`;
   const editor = await open("", { onFrontmatter: () => expect.unreachable() });
   paste(editor, source);
-  await vi.waitFor(async () => expect(await saved(editor)).toBe(source));
+  const written = source.replace("---", "***");
+  await vi.waitFor(async () => expect(await saved(editor)).toBe(written));
+  expect((await open(written)).getJSON()).toEqual(editor.getJSON());
 });
 
 it("joins a link pasted inside a line, and a list pasted after one", async () => {
@@ -149,4 +152,16 @@ it("keeps the original source when conversion would lose a comment", async () =>
   const editor = await open();
   paste(editor, "# Plan\n\nText <!-- hidden --> **more**");
   await vi.waitFor(() => expect(editor.getText()).toContain("Text <!-- hidden --> **more**"));
+});
+
+it("keeps literal source when rewriting changes how the page reads it", async () => {
+  const rule: MarkdownExitPlugin = (md) =>
+    md.core.ruler.before("inline", "subscript", (state) => {
+      for (const token of state.tokens)
+        if (token.type === "inline") token.content = token.content.replace(/~(\w+)~/g, "$1");
+    });
+  const subscript = defineComarkPlugin(() => ({ name: "subscript", markdownItPlugins: [rule] }));
+  const editor = await open("", { plugins: [subscript()] });
+  paste(editor, "# Plan\n\nH~2~O");
+  await vi.waitFor(() => expect(editor.getText()).toContain("# Plan"));
 });

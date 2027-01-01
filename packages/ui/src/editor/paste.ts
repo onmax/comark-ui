@@ -1,7 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { Fragment, type Node, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, type SelectionBookmark } from "@tiptap/pm/state";
-import { fromMarkdown, type PageParser, readFrontmatter } from "./markdown.ts";
+import { openMarkdown, type PageParser, readFrontmatter } from "./markdown.ts";
 
 export interface MarkdownPasteOptions extends PageParser {
   /**
@@ -143,9 +143,11 @@ export const MarkdownPaste = Extension.create<
               );
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
-            void fromMarkdown(`\n${text.slice(head?.length ?? 0)}`, page).then(
-              ({ doc, lossy }) =>
-                insert(lossy ? undefined : view.state.schema.nodeFromJSON(doc).content),
+            void openMarkdown(`\n${text.slice(head?.length ?? 0)}`, page).then(
+              ({ read, check }) =>
+                insert(
+                  check.editable ? view.state.schema.nodeFromJSON(read.doc).content : undefined,
+                ),
               () => insert(),
             );
             return true;

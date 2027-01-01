@@ -362,6 +362,9 @@ A file pasted over the whole document, or into an empty one, brings its frontmat
 ```ts
 const codec = createEditorCodec({
   onFrontmatter(source, fields) {
+    for (const key of room.fields.keys()) {
+      if (!Object.hasOwn(fields, key)) room.fields.delete(key);
+    }
     for (const [key, value] of Object.entries(fields)) room.fields.set(key, value);
   },
 });
