@@ -1,5 +1,5 @@
 import { createElement, useEffect } from "react";
-import { css, start } from "./client.ts";
+import { css, start } from "./start.ts";
 import type { TimeAttributes } from "./index.ts";
 
 export { default, describeTime, TIME_TAG } from "./index.ts";

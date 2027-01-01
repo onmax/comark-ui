@@ -1,5 +1,5 @@
 import { defineComponent, h, onBeforeUnmount, onMounted } from "vue";
-import { css, start } from "./client.ts";
+import { css, start } from "./start.ts";
 
 export { default, describeTime, TIME_TAG } from "./index.ts";
 export type {
