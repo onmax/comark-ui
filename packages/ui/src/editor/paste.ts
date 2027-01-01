@@ -34,15 +34,11 @@ const FORMATTED =
 
 function markdownOf({ clipboardData }: ClipboardEvent) {
   const text = clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n") ?? "";
-  if (
-    !clipboardData ||
-    clipboardData.files.length ||
-    (!MARKDOWN.test(text) && !TABLE_DELIMITER.test(text))
-  )
-    return;
-  // Tiptap makes a code block of any other language copied from VS Code.
+  if (!clipboardData || !text || clipboardData.files.length) return;
+  // Tiptap makes a code block of any language copied from VS Code, even ordinary Markdown prose.
   const code = clipboardData.getData("vscode-editor-data");
-  if (code && !/"mode":"(?:markdown|mdx|mdc)"/.test(code)) return;
+  if (code) return /"mode"\s*:\s*"(?:markdown|mdx|mdc)"/.test(code) ? text : undefined;
+  if (!MARKDOWN.test(text) && !TABLE_DELIMITER.test(text)) return;
   const html = clipboardData.getData("text/html");
   if (html && new DOMParser().parseFromString(html, "text/html").querySelector(FORMATTED)) return;
   return text;
@@ -85,9 +81,16 @@ export const MarkdownPaste = Extension.create<
             const change: { add?: [object, SelectionBookmark]; remove?: object } | undefined =
               tr.getMeta(pasteKey);
             if (!change && !(pending.size && tr.docChanged)) return pending;
-            const next = new Map(
-              [...pending].map(([id, place]) => [id, place.map(tr.mapping)] as const),
-            );
+            const next = new Map<object, SelectionBookmark>();
+            for (const [id, place] of pending) {
+              // An AllSelection bookmark always selects the new document too, including replacement typing.
+              if (
+                !tr.before.content.eq(tr.doc.content) &&
+                place.resolve(tr.before) instanceof AllSelection
+              )
+                continue;
+              next.set(id, place.map(tr.mapping));
+            }
             if (change?.add) next.set(...change.add);
             if (change?.remove) next.delete(change.remove);
             return next;
@@ -130,7 +133,12 @@ export const MarkdownPaste = Extension.create<
               const { tr, doc, schema, selection: current } = view.state;
               const at = place.resolve(doc);
               const whole =
-                at.from <= Selection.atStart(doc).from && at.to >= Selection.atEnd(doc).to;
+                at instanceof AllSelection ||
+                (at.$from.depth === 1 &&
+                  at.$to.depth === 1 &&
+                  (!at.empty || at.$from.parent.type.name === "paragraph") &&
+                  at.from === 1 &&
+                  at.to === doc.content.size - 1);
               let content = read;
               // Paragraphs lose adjacent lines and repeated blank lines when saved.
               if (!content && body) {

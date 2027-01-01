@@ -274,3 +274,38 @@ it("takes the fields even when the pasted body must stay literal", async () => {
   await vi.waitFor(() => expect(editor.getText()).toBe(source));
   expect(onFrontmatter).toHaveBeenCalledExactlyOnceWith(head, { name: "new" });
 });
+
+it("keeps the surrounding card when replacing all its text", async () => {
+  const editor = await open('::card{title="Keep"}\nBody\n::');
+  editor.commands.setTextSelection({ from: 2, to: 6 });
+  expect(editor.state.doc.textBetween(2, 6)).toBe("Body");
+  paste(editor, "[New](https://example.com)");
+  await vi.waitFor(() => expect(editor.getText()).toContain("New"));
+  expect(await saved(editor)).toContain('::card{title="Keep"}');
+});
+
+it.each(["**today**", "Plain text"])(
+  "reads VS Code Markdown without block markers: %s",
+  async (text) => {
+    const editor = await open();
+    paste(editor, text, { "vscode-editor-data": JSON.stringify({ mode: "markdown" }) });
+    await vi.waitFor(async () => expect(await saved(editor)).toBe(text + "\n"));
+  },
+);
+
+it("cancels a delayed select-all paste after replacement typing", async () => {
+  const gate = Promise.withResolvers<void>();
+  const delay = defineComarkPlugin(() => ({
+    name: "delay",
+    async post({ tree }) {
+      if (JSON.stringify(tree.nodes).includes("Plan")) await gate.promise;
+    },
+  }));
+  const editor = await open("Old", { plugins: [delay()] });
+  editor.commands.selectAll();
+  paste(editor, "# Plan");
+  editor.view.dispatch(editor.state.tr.insertText("New"));
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(editor.getText()).toBe("New");
+});
