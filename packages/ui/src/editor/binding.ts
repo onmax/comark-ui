@@ -1,6 +1,7 @@
 import type { AnyExtension, Editor, EditorOptions, NodeViewRenderer } from "@tiptap/core";
 import type { ComponentInfo } from "./component-model.ts";
 import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
+import { MarkdownPaste } from "./paste.ts";
 import { openMarkdown, type PageParser, writeDocument } from "./markdown.ts";
 
 /**
@@ -127,6 +128,13 @@ export function bindEditor<Icon, Instance extends Editor>(
           ComarkKit.configure({
             componentView: components === false ? undefined : options.view(components),
             ...options.kit,
+          }),
+          MarkdownPaste.configure({
+            ...page,
+            onFrontmatter(_source, fields) {
+              frontmatter = fields;
+              options.change();
+            },
           }),
           ...(options.extensions ?? []),
         ],

@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+import { Editor } from "@tiptap/core";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { createEditorCodec, toMarkdown, type EditorCodecOptions } from "../src/editor.ts";
+
+const editors: Editor[] = [];
+afterEach(() => editors.splice(0).forEach((editor) => editor.destroy()));
+
+async function open(markdown = "", options: EditorCodecOptions = {}) {
+  const codec = createEditorCodec(options);
+  const editor = new Editor({
+    element: document.body.appendChild(document.createElement("div")),
+    extensions: codec.extensions(),
+    content: await codec.fromMarkdown(markdown),
+  });
+  editors.push(editor);
+  return editor;
+}
+
+function paste(editor: Editor, text: string, others: Record<string, string> = {}) {
+  const data: Record<string, string> = { "text/plain": text, ...others };
+  const clipboardData = { files: [], getData: (type: string) => data[type] ?? "" };
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  editor.view.dom.dispatchEvent(Object.assign(event, { clipboardData }));
+}
+const saved = (editor: Editor) => toMarkdown(editor.getJSON());
+
+const body = `# Secretary
+
+Start with **today**.
+
+## 1. The plan
+
+- Recent threads
+- \`notes/\` for people
+
+| day | place |
+| --- | ----- |
+| Mon | Lugo  |
+`;
+const file = `---\nname: secretary\ndescription: Use for day plans.\n---\n\n${body}`;
+
+it("turns pasted Markdown into the blocks it stands for", async () => {
+  const editor = await open();
+  paste(editor, body);
+  await vi.waitFor(async () => expect(await saved(editor)).toBe(body));
+});
+
+it("hands the host the frontmatter of a file pasted as the whole document", async () => {
+  const onFrontmatter = vi.fn();
+  const editor = await open("Old text.\n", { onFrontmatter });
+  editor.commands.selectAll();
+  paste(editor, file.replaceAll("\n", "\r\n"));
+  await vi.waitFor(async () => expect(await saved(editor)).toBe(body));
+  expect(onFrontmatter).toHaveBeenCalledExactlyOnceWith(
+    "---\nname: secretary\ndescription: Use for day plans.\n---\n",
+    { name: "secretary", description: "Use for day plans." },
+  );
+});
+
+it("keeps frontmatter pasted beside other text as a YAML block", async () => {
+  const onFrontmatter = vi.fn();
+  const editor = await open("Before.\n", { onFrontmatter });
+  editor.commands.setTextSelection(8);
+  paste(editor, "---\nname: secretary\n---\n\nText.\n");
+  await vi.waitFor(async () =>
+    expect(await saved(editor)).toBe("Before.\n\n```yaml\nname: secretary\n```\n\nText.\n"),
+  );
+  expect(onFrontmatter).not.toHaveBeenCalled();
+});
+
+it("reads a document that opens with a rule as text", async () => {
+  const editor = await open("", { onFrontmatter: () => expect.unreachable() });
+  paste(editor, "---\n\nHello\n\n---\n");
+  await vi.waitFor(async () => expect(await saved(editor)).toBe("---\n\nHello\n\n---\n"));
+});
+
+it("joins a link pasted inside a line, and a list pasted after one", async () => {
+  const editor = await open("See  now.\n");
+  editor.commands.setTextSelection(5);
+  paste(editor, "[the plan](https://example.com)");
+  await vi.waitFor(async () =>
+    expect(await saved(editor)).toBe("See [the plan](https://example.com) now.\n"),
+  );
+  editor.commands.focus("end");
+  paste(editor, "- One\n- Two");
+  await vi.waitFor(async () =>
+    expect(await saved(editor)).toBe("See [the plan](https://example.com) now.\n\n- One\n- Two\n"),
+  );
+});
+
+it("adds a list pasted into an empty list item to that list", async () => {
+  const editor = await open("- One\n");
+  editor.commands.focus("end");
+  editor.commands.splitListItem("listItem");
+  paste(editor, "- Two\n- Three");
+  await vi.waitFor(async () => expect(await saved(editor)).toBe("- One\n- Two\n- Three\n"));
+});
+
+it("puts the paste where it was made when text is typed before it is read", async () => {
+  const editor = await open("Start\n\nEnd\n");
+  editor.commands.setTextSelection(6);
+  paste(editor, "- Item");
+  editor.view.dispatch(editor.state.tr.insertText("Very ", 1));
+  await vi.waitFor(async () => expect(await saved(editor)).toBe("Very Start\n\n- Item\n\nEnd\n"));
+});
+
+it("reads the Markdown a code editor copies with its colors, and leaves other code and formatted HTML alone", async () => {
+  const colors = (text: string) => `<div style="font-family: monospace"><span>${text}</span></div>`;
+  const vscode = (mode: string) => JSON.stringify({ version: 1, mode });
+  const source = await open();
+  paste(source, "## Plan", {
+    "text/html": colors("## Plan"),
+    "vscode-editor-data": vscode("markdown"),
+  });
+  await vi.waitFor(async () => expect(await saved(source)).toBe("## Plan\n"));
+  const notes = await open();
+  paste(notes, "- One\n- Two", { "text/html": '<p class="p1">- One</p><p class="p1">- Two</p>' });
+  await vi.waitFor(async () => expect(await saved(notes)).toBe("- One\n- Two\n"));
+  const python = await open();
+  paste(python, "# Setup", {
+    "text/html": colors("# Setup"),
+    "vscode-editor-data": vscode("python"),
+  });
+  expect(await saved(python)).toContain("```python\n# Setup\n```\n");
+  const page = await open();
+  paste(page, "- not this", { "text/html": "<p>A <b>page</b></p>" });
+  expect(await saved(page)).toBe("A **page**\n");
+});
+
+it("keeps the source in a code block and when pasted without formatting", async () => {
+  const code = await open("```\nx\n```\n");
+  code.commands.setTextSelection(2);
+  paste(code, "## Plan");
+  expect(code.getText()).toBe("x## Plan");
+  const plain = await open();
+  plain.view.dom.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "V", shiftKey: true, bubbles: true }),
+  );
+  paste(plain, "## Plan");
+  expect(plain.getText()).toBe("## Plan");
+});

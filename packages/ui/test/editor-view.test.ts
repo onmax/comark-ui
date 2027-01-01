@@ -459,3 +459,15 @@ const two = 2;
     },
   );
 });
+
+it("replaces the frontmatter when a whole file is pasted over the document", async () => {
+  const { markdown, editor } = await mount("---\ntitle: Old\n---\n\nText.\n", {}, "p");
+  editor.commands.selectAll();
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  const clipboardData = {
+    files: [],
+    getData: (type: string) => (type === "text/plain" ? "---\nname: new\n---\n\n## Plan\n" : ""),
+  };
+  editor.view.dom.dispatchEvent(Object.assign(event, { clipboardData }));
+  await vi.waitFor(() => expect(markdown.value).toBe("---\nname: new\n---\n\n## Plan\n"));
+});

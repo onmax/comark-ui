@@ -1,0 +1,129 @@
+import { Extension } from "@tiptap/core";
+import { Fragment, type Node, Slice } from "@tiptap/pm/model";
+import { Plugin, PluginKey, Selection, type SelectionBookmark } from "@tiptap/pm/state";
+import { fromMarkdown, type PageParser, readFrontmatter } from "./markdown.ts";
+
+export interface MarkdownPasteOptions extends PageParser {
+  /**
+   * Takes the frontmatter when a paste replaces the whole document: its `---` block as written and the fields it
+   * holds. Without it, or when the paste lands beside other text, the frontmatter goes in as a YAML code block.
+   */
+  onFrontmatter?: (source: string, fields: Record<string, unknown>) => void;
+}
+
+/** Where each paste still being read goes, kept in place while the document changes around it. */
+const pasteKey = new PluginKey<Map<object, SelectionBookmark>>("comarkPaste");
+
+// Marks inside a line, such as `**bold**`, are left to Tiptap's own paste rules, so plain text keeps its line breaks.
+const MARKDOWN =
+  /^(?: {0,3}(?:#{1,6} |> |```|~~~|(?:---|\*\*\*|___)[ \t]*$|::+[a-z])|[ \t]*(?:[-*+]|\d+[.)]) +\S|[ \t]*\|.+\|[ \t]*$)|!?\[[^\]\n]*\]\([^)\s]+\)/m;
+// A rule can open a document too, so only a block that starts with a key or a comment is frontmatter.
+const FRONTMATTER = /^---[ \t]*\n\s*(?:#|[\w"'-]+:)[\s\S]*?\n---[ \t]*(?:\n|$)/;
+// Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
+const FORMATTED =
+  "[data-pm-slice], h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, hr, a, img, strong, b, em, i, code";
+
+function markdownOf({ clipboardData }: ClipboardEvent) {
+  const text = clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n") ?? "";
+  if (!clipboardData || clipboardData.files.length || !MARKDOWN.test(text)) return;
+  // Tiptap makes a code block of any other language copied from VS Code.
+  const code = clipboardData.getData("vscode-editor-data");
+  if (code && !/"mode":"(?:markdown|mdx|mdc)"/.test(code)) return;
+  const html = clipboardData.getData("text/html");
+  if (html && new DOMParser().parseFromString(html, "text/html").querySelector(FORMATTED)) return;
+  return text;
+}
+
+/** Opens the ends of a paste, so text pasted into a line joins it and a list pasted into the same kind of list adds to it. */
+function sliceOf(content: Fragment, { $from }: Selection) {
+  const list = $from.depth > 2 && $from.node(-2).type;
+  if (content.childCount === 1 && content.firstChild?.type === list) return Slice.maxOpen(content);
+  const open = (node: Node | null) => (node?.type.name === "paragraph" ? 1 : 0);
+  return new Slice(content, open(content.firstChild), open(content.lastChild));
+}
+
+/**
+ * Turns pasted Markdown source into the blocks it stands for. Pasting without formatting (Shift) keeps the source, and
+ * so does a code block.
+ */
+export const MarkdownPaste = Extension.create<MarkdownPasteOptions>({
+  name: "comarkPaste",
+  // Before the code block's handler, which takes Markdown copied from VS Code as code.
+  priority: 110,
+  addProseMirrorPlugins() {
+    const { onFrontmatter, ...page } = this.options;
+    let shift = false;
+    return [
+      new Plugin<Map<object, SelectionBookmark>>({
+        key: pasteKey,
+        state: {
+          init: () => new Map(),
+          apply(tr, pending) {
+            const change: { add?: [object, SelectionBookmark]; remove?: object } | undefined =
+              tr.getMeta(pasteKey);
+            if (!change && !(pending.size && tr.docChanged)) return pending;
+            const next = new Map(
+              [...pending].map(([id, place]) => [id, place.map(tr.mapping)] as const),
+            );
+            if (change?.add) next.set(...change.add);
+            if (change?.remove) next.delete(change.remove);
+            return next;
+          },
+        },
+        props: {
+          handleDOMEvents: {
+            keydown: (_view, event) => void (shift = event.shiftKey),
+            keyup: (_view, event) => void (shift = event.shiftKey),
+          },
+          handlePaste(view, event, pasted) {
+            const { selection } = view.state;
+            const text =
+              shift || selection.$from.parent.type.spec.code || selection.ranges.length > 1
+                ? undefined
+                : markdownOf(event);
+            if (text === undefined) return false;
+
+            const head = FRONTMATTER.exec(text)?.[0];
+            const frontmatter = head ? readFrontmatter(text) : undefined;
+            const id = {};
+            view.dispatch(view.state.tr.setMeta(pasteKey, { add: [id, selection.getBookmark()] }));
+
+            const insert = (read?: Fragment) => {
+              const place = pasteKey.getState(view.state)?.get(id);
+              if (view.isDestroyed || !view.editable || !place) return;
+              const { tr, doc, schema } = view.state;
+              const at = place.resolve(doc);
+              const whole =
+                at.from <= Selection.atStart(doc).from && at.to >= Selection.atEnd(doc).to;
+              let content = read;
+              if (content && head) {
+                if (whole && frontmatter?.kind === "kept" && onFrontmatter)
+                  onFrontmatter(head, frontmatter.fields);
+                else {
+                  const yaml = schema.text(head.trimEnd().split("\n").slice(1, -1).join("\n"));
+                  content = Fragment.from(
+                    schema.nodes.codeBlock!.create({ language: "yaml" }, yaml),
+                  ).append(content);
+                }
+              }
+              view.dispatch(
+                tr
+                  .setSelection(at)
+                  .replaceSelection(content ? sliceOf(content, at) : pasted)
+                  .setMeta(pasteKey, { remove: id })
+                  .setMeta("paste", true)
+                  .scrollIntoView(),
+              );
+            };
+            // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
+            void fromMarkdown(`\n${text.slice(head?.length ?? 0)}`, page).then(
+              ({ doc }) => insert(view.state.schema.nodeFromJSON(doc).content),
+              () => insert(),
+            );
+            return true;
+          },
+        },
+      }),
+    ];
+  },
+});
