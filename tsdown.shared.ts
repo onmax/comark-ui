@@ -184,6 +184,57 @@ export const definePackage = (config: UserConfig) =>
 
 const manifest: { name: string } = JSON.parse(readFileSync("package.json", "utf8"));
 
+/**
+ * Replaces a static CSS module with its build-time CSS string when it exports only `exportName` (and optional
+ * `stylesheet` for `css`), so bundles don't ship `comark-zoom/theme` to compute static CSS at runtime.
+ */
+export const precompiledStyles = (
+  css: string,
+  file = "src/styles.ts",
+  exportName = "css",
+): Rolldown.Plugin => {
+  const stylesFile = resolve(file);
+  return {
+    name: "precompiled-styles",
+    load(id) {
+      if (id !== stylesFile || !existsSync(stylesFile)) return;
+      const source = readFileSync(stylesFile, "utf8");
+      const names: string[] = [];
+      for (const node of parseSync(stylesFile, source).program.body) {
+        if (node.type === "ExportDefaultDeclaration" || node.type === "ExportAllDeclaration")
+          return;
+        if (node.type !== "ExportNamedDeclaration") continue;
+        if (node.exportKind === "type") return;
+        if (node.declaration) {
+          if (node.declaration.type !== "VariableDeclaration") return;
+          for (const d of node.declaration.declarations) {
+            if (d.id.type !== "Identifier") return;
+            names.push(d.id.name);
+          }
+        } else {
+          for (const s of node.specifiers) {
+            if (s.exportKind === "type") return;
+            names.push(nameOf(s.exported));
+          }
+        }
+      }
+      if (
+        !names.length ||
+        !names.every((n) => n === exportName || (exportName === "css" && n === "stylesheet"))
+      )
+        return;
+      const extra =
+        exportName === "css" && names.includes("stylesheet")
+          ? "\nexport const stylesheet: string = css;"
+          : "";
+      return {
+        code: `export const ${exportName}: string = ${JSON.stringify(css)};${extra}\n`,
+        moduleType: "ts",
+      };
+    },
+  };
+};
+
 /** A package with a renderer per framework: `html`, `client`, `vue`, `react`, and `svelte`, plus `style.css`. `config` adds to these options. */
 export const defineComponentsPackage = (
   css: string,
@@ -196,6 +247,7 @@ export const defineComponentsPackage = (
     // Svelte components ship as source; the app's Svelte compiler builds them.
     copy: [{ from: "src/svelte", to: "dist" }],
     plugins: [
+      precompiledStyles(css),
       rendererTwins(),
       {
         // For apps that load the styles with their CSS, so server-rendered pages don't shift when the styles arrive. The

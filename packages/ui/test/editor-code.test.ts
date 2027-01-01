@@ -154,10 +154,11 @@ describe("CodeHighlight", () => {
     });
     const highlight = vi.spyOn(own, "codeToTokens");
     const highlighted = () => highlight.mock.calls.splice(0).map(([, { lang }]) => lang);
-    const langs: typeof grammars = {
-      json: grammars.json!,
-      md: () => import("shiki/langs/markdown.mjs"),
-      python: () => import("shiki/langs/python.mjs"),
+    // Import before DOM polling starts, but register each grammar only when requested.
+    const langs: Record<string, LanguageRegistration[]> = {
+      json: (await grammars.json!()).default,
+      md: (await import("shiki/langs/markdown.mjs")).default,
+      python: (await import("shiki/langs/python.mjs")).default,
     };
     const editor = new Editor({
       extensions: [
@@ -165,7 +166,7 @@ describe("CodeHighlight", () => {
         CodeHighlight.configure({
           themes,
           highlighter: async (language) => {
-            await own.loadLanguage(...(await langs[language]!()).default);
+            await own.loadLanguage(...langs[language]!);
             return own;
           },
         }),
