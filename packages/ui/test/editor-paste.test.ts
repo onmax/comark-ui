@@ -88,14 +88,17 @@ it("keeps frontmatter pasted beside other text as a YAML block", async () => {
   expect(onFrontmatter).not.toHaveBeenCalled();
 });
 
-it.each(["Hello", "# Plan"])("reads %s between rules as Markdown", async (line) => {
-  const source = `---\n\n${line}\n\n---\n`;
-  const editor = await open("", { onFrontmatter: () => expect.unreachable() });
-  paste(editor, source);
-  const written = source.replace("---", "***");
-  await vi.waitFor(async () => expect(await saved(editor)).toBe(written));
-  expect((await open(written)).getJSON()).toEqual(editor.getJSON());
-});
+it.each(["Hello", "# Plan", "# Plan\n\n- Time: noon\n- Place: Lugo", "1. Time: noon\n2. Place"])(
+  "reads %s between rules as Markdown",
+  async (line) => {
+    const source = `---\n\n${line}\n\n---\n`;
+    const editor = await open("", { onFrontmatter: () => expect.unreachable() });
+    paste(editor, source);
+    const written = source.replace("---", "***");
+    await vi.waitFor(async () => expect(await saved(editor)).toBe(written));
+    expect((await open(written)).getJSON()).toEqual(editor.getJSON());
+  },
+);
 
 it("joins a link pasted inside a line, and a list pasted after one", async () => {
   const editor = await open("See  now.\n");
@@ -228,7 +231,7 @@ it.each([
   await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("table"));
 });
 
-it("cancels a paste as soon as an external load starts", async () => {
+async function delayedReplacement() {
   const write = vi.fn();
   const gate = Promise.withResolvers<void>();
   const delay = defineComarkPlugin(() => ({
@@ -249,6 +252,23 @@ it("cancels a paste as soon as an external load starts", async () => {
   await vi.waitFor(() => expect(binding.editor).toBeDefined());
   const editor = binding.editor!;
   editors.push(editor);
+  return { binding, editor, gate, write };
+}
+
+it("cancels a paste when a newer paste changes only the frontmatter", async () => {
+  const { editor, gate } = await delayedReplacement();
+  editor.commands.selectAll();
+  paste(editor, "---\ntitle: First\n---\n# Replacement");
+  paste(editor, "---\ntitle: Second\n---\nOld");
+  await vi.waitFor(() => expect(editor.state.doc.attrs.frontmatter).toEqual({ title: "Second" }));
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(editor.state.doc.attrs.frontmatter).toEqual({ title: "Second" });
+  expect(editor.getText()).toBe("Old");
+});
+
+it("cancels a paste as soon as an external load starts", async () => {
+  const { binding, editor, gate, write } = await delayedReplacement();
   paste(editor, "# Plan");
   binding.sync("Replacement");
   paste(editor, "# Late");

@@ -27,7 +27,7 @@ const MARKDOWN =
 const TABLE_DELIMITER = /^[ \t]*(?:\|[ \t]*)?:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+(?:[ \t]*\|)?[ \t]*$/m;
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 // Preserve unrepresentable YAML as code when it has a key. Two rules around prose are Markdown.
-const YAML_KEY = /^(?![ \t]*#)[^\n:]+:(?:[ \t]|$)/m;
+const YAML_KEY = /^(?!\d+[.)][ \t])(?:[\p{L}\p{N}_][^\n:]*|"[^"\n]+"|'[^'\n]+'):(?:[ \t]|$)/mu;
 // Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
 const FORMATTED =
   "[data-pm-slice], h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, hr, a, img, strong, b, em, i, code";
@@ -88,7 +88,7 @@ export const MarkdownPaste = Extension.create<
               // AllSelection always expands to include every edit.
               const selected = place.resolve(tr.before);
               if (selected instanceof AllSelection) {
-                if (!tr.before.content.eq(tr.doc.content)) continue;
+                if (!tr.before.eq(tr.doc)) continue;
               } else if (
                 !selected.empty &&
                 ((tr.mapping.mapResult(selected.from, 1).deleted &&
