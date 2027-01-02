@@ -107,11 +107,12 @@ export const MarkdownPaste = Extension.create<
               const selected = place.resolve(tr.before);
               if (selected instanceof AllSelection) {
                 if (!tr.before.eq(tr.doc)) continue;
+              } else if (selected.empty) {
+                if (tr.mapping.mapResult(selected.from).deletedAcross) continue;
               } else if (
-                !selected.empty &&
-                ((tr.mapping.mapResult(selected.from, 1).deleted &&
+                (tr.mapping.mapResult(selected.from, 1).deleted &&
                   tr.mapping.mapResult(selected.to, -1).deleted) ||
-                  !selected.content().eq(mapped.resolve(tr.doc).content()))
+                !selected.content().eq(mapped.resolve(tr.doc).content())
               )
                 continue;
               next.set(id, mapped);

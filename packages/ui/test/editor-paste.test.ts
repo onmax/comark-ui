@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { bindEditor } from "../src/editor/binding.ts";
 import { defineComarkPlugin, type MarkdownExitPlugin } from "comark";
+import { Editor as VueEditor } from "@tiptap/vue-3";
 import { Editor } from "@tiptap/core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createEditorCodec, toMarkdown, type EditorCodecOptions } from "../src/editor.ts";
@@ -292,7 +293,7 @@ it.each([true, false])(
 );
 
 it("keeps paste undo and redo within the loaded document", async () => {
-  const { binding, editor } = await delayedReplacement();
+  const { binding, editor } = await delayedReplacement(VueEditor);
   editor.commands.selectAll();
   paste(editor, "---\ntitle: First\n---\n# First");
   await vi.waitFor(() => expect(binding.frontmatter.title).toBe("First"));
@@ -326,14 +327,14 @@ it.each([true, false])(
   },
 );
 
-async function delayedReplacement() {
+async function delayedReplacement(EditorClass: typeof Editor = Editor) {
   const write = vi.fn();
   const { gate, plugins } = delayedParser();
   const binding = bindEditor({
     plugins,
     components: false,
     view: () => () => ({ dom: document.createElement("div") }),
-    create: (options) => new Editor(options),
+    create: (options) => new EditorClass(options),
     change: vi.fn(),
     write,
   });
@@ -422,4 +423,16 @@ it.each(["all", "text", "interior"])("cancels a delayed paste after an edit (%s)
   gate.resolve();
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(editor.getText()).toBe(kind === "interior" ? "ONewld" : "New");
+});
+
+it("drops a delayed cursor paste when typing replaces its target", async () => {
+  const { gate, plugins } = delayedParser();
+  const editor = await open("Old", { plugins });
+  editor.commands.setTextSelection(2);
+  paste(editor, "# Replacement");
+  editor.commands.selectAll();
+  editor.view.dispatch(editor.state.tr.insertText("New"));
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(editor.getText()).toBe("New");
 });

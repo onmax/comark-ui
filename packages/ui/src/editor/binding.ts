@@ -137,14 +137,13 @@ export function bindEditor<Icon, Instance extends Editor>(
         })
         .run();
       // Reinitialize only history so undo cannot bring back the previous document or its fields.
-      const { state, view } = editor;
-      const { plugins } = state;
-      const historyPlugin = history().spec.key?.get(state);
-      if (historyPlugin) {
-        const withoutHistory = state.reconfigure({
-          plugins: plugins.filter((plugin) => plugin !== historyPlugin),
-        });
-        view.updateState(withoutHistory.reconfigure({ plugins }));
+      const { state } = editor;
+      const key = history().spec.key;
+      const historyPlugin = key?.get(state);
+      if (key && historyPlugin) {
+        // Vue mirrors editor state, so use Tiptap's APIs and preserve the original plugin order.
+        editor.unregisterPlugin(key);
+        editor.registerPlugin(historyPlugin, () => [...state.plugins]);
       }
       editor.setEditable(check.editable, false);
     } else {
