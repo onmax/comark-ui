@@ -459,3 +459,23 @@ const two = 2;
     },
   );
 });
+
+it.each(["Text.", "## Plan"])(
+  "saves and restores pasted frontmatter with body %s",
+  async (body) => {
+    const next = `---\nname: new\n---\n\n${body}\n`;
+    const { markdown, editor } = await mount("---\ntitle: Old\n---\n\nText.\n", {}, "p");
+    editor.commands.selectAll();
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    const clipboardData = {
+      files: [],
+      getData: (type: string) => (type === "text/plain" ? next : ""),
+    };
+    editor.view.dom.dispatchEvent(Object.assign(event, { clipboardData }));
+    await vi.waitFor(() => expect(markdown.value).toBe(next));
+    editor.commands.undo();
+    await vi.waitFor(() => expect(markdown.value).toBe("---\ntitle: Old\n---\n\nText.\n"));
+    editor.commands.redo();
+    await vi.waitFor(() => expect(markdown.value).toBe(next));
+  },
+);

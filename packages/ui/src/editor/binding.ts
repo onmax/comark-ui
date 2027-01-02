@@ -1,6 +1,8 @@
+import { history } from "@tiptap/pm/history";
 import type { AnyExtension, Editor, EditorOptions, NodeViewRenderer } from "@tiptap/core";
 import type { ComponentInfo } from "./component-model.ts";
-import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
+import { ComarkKit, pageStarterKit, type ComarkKitOptions } from "./kit.ts";
+import { MarkdownPaste } from "./paste.ts";
 import { openMarkdown, type PageParser, writeDocument } from "./markdown.ts";
 
 /**
@@ -72,6 +74,7 @@ export function bindEditor<Icon, Instance extends Editor>(
   // What this editor wrote and its parent hasn't handed back, so a sync doesn't read its own saves back and move the cursor.
   const echoes = new Echoes();
   let loads = 0;
+  let loading = false;
   let saves = 0;
 
   let saving = false;
@@ -106,6 +109,9 @@ export function bindEditor<Icon, Instance extends Editor>(
 
   async function load(source: string) {
     const run = ++loads;
+    loading = true;
+    // A paste can finish and start a fresh save while the replacement is being parsed.
+    editor?.commands.setMeta("comarkReload", true);
     // An external load supersedes serialization of the previous editor state.
     ++saves;
     queued = undefined;
@@ -113,12 +119,32 @@ export function bindEditor<Icon, Instance extends Editor>(
       plugins: options.plugins,
       registerDefaultPlugins: options.registerDefaultPlugins,
     };
-    const { read, check } = await openMarkdown(source, page);
+    const { read, check } = await openMarkdown(source, page).catch((error) => {
+      if (run === loads) loading = false;
+      throw error;
+    });
     if (run !== loads || destroyed) return;
+    loading = false;
     frontmatter = read.frontmatter;
     editable = check.editable;
     if (editor) {
-      editor.commands.setContent(read.doc, { emitUpdate: false });
+      editor
+        .chain()
+        .setContent(read.doc, { emitUpdate: false })
+        .command(({ tr }) => {
+          tr.setDocAttribute("frontmatter", frontmatter).setMeta("comarkReload", true);
+          return true;
+        })
+        .run();
+      // Reinitialize only history so undo cannot bring back the previous document or its fields.
+      const { state } = editor;
+      const key = history().spec.key;
+      const historyPlugin = key?.get(state);
+      if (key && historyPlugin) {
+        // Vue mirrors editor state, so use Tiptap's APIs and preserve the original plugin order.
+        editor.unregisterPlugin(key);
+        editor.registerPlugin(historyPlugin, () => [...state.plugins]);
+      }
       editor.setEditable(check.editable, false);
     } else {
       const { components = {} } = options;
@@ -127,12 +153,25 @@ export function bindEditor<Icon, Instance extends Editor>(
           ComarkKit.configure({
             componentView: components === false ? undefined : options.view(components),
             ...options.kit,
+            starterKit: pageStarterKit(page, options.kit?.starterKit),
+          }),
+          MarkdownPaste.configure({
+            ...page,
+            storeFrontmatter: true,
           }),
           ...(options.extensions ?? []),
         ],
-        content: read.doc,
+        content: { ...read.doc, attrs: { frontmatter } },
         editable: check.editable,
-        onUpdate: () => save(instance),
+        onUpdate: () => {
+          if (loading) return;
+          const fields = instance.state.doc.attrs.frontmatter;
+          if (fields && fields !== frontmatter) {
+            frontmatter = fields;
+            options.change();
+          }
+          save(instance);
+        },
       });
       editor = instance;
     }

@@ -3,6 +3,21 @@ import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import StarterKit, { type StarterKitOptions } from "@tiptap/starter-kit";
+import type { PageParser } from "./markdown.ts";
+
+// Tiptap handles ordinary URL pastes and runs its autolinker again on redo.
+export function pageStarterKit(page: PageParser, options: Partial<StarterKitOptions> = {}) {
+  if (
+    page.registerDefaultPlugins !== false ||
+    page.plugins?.some((plugin) => plugin.name === "linkify") ||
+    options.link === false
+  )
+    return options;
+  return {
+    ...options,
+    link: { ...options.link, autolink: false, linkOnPaste: false, shouldAutoLink: () => false },
+  };
+}
 
 export interface ComarkKitOptions {
   /**

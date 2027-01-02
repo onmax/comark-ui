@@ -1,5 +1,6 @@
 import type { AnyExtension, JSONContent } from "@tiptap/core";
-import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
+import { ComarkKit, pageStarterKit, type ComarkKitOptions } from "./kit.ts";
+import { MarkdownPaste, type MarkdownPasteOptions } from "./paste.ts";
 import {
   checkMarkdown,
   fromMarkdown,
@@ -47,7 +48,7 @@ export interface EditorCodec {
  * Pass how the page parses Markdown, `plugins` and `registerDefaultPlugins` as given to Comark's parser, so the room
  * reads a document as readers see it, and a document a save would change for them opens read-only.
  */
-export interface EditorCodecOptions extends PageParser {
+export interface EditorCodecOptions extends MarkdownPasteOptions {
   kit?: ComarkKitOptions;
 }
 
@@ -59,10 +60,17 @@ export function createEditorCodec(options: EditorCodecOptions = {}): EditorCodec
   // Yjs keeps the history, and each collaborator's trailing paragraph would pile up in the shared document.
   const kit = ComarkKit.configure({
     ...options.kit,
-    starterKit: { undoRedo: false, trailingNode: false, ...options.kit?.starterKit },
+    starterKit: {
+      undoRedo: false,
+      trailingNode: false,
+      ...pageStarterKit(page, options.kit?.starterKit),
+    },
   });
   return {
-    extensions: () => [kit],
+    extensions: () => [
+      kit,
+      MarkdownPaste.configure({ ...page, onFrontmatter: options.onFrontmatter }),
+    ],
     async fromMarkdown(markdown) {
       // Comark throws on invalid YAML. `verify()` keeps such a room read-only, and it still opens with the text below.
       const frontmatter = readFrontmatter(markdown);

@@ -351,9 +351,30 @@ The callback's second argument reports progress as a fraction from 0 to 1. `fetc
 
 The placeholder is a local decoration, so a collaborative document never holds a half-uploaded file. Hosts that work at the ProseMirror level can use `uploadPlugin(options)`, `startUploads(view, files, pos, options)`, `chooseFiles(view, options)`, `findUpload(state, id)`, `uploadKey`, and `uploadCss`.
 
+## Pasted Markdown
+
+Markdown pasted as text, such as a file copied from a code editor, becomes the headings, lists, tables, and components it stands for. Inside a code block, or pasted without formatting (Shift), it stays as written. Code copied from VS Code in another language still becomes a code block.
+
+A file pasted over the whole document, or into an empty one, brings its frontmatter too, which replaces the document's. Pasted beside other text, the frontmatter becomes a YAML code block.
+
+`useComarkEditor` and `createEditorCodec` include this. A room keeps its frontmatter outside the editor, so the codec hands it over in `onFrontmatter(source, fields)`, with the `---` block as written and the fields it holds:
+
+```ts
+const codec = createEditorCodec({
+  onFrontmatter(source, fields) {
+    for (const key of room.fields.keys()) {
+      if (!Object.hasOwn(fields, key)) room.fields.delete(key);
+    }
+    for (const [key, value] of Object.entries(fields)) room.fields.set(key, value);
+  },
+});
+```
+
+Without `onFrontmatter`, the frontmatter becomes a YAML code block there too. An editor you build from `ComarkKit` takes the same options in the `MarkdownPaste` extension.
+
 ## Collaborative rooms
 
-`createEditorCodec({ plugins, registerDefaultPlugins, kit })` from `comark-ui/editor` shares the schema and Markdown conversion between a server and its editors. The codec fits ViteHub Realtime's `editor` option.
+`createEditorCodec({ plugins, registerDefaultPlugins, kit, onFrontmatter })` from `comark-ui/editor` shares the schema and Markdown conversion between a server and its editors. The codec fits ViteHub Realtime's `editor` option.
 
 A room holds a document in two parts. The body is the editor's document, bound through Tiptap's collaboration extension. The frontmatter is the room's fields, a map such as a `Y.Map` with one value per key. Text edits never touch the fields. When two people change different keys at once, both changes stay. On the same key, one value wins in every editor.
 

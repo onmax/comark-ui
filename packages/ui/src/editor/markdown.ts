@@ -910,6 +910,9 @@ export interface WriteOptions {
 
 async function writeNodes(nodes: AstNode[]): Promise<string> {
   const markdown = await renderMarkdown({ nodes, frontmatter: {}, meta: {} }, writeOptions);
+  // Two rules at the start of a body can enclose what looks like YAML when the file reopens.
+  if (markdown.startsWith("---\n") && markdown.includes("\n---"))
+    return `***${markdown.slice(3).trimEnd()}\n`;
   return markdown.trim() ? `${markdown.trimEnd()}\n` : "";
 }
 
