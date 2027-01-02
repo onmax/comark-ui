@@ -27,6 +27,8 @@ const MARKDOWN =
 const TABLE_DELIMITER = /^[ \t]*(?:\|[ \t]*)?:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+(?:[ \t]*\|)?[ \t]*$/m;
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 // Preserve unrepresentable YAML as code when it has a key. Two rules around prose are Markdown.
+// Numbered items with colons can also parse as a YAML mapping.
+const ORDERED_START = /^---[ \t]*\n(?:[ \t]*\n)*\d+[.)][ \t]/;
 const YAML_KEY = /^(?!\d+[.)][ \t])(?:[\p{L}\p{N}_][^\n:]*|"[^"\n]+"|'[^'\n]+'):(?:[ \t]|$)/mu;
 // Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
 const FORMATTED =
@@ -78,8 +80,9 @@ export const MarkdownPaste = Extension.create<
           init: () => new Map(),
           apply(tr, pending) {
             if (tr.getMeta("comarkReload")) return new Map();
-            const change: { add?: [object, SelectionBookmark]; remove?: object } | undefined =
-              tr.getMeta(pasteKey);
+            const change:
+              | { add?: [object, SelectionBookmark]; remove?: object; whole?: boolean }
+              | undefined = tr.getMeta(pasteKey);
             if (!change && !(pending.size && tr.docChanged)) return pending;
             const next = new Map<object, SelectionBookmark>();
             for (const [id, place] of pending) {
@@ -88,7 +91,7 @@ export const MarkdownPaste = Extension.create<
               // AllSelection always expands to include every edit.
               const selected = place.resolve(tr.before);
               if (selected instanceof AllSelection) {
-                if (!tr.before.eq(tr.doc)) continue;
+                if (change?.whole || !tr.before.eq(tr.doc)) continue;
               } else if (
                 !selected.empty &&
                 ((tr.mapping.mapResult(selected.from, 1).deleted &&
@@ -128,7 +131,9 @@ export const MarkdownPaste = Extension.create<
             const candidate = FRONTMATTER.exec(text)?.[0];
             const frontmatter = candidate ? readFrontmatter(text) : undefined;
             const head =
-              candidate && (frontmatter?.kind === "kept" || YAML_KEY.test(candidate))
+              candidate &&
+              !ORDERED_START.test(candidate) &&
+              (frontmatter?.kind === "kept" || YAML_KEY.test(candidate))
                 ? candidate
                 : undefined;
             const body = text.slice(head?.length ?? 0);
@@ -176,7 +181,7 @@ export const MarkdownPaste = Extension.create<
               }
               if (current.eq(at)) tr.scrollIntoView();
               else tr.setSelection(current.map(tr.doc, tr.mapping));
-              view.dispatch(tr.setMeta(pasteKey, { remove: id }).setMeta("paste", true));
+              view.dispatch(tr.setMeta(pasteKey, { remove: id, whole }).setMeta("paste", true));
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
             void openMarkdown(`\n${body}`, page).then(

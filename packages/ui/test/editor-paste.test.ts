@@ -88,17 +88,20 @@ it("keeps frontmatter pasted beside other text as a YAML block", async () => {
   expect(onFrontmatter).not.toHaveBeenCalled();
 });
 
-it.each(["Hello", "# Plan", "# Plan\n\n- Time: noon\n- Place: Lugo", "1. Time: noon\n2. Place"])(
-  "reads %s between rules as Markdown",
-  async (line) => {
-    const source = `---\n\n${line}\n\n---\n`;
-    const editor = await open("", { onFrontmatter: () => expect.unreachable() });
-    paste(editor, source);
-    const written = source.replace("---", "***");
-    await vi.waitFor(async () => expect(await saved(editor)).toBe(written));
-    expect((await open(written)).getJSON()).toEqual(editor.getJSON());
-  },
-);
+it.each([
+  "Hello",
+  "# Plan",
+  "# Plan\n\n- Time: noon\n- Place: Lugo",
+  "1. Time: noon\n2. Place",
+  "1. Time: noon\n2. Place: Lugo",
+])("reads %s between rules as Markdown", async (line) => {
+  const source = `---\n\n${line}\n\n---\n`;
+  const editor = await open("", { onFrontmatter: () => expect.unreachable() });
+  paste(editor, source);
+  const written = source.replace("---", "***");
+  await vi.waitFor(async () => expect(await saved(editor)).toBe(written));
+  expect((await open(written)).getJSON()).toEqual(editor.getJSON());
+});
 
 it("joins a link pasted inside a line, and a list pasted after one", async () => {
   const editor = await open("See  now.\n");
@@ -231,8 +234,7 @@ it.each([
   await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("table"));
 });
 
-async function delayedReplacement() {
-  const write = vi.fn();
+function delayedParser() {
   const gate = Promise.withResolvers<void>();
   const delay = defineComarkPlugin(() => ({
     name: "delay",
@@ -240,8 +242,30 @@ async function delayedReplacement() {
       if (JSON.stringify(tree.nodes).includes("Replacement")) await gate.promise;
     },
   }));
+  return { gate, plugins: [delay()] };
+}
+
+it("cancels a delayed replacement when a newer paste updates the host fields", async () => {
+  const { gate, plugins } = delayedParser();
+  const onFrontmatter = vi.fn();
+  const editor = await open("Old", { plugins, onFrontmatter });
+  editor.commands.selectAll();
+  paste(editor, "---\ntitle: First\n---\n# Replacement");
+  paste(editor, "---\ntitle: Second\n---\nOld");
+  await vi.waitFor(() =>
+    expect(onFrontmatter).toHaveBeenCalledWith(expect.any(String), { title: "Second" }),
+  );
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(onFrontmatter).toHaveBeenCalledTimes(1);
+  expect(editor.getText()).toBe("Old");
+});
+
+async function delayedReplacement() {
+  const write = vi.fn();
+  const { gate, plugins } = delayedParser();
   const binding = bindEditor({
-    plugins: [delay()],
+    plugins,
     components: false,
     view: () => () => ({ dom: document.createElement("div") }),
     create: (options) => new Editor(options),
