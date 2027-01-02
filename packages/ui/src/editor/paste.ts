@@ -76,8 +76,8 @@ export const MarkdownPaste = Extension.create<
   MarkdownPasteOptions & { storeFrontmatter?: boolean }
 >({
   name: "comarkPaste",
-  // Before the code block's handler, which takes Markdown copied from VS Code as code.
-  priority: 110,
+  // Before Link consumes URLs over selections and CodeBlock consumes VS Code source.
+  priority: 1100,
   // Only the standalone binding owns the fields. A room stores them outside its document.
   addGlobalAttributes() {
     return this.options.storeFrontmatter
@@ -154,7 +154,11 @@ export const MarkdownPaste = Extension.create<
               !event.clipboardData.files.length
             ) {
               view.dispatch(
-                view.state.tr.replaceSelection(pasted).setMeta("paste", true).scrollIntoView(),
+                view.state.tr
+                  .replaceSelection(pasted)
+                  .setMeta("paste", true)
+                  .setMeta("preventAutolink", true)
+                  .scrollIntoView(),
               );
               return true;
             }
@@ -222,7 +226,12 @@ export const MarkdownPaste = Extension.create<
               }
               if (current.eq(at)) tr.scrollIntoView();
               else tr.setSelection(current.map(tr.doc, tr.mapping));
-              view.dispatch(tr.setMeta(pasteKey, { remove: id }).setMeta("paste", true));
+              view.dispatch(
+                tr
+                  .setMeta(pasteKey, { remove: id })
+                  .setMeta("paste", true)
+                  .setMeta("preventAutolink", true),
+              );
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
             void openMarkdown(`\n${body}`, page)

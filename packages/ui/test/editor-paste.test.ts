@@ -478,3 +478,22 @@ it.each([false, true])(
     await vi.waitFor(() => expect(editor.getText()).toBe("See Replacement now"));
   },
 );
+
+it("replaces selected text with a literal URL on Shift-paste", async () => {
+  const editor = await open("Old");
+  editor.commands.selectAll();
+  editor.view.dom.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "V", shiftKey: true, bubbles: true }),
+  );
+  paste(editor, "https://example.com");
+  expect(editor.getText()).toBe("https://example.com");
+  expect(editor.state.doc.firstChild?.firstChild?.marks).toEqual([]);
+});
+
+it("preserves bare URLs when the page disables linkification", async () => {
+  const editor = await open("", { registerDefaultPlugins: false });
+  const source = "See https://example.com\n\n## Plan\n";
+  paste(editor, source);
+  await vi.waitFor(() => expect(editor.getText()).toContain("Plan"));
+  expect(await saved(editor)).toBe(source);
+});
