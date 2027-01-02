@@ -2,7 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { renderHtmlFromDocument } from "@comark/html";
+import { renderHtmlFromDocument } from "comark/render/html";
 import { parseMarkdown } from "comark";
 import { escapeHtml } from "comark/utils";
 import carousel, { components as carouselComponents } from "comark-carousel/html";
