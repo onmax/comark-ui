@@ -46,6 +46,17 @@ function markdownOf({ clipboardData }: ClipboardEvent) {
   return text;
 }
 
+function replacesDocument(at: Selection) {
+  return (
+    at instanceof AllSelection ||
+    (at.$from.depth === 1 &&
+      at.$to.depth === 1 &&
+      (!at.empty || at.$from.parent.type.name === "paragraph") &&
+      at.from === 1 &&
+      at.to === at.$from.doc.content.size - 1)
+  );
+}
+
 /** Opens the ends of a paste, so text pasted into a line joins it and a list pasted into the same kind of list adds to it. */
 function sliceOf(content: Fragment, { $from }: Selection) {
   const list = $from.depth > 2 && $from.node(-2).type;
@@ -90,8 +101,9 @@ export const MarkdownPaste = Extension.create<
               // A replacement can leave the bookmark around the newly typed text.
               // AllSelection always expands to include every edit.
               const selected = place.resolve(tr.before);
+              if (change?.whole && replacesDocument(selected)) continue;
               if (selected instanceof AllSelection) {
-                if (change?.whole || !tr.before.eq(tr.doc)) continue;
+                if (!tr.before.eq(tr.doc)) continue;
               } else if (
                 !selected.empty &&
                 ((tr.mapping.mapResult(selected.from, 1).deleted &&
@@ -138,20 +150,19 @@ export const MarkdownPaste = Extension.create<
                 : undefined;
             const body = text.slice(head?.length ?? 0);
             const id = {};
-            view.dispatch(view.state.tr.setMeta(pasteKey, { add: [id, selection.getBookmark()] }));
+            view.dispatch(
+              view.state.tr.setMeta(pasteKey, {
+                add: [id, selection.getBookmark()],
+                whole: replacesDocument(selection),
+              }),
+            );
 
             const insert = (read?: Fragment) => {
               const place = pasteKey.getState(view.state)?.get(id);
               if (view.isDestroyed || !view.editable || !place) return;
               const { tr, doc, schema, selection: current } = view.state;
               const at = place.resolve(doc);
-              const whole =
-                at instanceof AllSelection ||
-                (at.$from.depth === 1 &&
-                  at.$to.depth === 1 &&
-                  (!at.empty || at.$from.parent.type.name === "paragraph") &&
-                  at.from === 1 &&
-                  at.to === doc.content.size - 1);
+              const whole = replacesDocument(at);
               let content = read;
               // Paragraphs lose adjacent lines and repeated blank lines when saved.
               if (!content && body) {
@@ -181,7 +192,7 @@ export const MarkdownPaste = Extension.create<
               }
               if (current.eq(at)) tr.scrollIntoView();
               else tr.setSelection(current.map(tr.doc, tr.mapping));
-              view.dispatch(tr.setMeta(pasteKey, { remove: id, whole }).setMeta("paste", true));
+              view.dispatch(tr.setMeta(pasteKey, { remove: id }).setMeta("paste", true));
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
             void openMarkdown(`\n${body}`, page).then(

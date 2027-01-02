@@ -261,6 +261,19 @@ it("cancels a delayed replacement when a newer paste updates the host fields", a
   expect(editor.getText()).toBe("Old");
 });
 
+it("keeps the newer whole-document paste when the first finishes first", async () => {
+  const { gate, plugins } = delayedParser();
+  const onFrontmatter = vi.fn();
+  const editor = await open("Old", { plugins, onFrontmatter });
+  editor.commands.selectAll();
+  paste(editor, "---\ntitle: First\n---\n# Earlier");
+  paste(editor, "---\ntitle: Second\n---\n# Replacement");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  gate.resolve();
+  await vi.waitFor(() => expect(editor.getText()).toBe("Replacement"));
+  expect(onFrontmatter).toHaveBeenCalledExactlyOnceWith(expect.any(String), { title: "Second" });
+});
+
 async function delayedReplacement() {
   const write = vi.fn();
   const { gate, plugins } = delayedParser();
