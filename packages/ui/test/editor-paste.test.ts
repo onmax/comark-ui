@@ -92,6 +92,7 @@ it("keeps frontmatter pasted beside other text as a YAML block", async () => {
 it.each([
   "Hello",
   "# Plan",
+  "# Plan\n\nTime: noon",
   "# Plan\n\n- Time: noon\n- Place: Lugo",
   "1. Time: noon\n2. Place",
   "1. Time: noon\n2. Place: Lugo",
@@ -435,4 +436,15 @@ it("drops a delayed cursor paste when typing replaces its target", async () => {
   gate.resolve();
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(editor.getText()).toBe("New");
+});
+
+it("keeps the newer paste over the same word even when it finishes last", async () => {
+  const { gate, plugins } = delayedParser();
+  const editor = await open("See Old now", { plugins });
+  editor.commands.setTextSelection({ from: 5, to: 8 });
+  paste(editor, "[Earlier](https://example.com)");
+  paste(editor, "[Replacement](https://example.com)");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  gate.resolve();
+  await vi.waitFor(() => expect(editor.getText()).toBe("See Replacement now"));
 });
