@@ -29,8 +29,9 @@ const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 // Preserve unrepresentable YAML as code when it has a key. Two rules around prose are Markdown.
 // Numbered items with colons can also parse as a YAML mapping.
 const ORDERED_START = /^---[ \t]*\n(?:[ \t]*\n)*\d+[.)][ \t]/;
-// A fence or a heading separated by blank lines starts Markdown, even if later prose looks like a key.
-const BLOCK_START = /^---[ \t]*\n(?:[ \t]*\n)* {0,3}(?:```|~~~|#{1,6}[ \t][^\n]*\n[ \t]*\n)/;
+// A fence anywhere or an opening heading separated by blank lines indicates Markdown, even if later prose looks like a key.
+const FENCE = /^ {0,3}(?:```|~~~)/m;
+const HEADING_START = /^---[ \t]*\n(?:[ \t]*\n)* {0,3}#{1,6}[ \t][^\n]*\n[ \t]*\n/;
 const YAML_KEY = /^(?!\d+[.)][ \t])(?:[\p{L}\p{N}_][^\n:]*|"[^"\n]+"|'[^'\n]+'):(?:[ \t]|$)/mu;
 // Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
 const FORMATTED =
@@ -161,15 +162,18 @@ export const MarkdownPaste = Extension.create<
               candidate &&
               !ORDERED_START.test(candidate) &&
               (frontmatter?.kind === "kept" ||
-                (!BLOCK_START.test(candidate) && YAML_KEY.test(candidate)))
+                (!FENCE.test(candidate) &&
+                  !HEADING_START.test(candidate) &&
+                  YAML_KEY.test(candidate)))
                 ? candidate
                 : undefined;
             const body = text.slice(head?.length ?? 0);
+            const startedWhole = replacesDocument(selection);
             const id = {};
             view.dispatch(
               view.state.tr.setMeta(pasteKey, {
                 add: [id, selection.getBookmark()],
-                whole: replacesDocument(selection),
+                whole: startedWhole,
               }),
             );
 
@@ -178,7 +182,7 @@ export const MarkdownPaste = Extension.create<
               if (view.isDestroyed || !view.editable || !place) return;
               const { tr, doc, schema, selection: current } = view.state;
               const at = place.resolve(doc);
-              const whole = replacesDocument(at);
+              const whole = startedWhole && replacesDocument(at);
               let content = read;
               // Paragraphs lose adjacent lines and repeated blank lines when saved.
               if (!content && body) {

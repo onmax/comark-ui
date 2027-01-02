@@ -92,6 +92,7 @@ it("keeps frontmatter pasted beside other text as a YAML block", async () => {
 
 it.each([
   "Hello",
+  "Example:\n\n```yaml\ntitle: Plan\n```",
   "# Plan",
   "```yaml\ntitle: Plan\n```",
   "# Plan\n\nTime: noon",
@@ -248,6 +249,20 @@ function delayedParser() {
   }));
   return { gate, plugins: [delay()] };
 }
+
+it("keeps an inline paste inline when the preceding text is deleted", async () => {
+  const { gate, plugins } = delayedParser();
+  const onFrontmatter = vi.fn();
+  const editor = await open("Old", { plugins, onFrontmatter });
+  editor.commands.setTextSelection(4);
+  paste(editor, "---\ntitle: First\n---\n# Replacement");
+  editor.view.dispatch(editor.state.tr.delete(1, 4));
+  gate.resolve();
+  await vi.waitFor(async () =>
+    expect(await saved(editor)).toBe("```yaml\ntitle: First\n```\n\n# Replacement\n"),
+  );
+  expect(onFrontmatter).not.toHaveBeenCalled();
+});
 
 it("cancels a delayed replacement when a newer paste updates the host fields", async () => {
   const { gate, plugins } = delayedParser();
