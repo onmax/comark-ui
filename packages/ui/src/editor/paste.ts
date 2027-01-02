@@ -29,8 +29,8 @@ const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 // Preserve unrepresentable YAML as code when it has a key. Two rules around prose are Markdown.
 // Numbered items with colons can also parse as a YAML mapping.
 const ORDERED_START = /^---[ \t]*\n(?:[ \t]*\n)*\d+[.)][ \t]/;
-// A heading separated by blank lines is a Markdown block, even if later prose looks like a key.
-const HEADING_START = /^---[ \t]*\n(?:[ \t]*\n)+ {0,3}#{1,6}[ \t][^\n]*\n[ \t]*\n/;
+// A fence or a heading separated by blank lines starts Markdown, even if later prose looks like a key.
+const BLOCK_START = /^---[ \t]*\n(?:[ \t]*\n)* {0,3}(?:```|~~~|#{1,6}[ \t][^\n]*\n[ \t]*\n)/;
 const YAML_KEY = /^(?!\d+[.)][ \t])(?:[\p{L}\p{N}_][^\n:]*|"[^"\n]+"|'[^'\n]+'):(?:[ \t]|$)/mu;
 // Code editors and notes apps copy plain source as HTML too: styled `div`s, `p`s and `span`s around it.
 const FORMATTED =
@@ -107,7 +107,13 @@ export const MarkdownPaste = Extension.create<
               // A replacement can leave the bookmark around the newly typed text.
               // AllSelection always expands to include every edit.
               const selected = place.resolve(tr.before);
-              if (change?.add && !selected.empty && selected.eq(state.selection)) continue;
+              if (
+                change?.add &&
+                !selected.empty &&
+                selected.from === state.selection.from &&
+                selected.to === state.selection.to
+              )
+                continue;
               if (selected instanceof AllSelection) {
                 if (!tr.before.eq(tr.doc)) continue;
               } else if (selected.empty) {
@@ -155,7 +161,7 @@ export const MarkdownPaste = Extension.create<
               candidate &&
               !ORDERED_START.test(candidate) &&
               (frontmatter?.kind === "kept" ||
-                (!HEADING_START.test(candidate) && YAML_KEY.test(candidate)))
+                (!BLOCK_START.test(candidate) && YAML_KEY.test(candidate)))
                 ? candidate
                 : undefined;
             const body = text.slice(head?.length ?? 0);

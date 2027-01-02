@@ -2,6 +2,7 @@
 import { bindEditor } from "../src/editor/binding.ts";
 import { defineComarkPlugin, type MarkdownExitPlugin } from "comark";
 import { Editor as VueEditor } from "@tiptap/vue-3";
+import { TextSelection } from "@tiptap/pm/state";
 import { Editor } from "@tiptap/core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createEditorCodec, toMarkdown, type EditorCodecOptions } from "../src/editor.ts";
@@ -92,6 +93,7 @@ it("keeps frontmatter pasted beside other text as a YAML block", async () => {
 it.each([
   "Hello",
   "# Plan",
+  "```yaml\ntitle: Plan\n```",
   "# Plan\n\nTime: noon",
   "# Plan\n\n- Time: noon\n- Place: Lugo",
   "1. Time: noon\n2. Place",
@@ -438,13 +440,20 @@ it("drops a delayed cursor paste when typing replaces its target", async () => {
   expect(editor.getText()).toBe("New");
 });
 
-it("keeps the newer paste over the same word even when it finishes last", async () => {
-  const { gate, plugins } = delayedParser();
-  const editor = await open("See Old now", { plugins });
-  editor.commands.setTextSelection({ from: 5, to: 8 });
-  paste(editor, "[Earlier](https://example.com)");
-  paste(editor, "[Replacement](https://example.com)");
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  gate.resolve();
-  await vi.waitFor(() => expect(editor.getText()).toBe("See Replacement now"));
-});
+it.each([false, true])(
+  "keeps the newer paste over the same word (backwards %s)",
+  async (backwards) => {
+    const { gate, plugins } = delayedParser();
+    const editor = await open("See Old now", { plugins });
+    editor.commands.setTextSelection({ from: 5, to: 8 });
+    paste(editor, "[Earlier](https://example.com)");
+    if (backwards)
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 8, 5)),
+      );
+    paste(editor, "[Replacement](https://example.com)");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    gate.resolve();
+    await vi.waitFor(() => expect(editor.getText()).toBe("See Replacement now"));
+  },
+);
