@@ -98,7 +98,15 @@ export const MarkdownPaste = Extension.create<
               | { add?: [object, SelectionBookmark]; remove?: object; whole?: boolean }
               | undefined = tr.getMeta(pasteKey);
             if (!change && !(pending.size && tr.docChanged)) return pending;
-            if (!change && tr.getMeta("paste") && replacesDocument(state.selection))
+            const { selection } = state;
+            if (
+              !change &&
+              replacesDocument(selection) &&
+              (tr.getMeta("paste") ||
+                (!selection.empty &&
+                  tr.mapping.mapResult(selection.from, 1).deleted &&
+                  tr.mapping.mapResult(selection.to, -1).deleted))
+            )
               return new Map();
             const next = new Map<object, SelectionBookmark>();
             // A whole-document paste supersedes every pending target, including cursors.
@@ -186,9 +194,10 @@ export const MarkdownPaste = Extension.create<
               let content = read;
               // Paragraphs lose adjacent lines and repeated blank lines when saved.
               if (!content && body) {
-                const literal = body.includes("\n")
-                  ? schema.nodes.codeBlock!.create({ language: "markdown" }, schema.text(body))
-                  : schema.nodes.paragraph!.create(null, schema.text(body));
+                const literal =
+                  body.includes("\n") && schema.nodes.codeBlock
+                    ? schema.nodes.codeBlock.create({ language: "markdown" }, schema.text(body))
+                    : schema.nodes.paragraph!.create(null, schema.text(body));
                 content = Fragment.from(literal);
               }
               content ??= Fragment.empty;
@@ -197,10 +206,11 @@ export const MarkdownPaste = Extension.create<
                   if (storeFrontmatter) tr.setDocAttribute("frontmatter", frontmatter.fields);
                   else onFrontmatter?.(head, frontmatter.fields);
                 } else {
-                  const yaml = schema.text(head.trimEnd().split("\n").slice(1, -1).join("\n"));
-                  content = Fragment.from(
-                    schema.nodes.codeBlock!.create({ language: "yaml" }, yaml),
-                  ).append(content);
+                  const yaml = head.trimEnd().split("\n").slice(1, -1).join("\n");
+                  const block = schema.nodes.codeBlock
+                    ? schema.nodes.codeBlock.create({ language: "yaml" }, schema.text(yaml))
+                    : schema.nodes.paragraph!.create(null, schema.text(head.trimEnd()));
+                  content = Fragment.from(block).append(content);
                 }
               }
               if (whole) {
@@ -215,13 +225,15 @@ export const MarkdownPaste = Extension.create<
               view.dispatch(tr.setMeta(pasteKey, { remove: id }).setMeta("paste", true));
             };
             // The line break keeps Comark from reading a document that opens with a rule as frontmatter.
-            void openMarkdown(`\n${body}`, page).then(
-              ({ read, check }) =>
-                insert(
-                  check.editable ? view.state.schema.nodeFromJSON(read.doc).content : undefined,
-                ),
-              () => insert(),
-            );
+            void openMarkdown(`\n${body}`, page)
+              .then(({ read, check }) => {
+                if (!check.editable) return;
+                // The host can disable individual StarterKit nodes and marks.
+                const doc = view.state.schema.nodeFromJSON(read.doc);
+                doc.check();
+                return doc.content;
+              })
+              .then(insert, () => insert());
             return true;
           },
         },

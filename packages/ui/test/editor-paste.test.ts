@@ -443,16 +443,22 @@ it.each(["all", "text", "interior"])("cancels a delayed paste after an edit (%s)
   expect(editor.getText()).toBe(kind === "interior" ? "ONewld" : "New");
 });
 
-it("drops a delayed cursor paste when typing replaces its target", async () => {
+it.each([1, 2, 4])("drops a delayed paste at %i when typing replaces all text", async (pos) => {
   const { gate, plugins } = delayedParser();
   const editor = await open("Old", { plugins });
-  editor.commands.setTextSelection(2);
+  editor.commands.setTextSelection(pos);
   paste(editor, "# Replacement");
-  editor.commands.selectAll();
+  editor.commands.setTextSelection({ from: 1, to: 4 });
   editor.view.dispatch(editor.state.tr.insertText("New"));
   gate.resolve();
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(editor.getText()).toBe("New");
+});
+
+it("keeps literal Markdown when headings and code blocks are disabled", async () => {
+  const editor = await open("", { kit: { starterKit: { heading: false, codeBlock: false } } });
+  paste(editor, "---\ntitle: Plan\n---\n# Title\nNext");
+  await vi.waitFor(() => expect(editor.getText()).toBe("---\ntitle: Plan\n---\n\n# Title\nNext"));
 });
 
 it.each([false, true])(
