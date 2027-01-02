@@ -145,6 +145,13 @@ describe.each(folders.filter((folder) => folder !== "ui" && folder !== "chat"))(
   (folder) => {
     const pkg = manifest(folder);
 
+    // A required peer is reported as missing by a project that turns off automatic peer installation, and a browser-only
+    // app never installs the HTML renderer. A CLI reads it through `comark/render/html` instead.
+    it("leaves the HTML renderer an optional peer", () => {
+      if (pkg.peerDependencies?.["@comark/html"])
+        expect(pkg.peerDependenciesMeta?.["@comark/html"]).toEqual({ optional: true });
+    });
+
     // comark-ui installs every package, so one peer range left behind on a release makes npm refuse comark-ui itself.
     it("accepts the same Comark versions as comark-ui", () => {
       const ui = manifest("ui").peerDependencies ?? {};
