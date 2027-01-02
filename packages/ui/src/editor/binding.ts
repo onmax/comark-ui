@@ -1,3 +1,4 @@
+import { history } from "@tiptap/pm/history";
 import type { AnyExtension, Editor, EditorOptions, NodeViewRenderer } from "@tiptap/core";
 import type { ComponentInfo } from "./component-model.ts";
 import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
@@ -135,6 +136,16 @@ export function bindEditor<Icon, Instance extends Editor>(
           return true;
         })
         .run();
+      // Reinitialize only history so undo cannot bring back the previous document or its fields.
+      const { state, view } = editor;
+      const { plugins } = state;
+      const historyPlugin = history().spec.key?.get(state);
+      if (historyPlugin) {
+        const withoutHistory = state.reconfigure({
+          plugins: plugins.filter((plugin) => plugin !== historyPlugin),
+        });
+        view.updateState(withoutHistory.reconfigure({ plugins }));
+      }
       editor.setEditable(check.editable, false);
     } else {
       const { components = {} } = options;

@@ -274,6 +274,38 @@ it("keeps the newer whole-document paste when the first finishes first", async (
   expect(onFrontmatter).toHaveBeenCalledExactlyOnceWith(expect.any(String), { title: "Second" });
 });
 
+it.each([true, false])(
+  "drops a cursor paste when select-all paste follows (cursor delayed %s)",
+  async (delayed) => {
+    const { gate, plugins } = delayedParser();
+    const editor = await open("Old", { plugins });
+    editor.commands.setTextSelection(2);
+    paste(editor, delayed ? "# Replacement" : "# Earlier");
+    editor.commands.selectAll();
+    paste(editor, delayed ? "# New" : "# Replacement");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(editor.getText()).toBe(delayed ? "New" : "Old");
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(editor.getText()).toBe(delayed ? "New" : "Replacement");
+  },
+);
+
+it("keeps paste undo and redo within the loaded document", async () => {
+  const { binding, editor } = await delayedReplacement();
+  editor.commands.selectAll();
+  paste(editor, "---\ntitle: First\n---\n# First");
+  await vi.waitFor(() => expect(binding.frontmatter.title).toBe("First"));
+  expect(editor.commands.undo()).toBe(true);
+  expect(binding.frontmatter).toEqual({});
+  expect(editor.commands.redo()).toBe(true);
+  expect(binding.frontmatter.title).toBe("First");
+  binding.sync("---\ntitle: Second\n---\nSecond");
+  await vi.waitFor(() => expect(editor.getText()).toBe("Second"));
+  expect(editor.commands.undo()).toBe(false);
+  expect(binding.frontmatter.title).toBe("Second");
+});
+
 async function delayedReplacement() {
   const write = vi.fn();
   const { gate, plugins } = delayedParser();

@@ -96,12 +96,13 @@ export const MarkdownPaste = Extension.create<
               | undefined = tr.getMeta(pasteKey);
             if (!change && !(pending.size && tr.docChanged)) return pending;
             const next = new Map<object, SelectionBookmark>();
+            // A whole-document paste supersedes every pending target, including cursors.
             for (const [id, place] of pending) {
+              if (change?.whole) break;
               const mapped = place.map(tr.mapping);
               // A replacement can leave the bookmark around the newly typed text.
               // AllSelection always expands to include every edit.
               const selected = place.resolve(tr.before);
-              if (change?.whole && replacesDocument(selected)) continue;
               if (selected instanceof AllSelection) {
                 if (!tr.before.eq(tr.doc)) continue;
               } else if (
