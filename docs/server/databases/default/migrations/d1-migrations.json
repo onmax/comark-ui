@@ -4,5 +4,6 @@
   "20261107092656_comments_one_model": "0002_comments_one_model.sql",
   "20261107150126_console-oauth": "0003_console-oauth.sql",
   "20261111154823_comments-request-id": "0004_comments-request-id.sql",
-  "20261122152729_auth-admin": "0005_auth-admin.sql"
+  "20261122152729_auth-admin": "0005_auth-admin.sql",
+  "20270102113319_auth_unique_indexes": "0006_auth_unique_indexes.sql"
 }
