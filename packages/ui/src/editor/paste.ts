@@ -89,12 +89,14 @@ export const MarkdownPaste = Extension.create<
         key: pasteKey,
         state: {
           init: () => new Map(),
-          apply(tr, pending) {
+          apply(tr, pending, state) {
             if (tr.getMeta("comarkReload")) return new Map();
             const change:
               | { add?: [object, SelectionBookmark]; remove?: object; whole?: boolean }
               | undefined = tr.getMeta(pasteKey);
             if (!change && !(pending.size && tr.docChanged)) return pending;
+            if (!change && tr.getMeta("paste") && replacesDocument(state.selection))
+              return new Map();
             const next = new Map<object, SelectionBookmark>();
             // A whole-document paste supersedes every pending target, including cursors.
             for (const [id, place] of pending) {
@@ -132,7 +134,9 @@ export const MarkdownPaste = Extension.create<
               event.clipboardData?.getData("text/plain") &&
               !event.clipboardData.files.length
             ) {
-              view.dispatch(view.state.tr.replaceSelection(pasted).scrollIntoView());
+              view.dispatch(
+                view.state.tr.replaceSelection(pasted).setMeta("paste", true).scrollIntoView(),
+              );
               return true;
             }
             const text =

@@ -306,6 +306,26 @@ it("keeps paste undo and redo within the loaded document", async () => {
   expect(binding.frontmatter.title).toBe("Second");
 });
 
+it.each([true, false])(
+  "drops a pending cursor paste after select-all plain text (Shift %s)",
+  async (shift) => {
+    const { gate, plugins } = delayedParser();
+    const editor = await open("Old", { plugins });
+    editor.commands.setTextSelection(2);
+    paste(editor, "# Replacement");
+    editor.commands.selectAll();
+    if (shift)
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "V", shiftKey: true, bubbles: true }),
+      );
+    paste(editor, "New");
+    expect(editor.getText()).toBe("New");
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(editor.getText()).toBe("New");
+  },
+);
+
 async function delayedReplacement() {
   const write = vi.fn();
   const { gate, plugins } = delayedParser();

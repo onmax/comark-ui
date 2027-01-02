@@ -33,7 +33,7 @@ vi.mock("@tiptap/vue-3", async (importOriginal) => ({
       this.state.doc.attrs = options.content.attrs;
       mocks.update = options.onUpdate;
     }
-    state = { doc: { attrs: {} } };
+    state = { doc: { attrs: {} }, config: { pluginsByKey: {} } };
     setEditable() {}
     destroy() {}
   },

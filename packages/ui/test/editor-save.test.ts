@@ -21,7 +21,7 @@ describe("bindEditor saves", () => {
     const writes: string[] = [];
     let update = () => {};
     const editor = {
-      state: { doc: await read(markdown) },
+      state: { doc: await read(markdown), config: { pluginsByKey: {} } },
       commands: { setMeta() {} },
       chain: () => ({ setContent: () => ({ command: () => ({ run() {} }) }) }),
       setEditable() {},
@@ -42,7 +42,7 @@ describe("bindEditor saves", () => {
     await vi.waitFor(() => expect(change).toHaveBeenCalledOnce());
     const edit = (doc: DocumentNode) => {
       const reads = vi.spyOn(doc, "children", "get");
-      editor.state = { doc };
+      editor.state = { ...editor.state, doc };
       update();
       return reads;
     };
