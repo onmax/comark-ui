@@ -488,12 +488,26 @@ it("replaces selected text with a literal URL on Shift-paste", async () => {
   paste(editor, "https://example.com");
   expect(editor.getText()).toBe("https://example.com");
   expect(editor.state.doc.firstChild?.firstChild?.marks).toEqual([]);
+  expect(await saved(editor)).toBe("https://example.com\n");
 });
 
-it("preserves bare URLs when the page disables linkification", async () => {
+it("leaves ordinary URL pastes literal when the page disables linkification", async () => {
   const editor = await open("", { registerDefaultPlugins: false });
+  paste(editor, "See https://example.com");
+  expect(await saved(editor)).toBe("See https://example.com\n");
+});
+
+it("preserves bare URLs through redo when the page disables linkification", async () => {
+  const editor = await open("", {
+    registerDefaultPlugins: false,
+    kit: { starterKit: { undoRedo: {} } },
+  });
   const source = "See https://example.com\n\n## Plan\n";
   paste(editor, source);
   await vi.waitFor(() => expect(editor.getText()).toContain("Plan"));
+  expect(await saved(editor)).toBe(source);
+  editor.commands.undo();
+  expect(editor.getText()).toBe("");
+  editor.commands.redo();
   expect(await saved(editor)).toBe(source);
 });

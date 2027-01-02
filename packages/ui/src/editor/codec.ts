@@ -1,5 +1,5 @@
 import type { AnyExtension, JSONContent } from "@tiptap/core";
-import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
+import { ComarkKit, pageStarterKit, type ComarkKitOptions } from "./kit.ts";
 import { MarkdownPaste, type MarkdownPasteOptions } from "./paste.ts";
 import {
   checkMarkdown,
@@ -60,7 +60,11 @@ export function createEditorCodec(options: EditorCodecOptions = {}): EditorCodec
   // Yjs keeps the history, and each collaborator's trailing paragraph would pile up in the shared document.
   const kit = ComarkKit.configure({
     ...options.kit,
-    starterKit: { undoRedo: false, trailingNode: false, ...options.kit?.starterKit },
+    starterKit: {
+      undoRedo: false,
+      trailingNode: false,
+      ...pageStarterKit(page, options.kit?.starterKit),
+    },
   });
   return {
     extensions: () => [

@@ -1,7 +1,7 @@
 import { history } from "@tiptap/pm/history";
 import type { AnyExtension, Editor, EditorOptions, NodeViewRenderer } from "@tiptap/core";
 import type { ComponentInfo } from "./component-model.ts";
-import { ComarkKit, type ComarkKitOptions } from "./kit.ts";
+import { ComarkKit, pageStarterKit, type ComarkKitOptions } from "./kit.ts";
 import { MarkdownPaste } from "./paste.ts";
 import { openMarkdown, type PageParser, writeDocument } from "./markdown.ts";
 
@@ -153,6 +153,7 @@ export function bindEditor<Icon, Instance extends Editor>(
           ComarkKit.configure({
             componentView: components === false ? undefined : options.view(components),
             ...options.kit,
+            starterKit: pageStarterKit(page, options.kit?.starterKit),
           }),
           MarkdownPaste.configure({
             ...page,

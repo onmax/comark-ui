@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   setContent: vi.fn(),
 }));
 
-vi.mock("../src/editor/kit.ts", () => ({ ComarkKit: { configure: () => ({}) } }));
 vi.mock("../src/editor/markdown.ts", () => ({
   openMarkdown: async (source: string) => ({
     read: { doc: { source }, frontmatter: { status: source } },
